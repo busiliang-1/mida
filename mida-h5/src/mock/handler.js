@@ -1,0 +1,736 @@
+import { buildCard, loadState, saveState, timeOffset } from './state'
+import { MEMBER_PLANS } from '@/constants/membership'
+
+const ok = (data) => ({ code: 0, data, msg: '' })
+const fail = (code, msg) => ({ code, data: null, msg })
+
+function parseTime(value) {
+  if (!value) return null
+  const date = new Date(String(value).replace(/-/g, '/'))
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function formatTime(date) {
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+function refreshMembershipStatus(state) {
+  const member = state.membership
+  if (!member || Number(member.status) !== 1) return false
+  const expire = parseTime(member.expireAt)
+  if (expire && expire.getTime() > Date.now()) return false
+  member.status = 2
+  return true
+}
+
+function sellerInfo(state, userId) {
+  if (String(userId) === String(state.user.userId)) {
+    return {
+      userId: state.user.userId,
+      nickname: state.user.nickname,
+      avatarUrl: state.user.avatarUrl || '',
+      authLevel: state.user.authLevel,
+      creditScore: state.user.creditScore,
+      schoolName: '西昌学院'
+    }
+  }
+  const peer = state.peers.find((item) => String(item.userId) === String(userId))
+  if (!peer) return null
+  return {
+    userId: peer.userId,
+    nickname: peer.nickname,
+    avatarUrl: peer.avatarUrl || '',
+    authLevel: peer.authLevel,
+    creditScore: peer.creditScore,
+    schoolName: '西昌学院'
+  }
+}
+
+function nextSessionId(state) {
+  const max = state.sessions.reduce((value, item) => Math.max(value, Number(item.sessionId) || 0), 3000)
+  return String(max + 1)
+}
+
+const FALLBACK_MATCHES = [
+  { matchId: '8001', userId: '2001', nickname: '林一', sessionId: '3001', createdAt: timeOffset(-43200) },
+  { matchId: '8002', userId: '2002', nickname: '周舟', sessionId: '', createdAt: timeOffset(-1800) }
+]
+
+function paginate(items, params = {}) {
+  const size = Number(params.size || 10)
+  const start = params.cursor ? Number(params.cursor) : 0
+  const end = start + size
+  const list = items.slice(start, end)
+  return {
+    list,
+    nextCursor: end < items.length ? String(end) : '',
+    hasMore: end < items.length
+  }
+}
+
+function needLevel(state, level) {
+  return Number(state.user.authLevel) >= level ? null : fail(1003, '认证等级不足')
+}
+
+function currentSignup(state, demandId) {
+  const rows = state.signups[demandId] || []
+  return rows.find((item) => String(item.userId) === String(state.user.userId)) || null
+}
+
+export function handleMock(config) {
+  const method = String(config.method || 'get').toUpperCase()
+  const url = String(config.url || '').split('?')[0]
+  const params = config.params || {}
+  let body = config.data
+  if (typeof body === 'string' && body) {
+    try {
+      body = JSON.parse(body)
+    } catch (e) {
+      body = {}
+    }
+  }
+  body = body || {}
+
+  const state = loadState()
+  const commit = () => saveState(state)
+
+  if (method === 'POST' && url === '/auth/sms-codes') {
+    return ok({ sent: true })
+  }
+
+  if (method === 'POST' && url === '/auth/registrations') {
+    if (body.nickname) state.user.nickname = String(body.nickname).slice(0, 32)
+    commit()
+    return ok({ userId: state.user.userId, authLevel: 1 })
+  }
+
+  if (method === 'POST' && url === '/auth/sessions') {
+    return ok({
+      accessToken: `mock-access-${Date.now()}`,
+      refreshToken: `mock-refresh-${Date.now()}`,
+      userId: state.user.userId
+    })
+  }
+
+  if (method === 'POST' && url === '/auth/sessions/refresh') {
+    return ok({ accessToken: `mock-access-${Date.now()}` })
+  }
+
+  if (method === 'POST' && url === '/auth/verifications') {
+    const level = Number(body.authType) === 2 ? 3 : 2
+    state.user.authLevel = level
+    state.verification = {
+      recordId: `VR${Date.now()}`,
+      verifyResult: 1,
+      authLevel: level,
+      expireAt: timeOffset(43200)
+    }
+    commit()
+    return ok(state.verification)
+  }
+
+  const verificationMatch = url.match(/^\/auth\/verifications\/(.+)$/)
+  if (method === 'GET' && verificationMatch) {
+    if (!state.verification) return fail(1004, '认证记录不存在')
+    return ok(state.verification)
+  }
+
+  if (method === 'GET' && url === '/users/profile') {
+    return ok({ ...state.user, benefits: state.user.benefits || {} })
+  }
+
+  if (method === 'PUT' && url === '/users/profile') {
+    const nickname = body.nickname === undefined ? undefined : String(body.nickname).trim()
+    if (nickname !== undefined && !nickname) return fail(1001, '昵称不能为空')
+    if (nickname && nickname.length > 32) return fail(1001, '昵称最多 32 个字符')
+    const signature = body.signature === undefined ? undefined : String(body.signature).trim()
+    if (signature && signature.length > 100) return fail(1001, '签名最多 100 个字符')
+    Object.assign(state.user, {
+      nickname: nickname || state.user.nickname,
+      avatarUrl: body.avatarUrl ?? state.user.avatarUrl,
+      signature: signature ?? state.user.signature
+    })
+    commit()
+    return ok({ updated: true })
+  }
+
+  const userCardMatch = url.match(/^\/users\/([^/]+)\/card$/)
+  if (method === 'GET' && userCardMatch) {
+    const peer = state.peers.find((item) => String(item.userId) === String(userCardMatch[1]))
+    if (!peer) return fail(1004, '用户不存在')
+    return ok({
+      nickname: peer.nickname,
+      authLevel: peer.authLevel,
+      schoolName: peer.userId === '2001' ? '西昌学院' : '四川大学',
+      distance: '约 1.2km'
+    })
+  }
+
+  if (method === 'POST' && url === '/demands') {
+    const gate = needLevel(state, 2)
+    if (gate) return gate
+    const demand = {
+      demandId: String(Date.now()).slice(-6),
+      publisherId: state.user.userId,
+      title: body.title,
+      activityType: body.activityType,
+      description: body.description || '',
+      startTime: body.startTime,
+      endTime: body.endTime || '',
+      locationName: body.locationName,
+      cityCode: body.cityCode,
+      needCount: Number(body.needCount),
+      joinedCount: 1,
+      genderLimit: Number(body.genderLimit || 0),
+      authLimit: Number(body.authLimit || 1),
+      feeMode: Number(body.feeMode || 0),
+      status: 1,
+      createdAt: timeOffset(0)
+    }
+    state.demands.unshift(demand)
+    commit()
+    return ok({ demandId: demand.demandId, status: 1 })
+  }
+
+  if (method === 'GET' && url === '/demands') {
+    const city = params.cityCode
+    const type = params.activityType
+    const filtered = state.demands.filter((item) => {
+      if (city && String(item.cityCode) !== String(city)) return false
+      if (type && item.activityType !== type) return false
+      return true
+    })
+    return ok(paginate(filtered, params))
+  }
+
+  const signupListMatch = url.match(/^\/demands\/([^/]+)\/signups$/)
+  if (signupListMatch) {
+    const demandId = signupListMatch[1]
+    if (method === 'GET') {
+      const rows = (state.signups[demandId] || []).map((item) => ({
+        ...item,
+        nickname: item.userId === state.user.userId ? state.user.nickname : state.peers.find((peer) => peer.userId === item.userId)?.nickname || item.userId,
+        creditScore: 600 + Number(item.userId.slice(-1))
+      }))
+      return ok({ list: rows, nextCursor: '', hasMore: false })
+    }
+    if (method === 'POST') {
+      const gate = needLevel(state, 2)
+      if (gate) return gate
+      if (currentSignup(state, demandId)) return fail(2002, '已报名，不能重复提交')
+      const signup = {
+        signupId: `S${Date.now()}`,
+        userId: state.user.userId,
+        demandId,
+        message: body.message || '',
+        auditStatus: 0,
+        createdAt: timeOffset(0)
+      }
+      state.signups[demandId] = [...(state.signups[demandId] || []), signup]
+      commit()
+      return ok({ signupId: signup.signupId, auditStatus: 0 })
+    }
+  }
+
+  const auditMatch = url.match(/^\/demands\/([^/]+)\/signups\/([^/]+)$/)
+  if (method === 'PATCH' && auditMatch) {
+    const [, demandId, signupId] = auditMatch
+    const rows = state.signups[demandId] || []
+    const target = rows.find((item) => String(item.signupId) === String(signupId))
+    if (!target) return fail(1004, '报名记录不存在')
+    target.auditStatus = Number(body.action) === 1 ? 1 : 2
+    const demand = state.demands.find((item) => String(item.demandId) === String(demandId))
+    let formed = false
+    if (demand && target.auditStatus === 1) {
+      demand.joinedCount = Number(demand.joinedCount || 0) + 1
+      if (demand.joinedCount >= demand.needCount) {
+        demand.status = 3
+        formed = true
+      }
+    }
+    commit()
+    return ok({ demandStatus: demand?.status ?? 2, formed })
+  }
+
+  const formationMatch = url.match(/^\/demands\/([^/]+)\/formation$/)
+  if (method === 'POST' && formationMatch) {
+    const demand = state.demands.find((item) => String(item.demandId) === String(formationMatch[1]))
+    if (!demand) return fail(1004, '需求不存在')
+    demand.status = 3
+    commit()
+    return ok({ demandStatus: 3 })
+  }
+
+  const quitMatch = url.match(/^\/demands\/([^/]+)\/participation$/)
+  if (method === 'DELETE' && quitMatch) {
+    const demandId = quitMatch[1]
+    const rows = state.signups[demandId] || []
+    const mine = rows.find((item) => String(item.userId) === String(state.user.userId))
+    if (mine) mine.auditStatus = 3
+    commit()
+    return ok({ left: true })
+  }
+
+  const demandDetailMatch = url.match(/^\/demands\/([^/]+)$/)
+  if (method === 'GET' && demandDetailMatch) {
+    const demand = state.demands.find((item) => String(item.demandId) === String(demandDetailMatch[1]))
+    if (!demand) return fail(1004, '需求不存在')
+    const signup = currentSignup(state, demand.demandId)
+    return ok({ demand, signupStatus: signup ? signup.auditStatus : null })
+  }
+
+  if (method === 'POST' && url === '/users/location') {
+    return ok({ accepted: true })
+  }
+
+  if (method === 'GET' && url === '/nearby/users') {
+    const gender = Number(params.gender || 0)
+    const peers = state.peers.filter((peer) => (gender ? Number(peer.gender) === gender : true))
+    const list = peers.map((peer, index) => ({
+      ...peer,
+      distance: `${((index + 1) * 1.1).toFixed(1)}km`
+    }))
+    return ok(paginate(list, params))
+  }
+
+  if (method === 'POST' && url === '/matches/swipes') {
+    const gate = needLevel(state, 2)
+    if (gate) return gate
+    const targetId = String(body.targetId || '')
+    const matched = Number(body.action) === 1 && targetId === '2003'
+    if (!matched) {
+      return ok({ matched: false, matchId: '', sessionId: '' })
+    }
+
+    state.matches = Array.isArray(state.matches) ? state.matches : FALLBACK_MATCHES.slice()
+    let session = state.sessions.find((item) => String(item.peerId) === targetId)
+    if (!session) {
+      const peer = state.peers.find((item) => String(item.userId) === targetId)
+      const sessionId = String(3000 + state.sessions.length + 1)
+      session = {
+        sessionId,
+        type: 1,
+        memberCount: 2,
+        unreadCount: 0,
+        title: peer?.nickname || targetId,
+        target: { nickname: peer?.nickname || targetId, avatarUrl: peer?.avatarUrl || '' },
+        peerId: targetId,
+        lastMessage: null,
+        updatedAt: timeOffset(0)
+      }
+      state.sessions.unshift(session)
+      state.messages[sessionId] = []
+    }
+    if (!state.matches.some((item) => String(item.userId) === targetId)) {
+      state.matches.unshift({
+        matchId: `800${state.matches.length + 1}`,
+        userId: targetId,
+        nickname: session.target.nickname,
+        sessionId: session.sessionId,
+        createdAt: timeOffset(0)
+      })
+    }
+    commit()
+    return ok({ matched: true, matchId: state.matches[0].matchId, sessionId: session.sessionId })
+  }
+
+  if (method === 'GET' && url === '/matches') {
+    const rows = Array.isArray(state.matches) && state.matches.length ? state.matches : FALLBACK_MATCHES
+    return ok({ ...paginate(rows, params), remainQuota: 8 })
+  }
+
+  if (method === 'GET' && url === '/sessions') {
+    return ok(paginate(state.sessions, params))
+  }
+
+  if (method === 'POST' && url === '/sessions') {
+    const targetId = String(body.targetId || '')
+    if (!targetId || targetId === String(state.user.userId)) return fail(1001, '聊天对象不合法')
+    const peer = state.peers.find((item) => String(item.userId) === targetId)
+    if (!peer) return fail(1004, '用户不存在')
+    let session = state.sessions.find((item) => (
+      Number(item.type) === 1
+      && (String(item.peerId) === targetId || item.title === peer.nickname)
+    ))
+    if (session && !session.peerId) session.peerId = targetId
+    if (!session) {
+      session = {
+        sessionId: nextSessionId(state),
+        type: 1,
+        memberCount: 2,
+        unreadCount: 0,
+        title: peer.nickname,
+        peerId: targetId,
+        target: { nickname: peer.nickname, avatarUrl: peer.avatarUrl || '' },
+        lastMessage: null,
+        updatedAt: timeOffset(0)
+      }
+      state.sessions.unshift(session)
+      state.messages[session.sessionId] = []
+      commit()
+    }
+    return ok({ sessionId: session.sessionId })
+  }
+
+  const sessionDetailMatch = url.match(/^\/sessions\/([^/]+)$/)
+  if (method === 'GET' && sessionDetailMatch) {
+    const session = state.sessions.find((item) => String(item.sessionId) === String(sessionDetailMatch[1]))
+    if (!session) return fail(1004, '会话不存在')
+    const peer = session.peerId
+      ? state.peers.find((item) => String(item.userId) === String(session.peerId))
+      : null
+    return ok({
+      session,
+      members: [
+        { userId: state.user.userId, nickname: state.user.nickname, role: 1 },
+        ...(peer
+          ? [{ userId: peer.userId, nickname: peer.nickname, role: 0 }]
+          : state.peers.slice(0, 2).map((item) => ({ userId: item.userId, nickname: item.nickname, role: 0 })))
+      ]
+    })
+  }
+
+  if (method === 'GET' && url === '/messages') {
+    const sessionId = String(params.sessionId || '')
+    const rows = state.messages[sessionId] || []
+    return ok({ list: rows.slice(), nextCursor: '', hasMore: false })
+  }
+
+  if (method === 'POST' && url === '/messages') {
+    const sessionId = String(body.sessionId || '')
+    const rows = state.messages[sessionId] || []
+    state.seq = Number(state.seq || 9102) + 1
+    const message = {
+      messageId: `M${state.seq}`,
+      sessionId,
+      seq: state.seq,
+      senderId: state.user.userId,
+      contentType: Number(body.contentType || 1),
+      content: body.content || '',
+      cardType: body.cardType ? Number(body.cardType) : undefined,
+      bizNo: body.bizNo || undefined,
+      clientMsgId: body.clientMsgId,
+      status: 1,
+      createdAt: timeOffset(0)
+    }
+    state.messages[sessionId] = [...rows, message]
+    const session = state.sessions.find((item) => String(item.sessionId) === sessionId)
+    if (session) {
+      session.lastMessage = { contentType: message.contentType, content: message.content, createdAt: message.createdAt }
+      session.updatedAt = message.createdAt
+    }
+    commit()
+    return ok({ messageId: message.messageId, sequence: message.seq, status: 1 })
+  }
+
+  const recallMatch = url.match(/^\/messages\/([^/]+)\/recall$/)
+  if (method === 'PATCH' && recallMatch) {
+    const messageId = recallMatch[1]
+    Object.keys(state.messages).forEach((key) => {
+      const target = state.messages[key].find((item) => String(item.messageId) === String(messageId))
+      if (target) target.status = 3
+    })
+    commit()
+    return ok({ recalled: true })
+  }
+
+  const cardMatch = url.match(/^\/cards\/([^/]+)\/(.+)$/)
+  if (method === 'GET' && cardMatch) {
+    return ok({ card: buildCard(state, cardMatch[1], cardMatch[2]) })
+  }
+
+  if (method === 'POST' && url === '/blacklists') {
+    return ok({ blocked: true })
+  }
+
+  if (method === 'GET' && url === '/wallet') {
+    return ok(state.wallet)
+  }
+
+  if (method === 'GET' && url === '/membership') {
+    if (refreshMembershipStatus(state)) commit()
+    return ok(state.membership)
+  }
+
+  if (method === 'GET' && url === '/membership/orders') {
+    return ok(paginate(state.membershipOrders || [], params))
+  }
+
+  if (method === 'POST' && url === '/membership/orders') {
+    const plan = MEMBER_PLANS.find((item) => item.planId === body.planId)
+    if (!plan) return fail(1001, '套餐不存在')
+    const price = Number(plan.price)
+    if (price > Number(state.wallet.available)) return fail(3001, '余额不足')
+    const now = new Date()
+    const currentExpire = parseTime(state.membership.expireAt)
+    const base = Number(state.membership.status) === 1 && currentExpire && currentExpire.getTime() > now.getTime()
+      ? currentExpire
+      : now
+    const expire = new Date(base.getTime() + Number(plan.days) * 86400000)
+    const saved = Number(state.membership.totalSaved || 0) + Math.max(0, Number(plan.originalPrice) - price)
+    const order = {
+      orderNo: `MV${Date.now()}`,
+      planId: plan.planId,
+      planName: plan.name,
+      days: plan.days,
+      amount: price.toFixed(2),
+      originalAmount: Number(plan.originalPrice).toFixed(2),
+      payMethod: '钱包余额',
+      status: 2,
+      createdAt: formatTime(now)
+    }
+    state.wallet.available = (Number(state.wallet.available) - price).toFixed(2)
+    state.membership = {
+      status: 1,
+      planId: plan.planId,
+      planName: plan.name,
+      expireAt: formatTime(expire),
+      totalSaved: saved.toFixed(2)
+    }
+    state.membershipOrders.unshift(order)
+    commit()
+    return ok({ order, membership: state.membership })
+  }
+
+  if (method === 'GET' && url === '/secondhand/items') {
+    const mine = params.mine === '1' || params.mine === 1 || params.mine === true
+    let rows = (state.secondhandItems || []).slice()
+    rows = rows.filter((item) => (
+      mine
+        ? String(item.sellerId) === String(state.user.userId)
+        : Number(item.status) === 1 && String(item.sellerId) !== String(state.user.userId)
+    ))
+    if (params.category) rows = rows.filter((item) => item.category === params.category)
+    if (params.cityCode) rows = rows.filter((item) => String(item.cityCode) === String(params.cityCode))
+    if (params.keyword) {
+      const keyword = String(params.keyword).toLowerCase()
+      rows = rows.filter((item) => `${item.title}${item.description}`.toLowerCase().includes(keyword))
+    }
+    if (params.sort === 'price_asc') {
+      rows.sort((a, b) => Number(a.price) - Number(b.price))
+    } else if (params.sort === 'price_desc') {
+      rows.sort((a, b) => Number(b.price) - Number(a.price))
+    } else {
+      rows.sort((a, b) => (parseTime(b.createdAt)?.getTime() || 0) - (parseTime(a.createdAt)?.getTime() || 0))
+    }
+    return ok(paginate(rows, params))
+  }
+
+  if (method === 'POST' && url === '/secondhand/items') {
+    const gate = needLevel(state, 2)
+    if (gate) return gate
+    const title = String(body.title || '').trim()
+    const price = Number(body.price || 0)
+    if (title.length < 2) return fail(1001, '标题至少 2 个字')
+    if (price <= 0) return fail(1001, '价格要大于 0')
+    const item = {
+      itemId: `S${Date.now()}`,
+      title,
+      price: price.toFixed(2),
+      originalPrice: Number(body.originalPrice || 0).toFixed(2),
+      category: body.category || '其他',
+      condition: body.condition || '九成新',
+      description: body.description || '',
+      imageUrl: body.imageUrl || '',
+      cityCode: body.cityCode || '',
+      sellerId: state.user.userId,
+      sellerName: state.user.nickname,
+      sellerAuthLevel: state.user.authLevel,
+      status: 1,
+      viewCount: 0,
+      createdAt: formatTime(new Date())
+    }
+    state.secondhandItems.unshift(item)
+    commit()
+    return ok({ item })
+  }
+
+  const secondhandItemMatch = url.match(/^\/secondhand\/items\/([^/]+)$/)
+  if (secondhandItemMatch && method === 'GET') {
+    const item = state.secondhandItems.find((row) => String(row.itemId) === secondhandItemMatch[1])
+    if (!item) return fail(1004, '商品不存在或已下架')
+    item.viewCount = Number(item.viewCount || 0) + 1
+    commit()
+    return ok({ item, seller: sellerInfo(state, item.sellerId) })
+  }
+
+  if (secondhandItemMatch && method === 'PATCH') {
+    const item = state.secondhandItems.find((row) => String(row.itemId) === secondhandItemMatch[1])
+    if (!item) return fail(1004, '商品不存在')
+    if (String(item.sellerId) !== String(state.user.userId)) return fail(1004, '只能管理自己发布的闲置')
+    const status = Number(body.status)
+    if (![1, 3].includes(status)) return fail(1001, '状态不合法')
+    item.status = status
+    commit()
+    return ok({ item })
+  }
+
+  if (method === 'POST' && url === '/secondhand/orders') {
+    const gate = needLevel(state, 2)
+    if (gate) return gate
+    const item = state.secondhandItems.find((row) => String(row.itemId) === String(body.itemId))
+    if (!item) return fail(1004, '商品不存在')
+    if (Number(item.status) !== 1) return fail(2002, '商品已售出或已下架')
+    if (String(item.sellerId) === String(state.user.userId)) return fail(1001, '不能购买自己发布的闲置')
+    const pending = state.secondhandOrders.find((order) => (
+      String(order.itemId) === String(item.itemId)
+      && String(order.buyerId) === String(state.user.userId)
+      && [1, 2, 3].includes(Number(order.status))
+    ))
+    if (pending) return ok({ order: pending, reused: true })
+    const order = {
+      orderNo: `SH${Date.now()}`,
+      itemId: item.itemId,
+      itemTitle: item.title,
+      itemCategory: item.category,
+      amount: item.price,
+      buyerId: state.user.userId,
+      buyerName: state.user.nickname,
+      sellerId: item.sellerId,
+      sellerName: item.sellerName,
+      status: 1,
+      createdAt: formatTime(new Date()),
+      paidAt: '',
+      shippedAt: '',
+      completedAt: ''
+    }
+    state.secondhandOrders.unshift(order)
+    commit()
+    return ok({ order, reused: false })
+  }
+
+  if (method === 'GET' && url === '/secondhand/orders') {
+    const role = String(params.role || 'buyer') === 'seller' ? 'seller' : 'buyer'
+    let rows = state.secondhandOrders.filter((order) => (
+      role === 'seller'
+        ? String(order.sellerId) === String(state.user.userId)
+        : String(order.buyerId) === String(state.user.userId)
+    ))
+    if (params.status) rows = rows.filter((order) => Number(order.status) === Number(params.status))
+    rows.sort((a, b) => (parseTime(b.createdAt)?.getTime() || 0) - (parseTime(a.createdAt)?.getTime() || 0))
+    return ok(paginate(rows, params))
+  }
+
+  const secondhandOrderMatch = url.match(/^\/secondhand\/orders\/([^/]+)\/(payment|shipping|receipt|cancellation)$/)
+  if (method === 'POST' && secondhandOrderMatch) {
+    const order = state.secondhandOrders.find((row) => String(row.orderNo) === secondhandOrderMatch[1])
+    if (!order) return fail(1004, '订单不存在')
+    const action = secondhandOrderMatch[2]
+    if (action === 'payment') {
+      if (String(order.buyerId) !== String(state.user.userId)) return fail(1004, '只能支付自己的订单')
+      if (Number(order.status) !== 1) return fail(2002, '订单当前状态不能支付')
+      const amount = Number(order.amount)
+      if (amount > Number(state.wallet.available)) return fail(3001, '余额不足')
+      state.wallet.available = (Number(state.wallet.available) - amount).toFixed(2)
+      order.status = 2
+      order.paidAt = formatTime(new Date())
+      const item = state.secondhandItems.find((row) => String(row.itemId) === String(order.itemId))
+      if (item) item.status = 2
+      commit()
+      return ok({ order })
+    }
+    if (action === 'shipping') {
+      if (String(order.sellerId) !== String(state.user.userId)) return fail(1004, '只能给自己的订单发货')
+      if (Number(order.status) !== 2) return fail(2002, '订单当前状态不能发货')
+      order.status = 3
+      order.shippedAt = formatTime(new Date())
+      commit()
+      return ok({ order })
+    }
+    if (action === 'receipt') {
+      if (String(order.buyerId) !== String(state.user.userId)) return fail(1004, '只能确认自己的订单')
+      if (Number(order.status) !== 3) return fail(2002, '订单还没有发货')
+      order.status = 4
+      order.completedAt = formatTime(new Date())
+      commit()
+      return ok({ order })
+    }
+    if (String(order.buyerId) !== String(state.user.userId) && String(order.sellerId) !== String(state.user.userId)) {
+      return fail(1004, '无权操作该订单')
+    }
+    if (Number(order.status) !== 1) return fail(2002, '只有待付款订单可以取消')
+    order.status = 5
+    commit()
+    return ok({ order })
+  }
+
+  if (method === 'POST' && url === '/transfers') {
+    const gate = needLevel(state, 2)
+    if (gate) return gate
+    const amount = Number(body.amount || 0)
+    if (amount <= 0) return fail(1001, '金额不合法')
+    if (amount > Number(state.wallet.available)) return fail(3001, '余额不足')
+    const risk = amount >= 200 ? 1 : 0
+    const transfer = {
+      transferNo: `T${Date.now()}`,
+      payerId: state.user.userId,
+      payeeId: String(body.payeeId),
+      amount: amount.toFixed(2),
+      scene: Number(body.scene || 1),
+      status: risk === 1 ? 1 : 2,
+      riskLevel: risk,
+      delayUntil: risk === 1 ? timeOffset(5) : '',
+      remark: body.remark || '',
+      direction: 1,
+      createdAt: timeOffset(0)
+    }
+    state.transfers.unshift(transfer)
+    state.wallet.available = (Number(state.wallet.available) - amount).toFixed(2)
+    if (risk === 0) state.wallet.frozen = state.wallet.frozen
+    commit()
+    return ok({
+      transferNo: transfer.transferNo,
+      status: transfer.status,
+      delayUntil: transfer.delayUntil,
+      riskLevel: risk
+    })
+  }
+
+  if (method === 'GET' && url === '/transfers') {
+    const direction = Number(params.direction || 0)
+    const rows = state.transfers.filter((item) => (direction ? Number(item.direction) === direction : true))
+    return ok(paginate(rows, params))
+  }
+
+  const receiptMatch = url.match(/^\/transfers\/([^/]+)\/receipt$/)
+  if (method === 'POST' && receiptMatch) {
+    const transfer = state.transfers.find((item) => String(item.transferNo) === String(receiptMatch[1]))
+    if (!transfer) return fail(1004, '转账单不存在')
+    transfer.status = 2
+    transfer.delayUntil = ''
+    state.wallet.available = (Number(state.wallet.available) + Number(transfer.amount)).toFixed(2)
+    commit()
+    return ok({ status: 2 })
+  }
+
+  const cancelMatch = url.match(/^\/transfers\/([^/]+)\/cancellation$/)
+  if (method === 'POST' && cancelMatch) {
+    const transfer = state.transfers.find((item) => String(item.transferNo) === String(cancelMatch[1]))
+    if (!transfer) return fail(1004, '转账单不存在')
+    if (Number(transfer.status) !== 1) return fail(2002, '当前状态不能撤销')
+    transfer.status = 3
+    transfer.delayUntil = ''
+    state.wallet.available = (Number(state.wallet.available) + Number(transfer.amount)).toFixed(2)
+    commit()
+    return ok({ status: 3 })
+  }
+
+  const transferDetailMatch = url.match(/^\/transfers\/([^/]+)$/)
+  if (method === 'GET' && transferDetailMatch) {
+    const transfer = state.transfers.find((item) => String(item.transferNo) === String(transferDetailMatch[1]))
+    if (!transfer) return fail(1004, '转账单不存在')
+    return ok({ transfer })
+  }
+
+  const orderMatch = url.match(/^\/orders\/([^/]+)$/)
+  if (method === 'GET' && orderMatch) {
+    return ok({ status: 2 })
+  }
+
+  if (method === 'POST' && url === '/reports') {
+    return ok({ reportId: `R${Date.now()}` })
+  }
+
+  return ok({})
+}

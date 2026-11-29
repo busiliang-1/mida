@@ -1,0 +1,536 @@
+<template>
+  <div class="page demand-detail">
+    <van-nav-bar title="需求详情" left-arrow fixed placeholder @click-left="router.back()">
+      <template v-if="!auditing && !closed" #right>
+        <van-icon name="share-o" size="20" @click="onShare" />
+      </template>
+    </van-nav-bar>
+
+    <div class="section">
+      <StateView :loading="loading" :error="error" :empty="!loading && !error && !demand" empty-text="需求不存在或已下架" @retry="load">
+        <div v-if="demand" class="card">
+          <div class="detail__head">
+            <div class="detail__title">{{ demand.title }}</div>
+            <van-tag :color="statusColor" plain>{{ statusText }}</van-tag>
+          </div>
+          <div class="detail__grid">
+            <div class="detail__row"><span class="muted">活动类型</span><span>{{ demand.activityType }}</span></div>
+            <div class="detail__row"><span class="muted">开始时间</span><span>{{ formatTime(demand.startTime) }}</span></div>
+            <div v-if="demand.endTime" class="detail__row"><span class="muted">结束时间</span><span>{{ formatTime(demand.endTime) }}</span></div>
+            <div class="detail__row"><span class="muted">地点</span><span>{{ demand.locationName }}</span></div>
+            <div class="detail__row"><span class="muted">人数</span><span>{{ demand.joinedCount ?? 1 }} / {{ demand.needCount }}</span></div>
+            <div class="detail__row"><span class="muted">性别限制</span><span>{{ genderText }}</span></div>
+            <div class="detail__row"><span class="muted">报名门槛</span><span>{{ levelNeeded }}</span></div>
+            <div class="detail__row"><span class="muted">费用方式</span><span>{{ feeText }}</span></div>
+          </div>
+          <div v-if="demand.description" class="detail__desc">{{ demand.description }}</div>
+          <div v-if="!auditing && !closed" class="detail__tools">
+            <span class="detail__tool" @click="onShare">
+              <van-icon name="share-o" /> 分享给搭子
+            </span>
+            <span class="detail__tool detail__tool--danger" @click="reportShow = true">
+              <van-icon name="warning-o" /> 举报需求
+            </span>
+          </div>
+        </div>
+      </StateView>
+    </div>
+
+    <div v-if="demand" class="section">
+      <div class="card detail__publisher">
+        <div class="muted detail__publisher-label">发起者</div>
+        <div v-if="publisherLoading" class="muted">加载中…</div>
+        <div v-else-if="publisher" class="detail__publisher-main" @click="openPublisher">
+          <div class="detail__publisher-avatar">{{ (publisher.nickname || '觅').slice(0, 1) }}</div>
+          <div class="detail__publisher-info">
+            <div class="detail__publisher-name">
+              {{ publisher.nickname || demand.publisherId }}
+              <van-tag size="mini" plain type="primary">L{{ publisher.authLevel }}</van-tag>
+              <van-tag v-if="isOwner" size="mini" plain type="warning">我自己</van-tag>
+            </div>
+            <div class="muted">
+              {{ publisher.schoolName || '学校未公开' }} · {{ publisher.distance || '距离未知' }}
+            </div>
+          </div>
+          <van-icon name="arrow" class="detail__publisher-arrow" />
+        </div>
+        <div v-else class="muted detail__publisher-empty">{{ publisherError }}</div>
+      </div>
+    </div>
+
+    <div v-if="demand && isOwner" class="section">
+      <div class="card">
+        <div class="detail__section-title">报名审核（发起者可见）</div>
+        <CursorList
+          ref="signupListRef"
+          :fetcher="fetchSignups"
+          row-key="signupId"
+          empty-text="还没有人报名"
+          class="detail__signups"
+        >
+          <template #item="{ item }">
+            <div class="signup-item">
+              <div class="signup-item__main">
+                <div class="signup-item__name">
+                  {{ item.nickname || item.userId }}
+                  <van-tag size="mini" plain type="primary">L{{ item.authLevel }}</van-tag>
+                  <van-tag size="mini" plain>信用 {{ item.creditScore ?? '—' }}</van-tag>
+                </div>
+                <div v-if="item.message" class="muted">{{ item.message }}</div>
+              </div>
+              <div class="signup-item__actions">
+                <template v-if="Number(item.auditStatus) === 0">
+                  <van-button size="mini" type="primary" @click="onAudit(item, 1)">通过</van-button>
+                  <van-button size="mini" plain @click="onAudit(item, 2)">拒绝</van-button>
+                </template>
+                <van-tag v-else plain>{{ signupText(item.auditStatus) }}</van-tag>
+              </div>
+            </div>
+          </template>
+        </CursorList>
+        <div v-if="canForm" class="detail__form">
+          <van-button size="small" type="primary" plain @click="onForm">手动成团</van-button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="demand" class="bottom-bar">
+      <div class="detail__action">
+        <div class="detail__quota muted">剩余名额 {{ remainSeats }}</div>
+        <van-button
+          v-if="!isOwner"
+          type="primary"
+          round
+          :disabled="actionDisabled"
+          :loading="actionLoading"
+          @click="onPrimaryAction"
+        >
+          {{ primaryActionText }}
+        </van-button>
+        <template v-else>
+          <van-button v-if="auditing" type="primary" round plain disabled>等待审核</van-button>
+          <van-button v-else-if="closed" type="primary" round plain disabled>需求已关闭</van-button>
+          <van-button v-else type="primary" round plain @click="goChat">进入群聊</van-button>
+          <van-button
+            v-if="Number(demand?.status) === 2"
+            size="small"
+            round
+            plain
+            icon="upgrade"
+            @click="goBoost"
+          >
+            置顶
+          </van-button>
+        </template>
+      </div>
+    </div>
+
+    <van-popup v-model:show="signupPopup" position="bottom" round>
+      <div class="detail__popup">
+        <div class="detail__popup-title">报名留言</div>
+        <van-field
+          v-model="signupMessage"
+          type="textarea"
+          rows="3"
+          maxlength="200"
+          show-word-limit
+          placeholder="简单介绍自己，便于发起者审核"
+        />
+        <van-button type="primary" block round :loading="actionLoading" @click="onSignup">
+          提交报名
+        </van-button>
+      </div>
+    </van-popup>
+
+    <ShareToFriendPopup
+      v-model:show="shareShow"
+      :title="demand?.title || '搭子需求'"
+      :subtitle="shareSubtitle"
+      :route="`/demand/${demandId}`"
+    />
+
+    <ReportPopup v-model:show="reportShow" :target-type="2" :target-id="String(demandId)" />
+  </div>
+</template>
+
+<script setup>
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showDialog, showSuccessToast, showToast } from 'vant'
+import CursorList from '@/components/CursorList.vue'
+import StateView from '@/components/StateView.vue'
+import ReportPopup from '@/components/ReportPopup.vue'
+import ShareToFriendPopup from '@/components/ShareToFriendPopup.vue'
+import { auditSignup, formDemand, getDemand, listSignups, quitDemand, signupDemand } from '@/api/demand'
+import { getUserCard } from '@/api/auth'
+import { useUserStore } from '@/stores/user'
+import {
+  AUTH_LEVEL,
+  DEMAND_STATUS,
+  DEMAND_STATUS_COLOR,
+  FEE_MODE,
+  GENDER_LIMIT,
+  SIGNUP_STATUS,
+  label as enumLabel
+} from '@/constants/enums'
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+const demandId = route.params.id
+const demand = ref(null)
+const signupStatus = ref(null)
+const loading = ref(false)
+const error = ref(null)
+const actionLoading = ref(false)
+const signupPopup = ref(false)
+const signupMessage = ref('')
+const signupListRef = ref(null)
+const reportShow = ref(false)
+const shareShow = ref(false)
+const publisher = ref(null)
+const publisherLoading = ref(false)
+const publisherError = ref('')
+
+const isOwner = computed(() => String(demand.value?.publisherId || '') === String(userStore.userId || ''))
+
+function openPublisher() {
+  if (demand.value?.publisherId) {
+    router.push(`/user/${demand.value.publisherId}`)
+  }
+}
+
+function goBoost() {
+  router.push({
+    path: '/value-added',
+    query: { type: 1, targetType: 'demand', targetId: demand.value?.demandId || '' }
+  })
+}
+const statusText = computed(() => enumLabel(DEMAND_STATUS, Number(demand.value?.status), '—'))
+const statusColor = computed(() => DEMAND_STATUS_COLOR[Number(demand.value?.status)] || '#86909c')
+const genderText = computed(() => enumLabel(GENDER_LIMIT, Number(demand.value?.genderLimit), '不限'))
+const feeText = computed(() => enumLabel(FEE_MODE, Number(demand.value?.feeMode), '免费'))
+const shareSubtitle = computed(() => {
+  const parts = []
+  if (demand.value?.startTime) parts.push(formatTime(demand.value.startTime))
+  if (demand.value?.locationName) parts.push(demand.value.locationName)
+  return parts.join(' · ')
+})
+const levelNeeded = computed(() => enumLabel(AUTH_LEVEL, Number(demand.value?.authLimit), 'L1'))
+const remainSeats = computed(() => {
+  const need = Number(demand.value?.needCount || 0)
+  const joined = Number(demand.value?.joinedCount || 0)
+  return Math.max(need - joined, 0)
+})
+const canForm = computed(() => Number(demand.value?.status) === 2 && remainSeats.value > 0)
+const auditing = computed(() => Number(demand.value?.status) === 1)
+const closed = computed(() => Number(demand.value?.status) === 6)
+const recruitClosed = computed(() => [3, 4, 5, 6].includes(Number(demand.value?.status)))
+const actionDisabled = computed(() => auditing.value || recruitClosed.value || Number(signupStatus.value) === 0)
+const primaryActionText = computed(() => {
+  if (auditing.value) return '审核中'
+  if (recruitClosed.value) return '报名已截止'
+  if (Number(signupStatus.value) === 0) return '审核中'
+  if (Number(signupStatus.value) === 1) return '退出需求'
+  return '报名参加'
+})
+
+function formatTime(value) {
+  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
+}
+
+function signupText(status) {
+  return enumLabel(SIGNUP_STATUS, Number(status), '—')
+}
+
+async function load() {
+  loading.value = true
+  error.value = null
+  try {
+    const data = await getDemand(demandId)
+    demand.value = data?.demand || null
+    signupStatus.value = data?.signupStatus ?? null
+    await loadPublisher()
+  } catch (e) {
+    error.value = e
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadPublisher() {
+  publisher.value = null
+  publisherError.value = ''
+  if (!demand.value?.publisherId) return
+  if (isOwner.value) {
+    publisher.value = {
+      nickname: userStore.nickname,
+      authLevel: userStore.authLevel,
+      schoolName: '本人发起',
+      distance: '—'
+    }
+    return
+  }
+  if (userStore.authLevel < 2) {
+    publisherError.value = '发起者名片需要 L2 实名认证后查看'
+    return
+  }
+  publisherLoading.value = true
+  try {
+    publisher.value = await getUserCard(demand.value.publisherId)
+  } catch (e) {
+    publisherError.value = e.code === 1004 ? '发起者名片需要 L2 实名认证后查看' : e.message
+  } finally {
+    publisherLoading.value = false
+  }
+}
+
+function onShare() {
+  shareShow.value = true
+}
+
+function fetchSignups({ cursor, size }) {
+  return listSignups(demandId, { cursor, size })
+}
+
+function onPrimaryAction() {
+  if (Number(signupStatus.value) === 1) {
+    onQuit()
+    return
+  }
+  signupPopup.value = true
+}
+
+async function onSignup() {
+  actionLoading.value = true
+  try {
+    await signupDemand(demandId, { message: signupMessage.value.trim() || undefined })
+    signupPopup.value = false
+    showSuccessToast('报名已提交，等待发起者审核')
+    await load()
+    signupListRef.value?.refresh()
+  } catch (e) {
+    if (e.code !== 2001) showToast(e.message)
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function onQuit() {
+  await showDialog({ title: '退出需求', message: '退出后名额会释放给候补，确认退出？', showCancelButton: true })
+  actionLoading.value = true
+  try {
+    await quitDemand(demandId)
+    showSuccessToast('已退出')
+    await load()
+  } catch (e) {
+    showToast(e.message)
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function onAudit(item, action) {
+  try {
+    const data = await auditSignup(demandId, item.signupId, action)
+    showSuccessToast(data?.formed ? '已通过，人数已满自动成团' : '已处理')
+    await load()
+    signupListRef.value?.refresh()
+  } catch (e) {
+    showToast(e.message)
+  }
+}
+
+async function onForm() {
+  await showDialog({ title: '手动成团', message: '未满员成团后不能再接受报名，确认？', showCancelButton: true })
+  try {
+    await formDemand(demandId)
+    showSuccessToast('已成团')
+    await load()
+  } catch (e) {
+    showToast(e.message)
+  }
+}
+
+function goChat() {
+  const sessionId = demand.value?.sessionId
+  if (!sessionId) {
+    showToast('成团后才有群聊')
+    return
+  }
+  router.push(`/chat/${sessionId}`)
+}
+
+onMounted(async () => {
+  await load()
+  if (isOwner.value) {
+    await nextTick()
+    signupListRef.value?.refresh()
+  }
+})
+</script>
+
+<style scoped>
+.detail__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.detail__title {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.detail__grid {
+  margin-top: 12px;
+  border-top: 1px dashed #e5e6eb;
+  padding-top: 8px;
+}
+
+.detail__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+.detail__desc {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #e5e6eb;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  color: #4e5969;
+}
+
+.detail__tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #e5e6eb;
+  font-size: 12px;
+  color: var(--mida-primary);
+}
+
+.detail__tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.detail__tool--danger {
+  color: var(--mida-danger);
+}
+
+.detail__publisher-label {
+  margin-bottom: 8px;
+}
+
+.detail__publisher-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.detail__publisher-arrow {
+  margin-left: auto;
+  color: #c2c7ce;
+  font-size: 15px;
+}
+
+.detail__publisher-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #ffe7d9;
+  color: #ff7a45;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.detail__publisher-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.detail__publisher-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.detail__publisher-empty {
+  line-height: 1.6;
+}
+
+.detail__section-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.signup-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f2f3f5;
+}
+
+.signup-item__name {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.signup-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail__form {
+  padding-top: 12px;
+  text-align: right;
+}
+
+.detail__action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detail__quota {
+  font-size: 12px;
+}
+
+.detail__popup {
+  padding: 16px;
+}
+
+.detail__popup-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.detail__popup .van-button {
+  margin-top: 14px;
+}
+</style>

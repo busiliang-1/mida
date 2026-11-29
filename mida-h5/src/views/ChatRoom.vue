@@ -1,0 +1,713 @@
+<template>
+  <div class="page chat">
+    <van-nav-bar :title="title" left-arrow fixed placeholder @click-left="router.back()">
+      <template #right>
+        <van-icon name="ellipsis" size="20" @click="actionSheet = true" />
+      </template>
+    </van-nav-bar>
+
+    <div v-if="!localMode && socketState !== 'online'" class="chat__offline">
+      实时连接不可用，已切换为轮询补齐消息
+    </div>
+
+    <div ref="bodyRef" class="chat__body">
+      <div v-if="hasOlder" class="chat__older">
+        <van-button size="mini" plain type="primary" :loading="loadingOlder" @click="loadOlder">
+          加载更早消息
+        </van-button>
+      </div>
+
+      <StateView
+        :loading="loading"
+        :error="error"
+        :empty="!loading && !error && messages.length === 0"
+        empty-text="还没有消息，先打个招呼吧"
+        @retry="loadLatest"
+      >
+        <ChatBubble
+          v-for="item in messages"
+          :key="item.messageId || item.clientMsgId"
+          :message="item"
+          :self-id="selfId"
+          @click="onMessageTap(item)"
+          @retry="onRetry"
+          @open-link="onOpenLink"
+        />
+      </StateView>
+    </div>
+
+    <div class="chat__input">
+      <van-field
+        v-model="draft"
+        class="chat__field"
+        type="textarea"
+        rows="1"
+        autosize
+        maxlength="1000"
+        placeholder="说点什么…"
+      />
+      <van-button size="small" plain icon="add-o" @click="cardPopup = true" />
+      <van-button
+        size="small"
+        type="primary"
+        :loading="sending"
+        :disabled="!draft.trim()"
+        @click="sendText"
+      >
+        发送
+      </van-button>
+    </div>
+
+    <van-popup v-model:show="cardPopup" position="bottom" round>
+      <div class="chat__popup">
+        <div class="chat__popup-title">发送卡片</div>
+        <div class="chat__popup-row">
+          <span class="muted">卡片类型</span>
+          <van-radio-group v-model="cardForm.cardType" direction="horizontal">
+            <van-radio :name="1">需求</van-radio>
+            <van-radio :name="2">转账</van-radio>
+            <van-radio :name="3">二手</van-radio>
+          </van-radio-group>
+        </div>
+        <van-field v-model="cardForm.bizNo" label="单据编号" maxlength="32" placeholder="只传编号，内容由服务端渲染" />
+        <van-button type="primary" block round :loading="sendingCard" @click="sendCard">发送</van-button>
+        <p class="muted chat__popup-tip">卡片只携带 bizNo，正文由 GET /cards/{'{type}'}/{'{bizNo}'} 渲染，查不到走空态。</p>
+      </div>
+    </van-popup>
+
+    <van-action-sheet
+      v-model:show="actionSheet"
+      :actions="actions"
+      cancel-text="取消"
+      @select="onActionSelect"
+    />
+
+    <van-popup v-model:show="membersShow" position="bottom" round>
+      <div class="chat__members">
+        <div class="chat__members-title">群成员（{{ members.length }}）</div>
+        <div v-for="member in members" :key="member.userId" class="chat__member">
+          <div class="chat__member-avatar">{{ (member.nickname || '觅').slice(0, 1) }}</div>
+          <div class="chat__member-name">
+            {{ member.nickname || member.userId }}
+            <van-tag v-if="Number(member.role) === 1" size="mini" plain type="primary">群主</van-tag>
+            <van-tag v-if="String(member.userId) === selfId" size="mini" plain>我</van-tag>
+          </div>
+        </div>
+        <p class="muted chat__members-tip">成员列表来自会话详情接口，进群后自动刷新。</p>
+      </div>
+    </van-popup>
+
+    <UserCardPopup v-model:show="cardShow" :user-id="peerId" />
+    <ReportPopup v-model:show="reportShow" :target-type="3" :target-id="sessionId" />
+  </div>
+</template>
+
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showDialog, showToast, showSuccessToast } from 'vant'
+import ChatBubble from '@/components/ChatBubble.vue'
+import StateView from '@/components/StateView.vue'
+import UserCardPopup from '@/components/UserCardPopup.vue'
+import ReportPopup from '@/components/ReportPopup.vue'
+import { addBlacklist, getSession, listMessages, recallMessage, sendMessage } from '@/api/im'
+import { getUserCard, getUserHomepage } from '@/api/auth'
+import { createChatSocket } from '@/ws/stomp'
+import { useUserStore } from '@/stores/user'
+import { getAccessToken } from '@/utils/token'
+import { HYBRID_MODE } from '@/api/hybrid'
+import {
+  appendLocalMessage,
+  getLocalThread,
+  isLocalSessionId,
+  listLocalMessages
+} from '@/utils/localChat'
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+const sessionId = String(route.params.id)
+const localMode = isLocalSessionId(sessionId)
+const localThread = localMode ? getLocalThread(sessionId) : null
+const selfId = computed(() => String(userStore.userId || ''))
+const mockMode = String(import.meta.env.VITE_MOCK).toLowerCase() === 'true'
+const title = ref(localThread?.title || '会话')
+const messages = ref([])
+const loading = ref(false)
+const loadingOlder = ref(false)
+const error = ref(null)
+const nextCursor = ref('')
+const hasOlder = ref(false)
+const draft = ref('')
+const sending = ref(false)
+const socketState = ref('idle')
+const bodyRef = ref(null)
+const actionSheet = ref(false)
+const cardPopup = ref(false)
+const sendingCard = ref(false)
+const cardForm = reactive({ cardType: 1, bizNo: '' })
+const members = ref([])
+const membersShow = ref(false)
+const cardShow = ref(false)
+const reportShow = ref(false)
+const peerId = ref('')
+
+let socket = null
+let pollTimer = null
+const pollCursor = ref('')
+
+const actions = computed(() => {
+  const base = [
+    { name: '查看对方资料', value: 'card', disabled: !peerId.value },
+    { name: '转账给对方', value: 'transfer', disabled: !peerId.value },
+    { name: '群成员', value: 'members' }
+  ]
+  if (localMode) {
+    base.push({ name: '手动刷新消息', value: 'refresh' })
+    return base
+  }
+  return [
+    ...base,
+    { name: '举报当前会话', value: 'report', color: '#ff7d00' },
+    { name: '拉黑对方', value: 'blacklist', color: '#f53f3f', disabled: !peerId.value },
+    { name: socketState.value === 'online' ? '检查连接状态' : '手动刷新消息', value: 'refresh' }
+  ]
+})
+
+function normalizeTime(value) {
+  return value ? String(value).replace('T', ' ') : ''
+}
+
+function sortMessages(list) {
+  return list.slice().sort((a, b) => {
+    const left = Number(a.seq ?? a.sequence ?? 0)
+    const right = Number(b.seq ?? b.sequence ?? 0)
+    if (left === right) return 0
+    return left - right
+  })
+}
+
+function mergeRows(rows) {
+  if (!rows?.length) return
+  const byId = new Map()
+  messages.value.forEach((message) => {
+    byId.set(String(message.messageId || message.clientMsgId), message)
+  })
+  rows.forEach((row) => {
+    const incoming = {
+      ...row,
+      status: Number(row.status ?? 1),
+      createdAt: normalizeTime(row.createdAt || row.sentAt)
+    }
+    const key = String(incoming.messageId || incoming.clientMsgId)
+    const localMatch = messages.value.find(
+      (message) => message.localOnly && message.clientMsgId && message.clientMsgId === incoming.clientMsgId
+    )
+    if (localMatch) {
+      Object.assign(localMatch, incoming, { localOnly: false })
+      return
+    }
+    byId.set(key, incoming)
+  })
+  messages.value = sortMessages(Array.from(byId.values()))
+}
+
+async function loadLatest() {
+  loading.value = true
+  error.value = null
+  try {
+    if (localMode) {
+      messages.value = listLocalMessages(sessionId).map((row) => ({
+        ...row,
+        status: Number(row.status ?? 1),
+        createdAt: normalizeTime(row.createdAt)
+      }))
+      nextCursor.value = ''
+      hasOlder.value = false
+      await scrollToBottom()
+      return
+    }
+    const data = await listMessages({ sessionId, size: 20 })
+    messages.value = sortMessages((data?.list || []).map((row) => ({
+      ...row,
+      status: Number(row.status ?? 1),
+      createdAt: normalizeTime(row.createdAt || row.sentAt)
+    })))
+    nextCursor.value = data?.nextCursor || ''
+    hasOlder.value = Boolean(data?.nextCursor)
+    pollCursor.value = messages.value.length ? String(messages.value[messages.value.length - 1].seq || '') : ''
+    await scrollToBottom()
+  } catch (e) {
+    // 旧 Mock 会话（如 /chat/3003）在真实后端里不存在，别把 1004 直接摊成红色错误页
+    if (HYBRID_MODE && (Number(e?.code) === 1004 || /权限不足|资源归属/.test(e?.message || ''))) {
+      showToast('这个会话不存在或不属于当前账号，返回消息列表')
+      router.replace('/sessions')
+      return
+    }
+    error.value = e
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadOlder() {
+  if (!nextCursor.value) return
+  loadingOlder.value = true
+  try {
+    const data = await listMessages({ sessionId, cursor: nextCursor.value, size: 20 })
+    const rows = (data?.list || []).map((row) => ({
+      ...row,
+      status: Number(row.status ?? 1),
+      createdAt: normalizeTime(row.createdAt || row.sentAt)
+    }))
+    messages.value = sortMessages([...rows, ...messages.value])
+    nextCursor.value = data?.nextCursor || ''
+    hasOlder.value = Boolean(data?.nextCursor)
+  } catch (e) {
+    showToast(e.message)
+  } finally {
+    loadingOlder.value = false
+  }
+}
+
+async function scrollToBottom() {
+  await nextTick()
+  if (bodyRef.value) bodyRef.value.scrollTop = bodyRef.value.scrollHeight
+}
+
+function makeClientMsgId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+  return `c-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`
+}
+
+function appendLocal(temp) {
+  messages.value.push(temp)
+  scrollToBottom()
+}
+
+function findLocal(clientMsgId) {
+  return messages.value.find((message) => message.clientMsgId === clientMsgId)
+}
+
+async function pushMessage(payload) {
+  const clientMsgId = makeClientMsgId()
+  if (localMode) {
+    const saved = appendLocalMessage(sessionId, {
+      senderId: selfId.value,
+      ...payload
+    })
+    if (saved) {
+      messages.value.push({ ...saved, status: 1, localOnly: false })
+      await scrollToBottom()
+    }
+    return clientMsgId
+  }
+  const temp = {
+    messageId: `local-${clientMsgId}`,
+    clientMsgId,
+    senderId: selfId.value,
+    createdAt: normalizeTime(new Date().toISOString()),
+    status: 0,
+    localOnly: true,
+    ...payload
+  }
+  appendLocal(temp)
+  try {
+    const data = await sendMessage({ sessionId, clientMsgId, ...payload })
+    const local = findLocal(clientMsgId)
+    if (local) {
+      Object.assign(local, {
+        messageId: data?.messageId,
+        seq: data?.sequence,
+        status: Number(data?.status ?? 1),
+        localOnly: false
+      })
+    }
+  } catch (e) {
+    const local = findLocal(clientMsgId)
+    if (local) local.status = 2
+  }
+  return clientMsgId
+}
+
+async function sendText() {
+  const content = draft.value.trim()
+  if (!content) return
+  sending.value = true
+  draft.value = ''
+  try {
+    await pushMessage({ contentType: 1, content })
+  } finally {
+    sending.value = false
+  }
+}
+
+async function sendCard() {
+  if (!cardForm.bizNo.trim()) {
+    showToast('请填写单据编号')
+    return
+  }
+  sendingCard.value = true
+  try {
+    await pushMessage({ contentType: 3, cardType: Number(cardForm.cardType), bizNo: cardForm.bizNo.trim() })
+    cardForm.bizNo = ''
+    cardPopup.value = false
+  } finally {
+    sendingCard.value = false
+  }
+}
+
+async function onRetry(message) {
+  if (!message.clientMsgId) return
+  message.status = 0
+  try {
+    const data = await sendMessage({
+      sessionId,
+      clientMsgId: message.clientMsgId,
+      contentType: Number(message.contentType),
+      content: message.content,
+      cardType: message.cardType ? Number(message.cardType) : undefined,
+      bizNo: message.bizNo || undefined
+    })
+    Object.assign(message, {
+      messageId: data?.messageId,
+      seq: data?.sequence,
+      status: Number(data?.status ?? 1),
+      localOnly: false
+    })
+  } catch (e) {
+    message.status = 2
+    showToast(e.message)
+  }
+}
+
+function withinRecallWindow(message) {
+  if (!message.createdAt) return false
+  const created = new Date(message.createdAt.replace(' ', 'T')).getTime()
+  return Date.now() - created <= 2 * 60 * 1000
+}
+
+function onOpenLink(message) {
+  if (message?.link) router.push(message.link)
+}
+
+async function onMessageTap(message) {
+  if (localMode) return
+  if (String(message.senderId) !== selfId.value) return
+  if (Number(message.status) === 3) return
+  if (message.localOnly) return
+  if (!withinRecallWindow(message)) return
+  try {
+    await showDialog({
+      title: '撤回消息',
+      message: '仅支持发送后 2 分钟内撤回，确认撤回？',
+      showCancelButton: true
+    })
+    await recallMessage(message.messageId)
+    message.status = 3
+  } catch (e) {
+    if (e.code !== 2001) showToast(e.message)
+  }
+}
+
+function onIncoming(payload) {
+  const body = payload?.message ? payload.message : payload
+  const incomingSessionId = String(body?.sessionId ?? payload?.sessionId ?? '')
+  if (incomingSessionId && incomingSessionId !== sessionId) return
+  if (body?.senderId && String(body.senderId) !== selfId.value && !peerId.value) {
+    peerId.value = String(body.senderId)
+  }
+  mergeRows([body])
+  scrollToBottom()
+}
+
+function startPolling() {
+  if (localMode) return
+  clearInterval(pollTimer)
+  pollTimer = setInterval(async () => {
+    if (socketState.value === 'online') return
+    try {
+      const data = await listMessages({
+        sessionId,
+        cursor: pollCursor.value || undefined,
+        size: 20
+      })
+      const rows = data?.list || []
+      if (rows.length) {
+        mergeRows(rows)
+        pollCursor.value = String(messages.value[messages.value.length - 1]?.seq || '')
+        scrollToBottom()
+      }
+    } catch (e) {
+      socketState.value = 'error'
+    }
+  }, 5000)
+}
+
+function connectSocket() {
+  if (localMode) {
+    socketState.value = 'local'
+    return
+  }
+  if (mockMode) {
+    socketState.value = 'offline'
+    return
+  }
+  const token = getAccessToken()
+  if (!token) return
+  socket = createChatSocket({
+    token,
+    onMessage: onIncoming,
+    onCardUpdate: () => {
+      showToast('卡片状态已更新')
+    },
+    onStateChange: (state) => {
+      socketState.value = state
+    }
+  })
+}
+
+async function onActionSelect(action) {
+  actionSheet.value = false
+  if (action.value === 'refresh') {
+    await loadLatest()
+    showSuccessToast('已刷新')
+    return
+  }
+  if (action.value === 'card') {
+    if (!peerId.value) {
+      showToast('单聊才能查看对方资料')
+      return
+    }
+    cardShow.value = true
+    return
+  }
+  if (action.value === 'members') {
+    membersShow.value = true
+    return
+  }
+  if (action.value === 'transfer') {
+    if (!peerId.value) {
+      showToast('暂无可转账的对方')
+      return
+    }
+    router.push({
+      path: '/transfer',
+      query: {
+        payeeId: peerId.value,
+        payeeName: title.value,
+        sessionId,
+        scene: 1
+      }
+    })
+    return
+  }
+  if (action.value === 'report') {
+    reportShow.value = true
+    return
+  }
+  if (action.value === 'blacklist') {
+    const targetId = peerId.value
+    if (!targetId) {
+      showToast('暂无可拉黑的对方')
+      return
+    }
+    try {
+      await showDialog({
+        title: '拉黑对方',
+        message: '拉黑会双向阻断会话，确认继续？',
+        showCancelButton: true
+      })
+    } catch (e) {
+      return
+    }
+    try {
+      await addBlacklist(targetId)
+      showSuccessToast('已拉黑')
+      router.replace('/sessions')
+    } catch (e) {
+      showToast(e.message)
+    }
+  }
+}
+
+watch(messages, () => scrollToBottom(), { deep: true })
+
+async function loadSession() {
+  if (localMode) {
+    const thread = getLocalThread(sessionId)
+    if (thread) {
+      title.value = thread.title || thread.target?.nickname || '搭子'
+      peerId.value = String(thread.peerId || thread.target?.userId || '')
+    }
+    members.value = [
+      { userId: selfId.value, nickname: userStore.nickname || '我', role: 1 },
+      ...(thread?.target
+        ? [{ userId: thread.target.userId, nickname: thread.target.nickname, role: 0 }]
+        : [])
+    ]
+    return
+  }
+  try {
+    const detail = await getSession(sessionId)
+    const session = detail?.session || detail || {}
+    title.value =
+      session.title ||
+      session.name ||
+      (Number(session.type) === 2 ? '搭子群聊' : '会话')
+    members.value = detail?.members || []
+    if (members.value.length) {
+      const others = members.value.filter((member) => String(member.userId) !== selfId.value)
+      peerId.value = String(others[0]?.userId || '')
+      if (Number(session.type) === 1 && peerId.value) {
+        try {
+          const data = await getUserCard(peerId.value)
+          const card = data?.card ?? data
+          if (card?.nickname) title.value = card.nickname
+        } catch (e) {
+          try {
+            const data = await getUserHomepage(peerId.value)
+            const homepage = data?.homepage ?? data
+            if (homepage?.nickname) title.value = homepage.nickname
+            else title.value = others[0]?.nickname || '搭子'
+          } catch (err) {
+            title.value = others[0]?.nickname || '搭子'
+          }
+        }
+      }
+    }
+  } catch (e) {
+    title.value = '会话'
+  }
+  resolvePeerFromMessages()
+}
+
+function resolvePeerFromMessages() {
+  if (peerId.value) return
+  const peer = messages.value.find(
+    (message) => String(message.senderId) !== selfId.value && !message.localOnly
+  )
+  if (peer) peerId.value = String(peer.senderId)
+}
+
+onMounted(async () => {
+  await userStore.fetchProfile().catch(() => {})
+  await loadLatest()
+  resolvePeerFromMessages()
+  loadSession()
+  connectSocket()
+  startPolling()
+})
+
+onBeforeUnmount(() => {
+  clearInterval(pollTimer)
+  socket?.close()
+})
+</script>
+
+<style scoped>
+.chat__offline {
+  padding: 6px 16px;
+  font-size: 12px;
+  color: #ff7d00;
+  background: #fff7e8;
+}
+
+.chat__body {
+  padding: 12px 16px 90px;
+}
+
+.chat__older {
+  text-align: center;
+  padding-bottom: 10px;
+}
+
+.chat__input {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: var(--mida-shell-width);
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid #e5e6eb;
+}
+
+.chat__field {
+  flex: 1;
+  padding: 6px 10px;
+  background: #f7f8fa;
+  border-radius: 8px;
+}
+
+.chat__popup {
+  padding: 16px;
+}
+
+.chat__popup-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.chat__popup-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.chat__popup-tip {
+  margin: 8px 0 0;
+  line-height: 1.6;
+}
+
+.chat__members {
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+}
+
+.chat__members-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.chat__member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.chat__member-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #ffe7d9;
+  color: #ff7a45;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat__member-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.chat__members-tip {
+  margin: 10px 0 0;
+  line-height: 1.6;
+}
+</style>
