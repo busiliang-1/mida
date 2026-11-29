@@ -26,6 +26,10 @@ public class SysUserDO extends BaseDO {
     private String phoneCipher;
     /** 手机号 HMAC-SHA256，用于等值查询 */
     private String phoneHash;
+    /** QQ 邮箱 AES 密文 */
+    private String emailCipher;
+    /** QQ 邮箱 HMAC-SHA256，用于等值查询 */
+    private String emailHash;
     /** 头像 */
     private String avatarUrl;
     /** 性别 0未知1男2女 */

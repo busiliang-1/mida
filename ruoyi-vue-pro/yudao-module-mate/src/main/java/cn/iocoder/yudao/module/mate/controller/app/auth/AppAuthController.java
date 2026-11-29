@@ -13,6 +13,7 @@ import jakarta.annotation.security.PermitAll;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -31,6 +32,10 @@ public class AppAuthController {
     private AuthService authService;
 
     public record SmsReqVO(@NotBlank String phone) {}
+    public record EmailReqVO(@NotBlank String email) {}
+    public record EmailLoginReqVO(@NotBlank String email, @NotBlank String code) {}
+    public record EmailBindReqVO(@NotBlank String email, @NotBlank String emailCode,
+                                 @NotBlank String phone, @NotBlank String smsCode) {}
     public record RegisterReqVO(@NotBlank String phone, @NotBlank String code, String nickname) {}
     public record LoginReqVO(@NotBlank String phone, @NotBlank String code) {}
     public record VerificationReqVO(@NotNull Integer authType, String materialDigest,
@@ -38,6 +43,9 @@ public class AppAuthController {
     public record TokenRespVO(Long userId, String accessToken, String refreshToken, java.time.LocalDateTime expiresTime) {}
     public record ProfileRespVO(Long userId, String nickname, Integer authLevel, Integer schoolId,
                                 Integer creditScore, Integer gender, String avatarUrl) {}
+    public record UpdateProfileReqVO(@NotBlank @Size(max = 32) String nickname,
+                                     @Size(max = 255) String avatarUrl,
+                                     @Size(max = 100) String signature) {}
 
     @PostMapping("/sms-codes")
     @Operation(summary = "发送验证码")
@@ -59,8 +67,37 @@ public class AppAuthController {
     @PermitAll
     public CommonResult<TokenRespVO> login(@Valid @RequestBody LoginReqVO reqVO) {
         OAuth2AccessTokenDO token = authService.login(reqVO.phone(), reqVO.code());
-        return success(new TokenRespVO(token.getUserId(), token.getAccessToken(),
-                token.getRefreshToken(), token.getExpiresTime()));
+        return success(toTokenResp(token));
+    }
+
+    @PostMapping("/email-codes")
+    @Operation(summary = "发送QQ邮箱验证码")
+    @PermitAll
+    public CommonResult<Boolean> sendEmailCode(@Valid @RequestBody EmailReqVO reqVO) {
+        authService.sendEmailCode(reqVO.email());
+        return success(true);
+    }
+
+    @PostMapping("/email-sessions")
+    @Operation(summary = "QQ邮箱登录")
+    @PermitAll
+    public CommonResult<TokenRespVO> loginByEmail(@Valid @RequestBody EmailLoginReqVO reqVO) {
+        OAuth2AccessTokenDO token = authService.loginByEmail(reqVO.email(), reqVO.code());
+        return success(toTokenResp(token));
+    }
+
+    @PostMapping("/email-bind-sessions")
+    @Operation(summary = "QQ邮箱首次登录，绑定手机号账号")
+    @PermitAll
+    public CommonResult<TokenRespVO> bindEmailAndLogin(@Valid @RequestBody EmailBindReqVO reqVO) {
+        OAuth2AccessTokenDO token = authService.bindEmailAndLogin(
+                reqVO.email(), reqVO.emailCode(), reqVO.phone(), reqVO.smsCode());
+        return success(toTokenResp(token));
+    }
+
+    private TokenRespVO toTokenResp(OAuth2AccessTokenDO token) {
+        return new TokenRespVO(token.getUserId(), token.getAccessToken(),
+                token.getRefreshToken(), token.getExpiresTime());
     }
 
     @PostMapping("/verifications")
@@ -79,5 +116,13 @@ public class AppAuthController {
         SysUserDO user = authService.getUser(SecurityFrameworkUtils.getLoginUserId());
         return success(new ProfileRespVO(user.getUserId(), user.getNickname(), user.getAuthLevel(),
                 user.getSchoolId(), user.getCreditScore(), user.getGender(), user.getAvatarUrl()));
+    }
+
+    @PutMapping("/profile")
+    @Operation(summary = "更新本人资料")
+    @RequireAuthLevel(1)
+    public CommonResult<Boolean> updateProfile(@Valid @RequestBody UpdateProfileReqVO reqVO) {
+        authService.updateProfile(SecurityFrameworkUtils.getLoginUserId(), reqVO.nickname(), reqVO.avatarUrl());
+        return success(true);
     }
 }

@@ -32,7 +32,10 @@ import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.*;
 public class AuthServiceImpl implements AuthService {
 
     private static final String SMS_KEY_PREFIX = "mate:sms:";
+    private static final String EMAIL_KEY_PREFIX = "mate:email:";
+    private static final String EMAIL_SEND_LOCK_PREFIX = "mate:email:send:";
     private static final String MOCK_SMS_CODE = "123456"; // 替身验证码
+    private static final String QQ_EMAIL_PATTERN = "^[A-Za-z0-9._%+-]+@(qq\\.com|foxmail\\.com)$";
     private static final String OAUTH2_CLIENT_ID = "default";
 
     @Resource
@@ -43,6 +46,8 @@ public class AuthServiceImpl implements AuthService {
     private PhoneCryptoService phoneCryptoService;
     @Resource
     private StringRedisTemplate stringRedisTemplate;
+    @Resource
+    private MateMailService mateMailService;
     @Resource
     private OAuth2TokenService oauth2TokenService;
 
@@ -85,10 +90,112 @@ public class AuthServiceImpl implements AuthService {
         if (user == null) {
             throw exception(AUTH_USER_NOT_EXISTS);
         }
+        checkUserStatus(user);
+        // 复用芋道 OAuth2 体系签发 C 端（MEMBER）令牌
+        return issueToken(user);
+    }
+
+    @Override
+    public void sendEmailCode(String email) {
+        String normalized = normalizeEmail(email);
+        if (!normalized.matches(QQ_EMAIL_PATTERN)) {
+            throw exception(PARAM_INVALID);
+        }
+        String emailHash = phoneCryptoService.hash(normalized);
+        String lockKey = EMAIL_SEND_LOCK_PREFIX + emailHash;
+        Boolean first = stringRedisTemplate.opsForValue()
+                .setIfAbsent(lockKey, "1", 60, TimeUnit.SECONDS);
+        if (Boolean.FALSE.equals(first)) {
+            throw exception(QUOTA_EXCEEDED);
+        }
+        boolean sent = false;
+        try {
+            String code = RandomUtil.randomNumbers(6);
+            mateMailService.sendLoginCode(normalized, code);
+            stringRedisTemplate.opsForValue()
+                    .set(EMAIL_KEY_PREFIX + emailHash, code, 5, TimeUnit.MINUTES);
+            sent = true;
+        } finally {
+            if (!sent) {
+                stringRedisTemplate.delete(lockKey);
+            }
+        }
+    }
+
+    @Override
+    public OAuth2AccessTokenDO loginByEmail(String email, String code) {
+        String normalized = normalizeEmail(email);
+        if (!normalized.matches(QQ_EMAIL_PATTERN)) {
+            throw exception(PARAM_INVALID);
+        }
+        assertEmailCode(normalized, code);
+        SysUserDO user = sysUserMapper.selectByEmailHash(phoneCryptoService.hash(normalized));
+        if (user == null) {
+            throw exception(AUTH_EMAIL_NOT_BOUND);
+        }
+        checkUserStatus(user);
+        clearEmailCode(normalized);
+        return issueToken(user);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public OAuth2AccessTokenDO bindEmailAndLogin(String email, String emailCode, String phone, String smsCode) {
+        String normalized = normalizeEmail(email);
+        if (!normalized.matches(QQ_EMAIL_PATTERN)) {
+            throw exception(PARAM_INVALID);
+        }
+        assertEmailCode(normalized, emailCode);
+        validateSmsCode(phone, smsCode);
+        SysUserDO user = sysUserMapper.selectByPhoneHash(phoneCryptoService.hash(phone));
+        if (user == null) {
+            throw exception(AUTH_USER_NOT_EXISTS);
+        }
+        checkUserStatus(user);
+        String emailHash = phoneCryptoService.hash(normalized);
+        SysUserDO bound = sysUserMapper.selectByEmailHash(emailHash);
+        if (bound != null && !bound.getUserId().equals(user.getUserId())) {
+            throw exception(AUTH_EMAIL_ALREADY_BOUND);
+        }
+        if (StrUtil.isNotBlank(user.getEmailHash()) && !emailHash.equals(user.getEmailHash())) {
+            throw exception(AUTH_EMAIL_ALREADY_BOUND);
+        }
+        SysUserDO update = new SysUserDO();
+        update.setUserId(user.getUserId());
+        update.setEmailCipher(phoneCryptoService.encrypt(normalized));
+        update.setEmailHash(emailHash);
+        sysUserMapper.updateById(update);
+        clearEmailCode(normalized);
+        return issueToken(user);
+    }
+
+    private String normalizeEmail(String email) {
+        String normalized = StrUtil.trim(email);
+        if (normalized == null) {
+            throw exception(PARAM_INVALID);
+        }
+        return normalized.toLowerCase();
+    }
+
+    private void assertEmailCode(String email, String code) {
+        String cached = stringRedisTemplate.opsForValue()
+                .get(EMAIL_KEY_PREFIX + phoneCryptoService.hash(email));
+        if (cached == null || !cached.equals(code)) {
+            throw exception(AUTH_SMS_CODE_INVALID);
+        }
+    }
+
+    private void clearEmailCode(String email) {
+        stringRedisTemplate.delete(EMAIL_KEY_PREFIX + phoneCryptoService.hash(email));
+    }
+
+    private void checkUserStatus(SysUserDO user) {
         if (user.getStatus() != null && user.getStatus() == 2) {
             throw exception(RESOURCE_OWNER_MISMATCH); // 封禁
         }
-        // 复用芋道 OAuth2 体系签发 C 端（MEMBER）令牌
+    }
+
+    private OAuth2AccessTokenDO issueToken(SysUserDO user) {
         return oauth2TokenService.createAccessToken(user.getUserId(),
                 UserTypeEnum.MEMBER.getValue(), OAUTH2_CLIENT_ID, null);
     }
@@ -175,6 +282,20 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public SysUserDO getUser(Long userId) {
         return sysUserMapper.selectById(userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateProfile(Long userId, String nickname, String avatarUrl) {
+        SysUserDO user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw exception(AUTH_USER_NOT_EXISTS);
+        }
+        SysUserDO update = new SysUserDO();
+        update.setUserId(userId);
+        update.setNickname(StrUtil.trim(nickname));
+        update.setAvatarUrl(StrUtil.trim(avatarUrl));
+        sysUserMapper.updateById(update);
     }
 
     @Override

@@ -61,15 +61,14 @@ public class AppDemandController {
     @Operation(summary = "需求广场")
     public CommonResult<PageResult<MateDemandDO>> page(@Valid PageParam pageParam,
                                                        @RequestParam(required = false) String cityCode,
-                                                       @RequestParam(required = false) String activityType,
-                                                       @RequestParam(required = false) Integer status) {
-        return success(demandService.pageDemand(pageParam, cityCode, activityType, status));
+                                                       @RequestParam(required = false) String activityType) {
+        return success(demandService.pagePublicDemand(pageParam, cityCode, activityType));
     }
 
     @GetMapping("/get")
     @Operation(summary = "需求详情")
     public CommonResult<MateDemandDO> get(@RequestParam("id") Long id) {
-        return success(demandService.getDemand(id));
+        return success(demandService.getDemandForViewer(id, SecurityFrameworkUtils.getLoginUserId()));
     }
 
     @PostMapping("/{id}/signups")
@@ -101,6 +100,6 @@ public class AppDemandController {
     @Operation(summary = "报名列表")
     @RequireAuthLevel(2)
     public CommonResult<List<MateSignupDO>> signups(@PathVariable("id") Long id) {
-        return success(demandService.listSignups(id));
+        return success(demandService.listSignupsForOwner(SecurityFrameworkUtils.getLoginUserId(), id));
     }
 }
