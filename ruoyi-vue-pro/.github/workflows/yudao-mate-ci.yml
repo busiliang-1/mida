@@ -108,7 +108,17 @@ jobs:
       - name: 单元测试
         working-directory: ruoyi-vue-pro
         # 不写 -DskipTests / -Dmaven.test.skip，测试失败即断
-        run: mvn -B -pl $MODULE surefire:test
+        #
+        # 两个 JVM 参数是必需的（已实测）：
+        #   -Djdk.attach.allowAttachSelf=true
+        #   -Dnet.bytebuddy.experimental=true
+        # mockito-inline 靠 ByteBuddy 自附加当前 JVM 来 mock final 类。
+        # 不加这两个参数时，受限环境会报
+        #   "Could not self-attach to current VM"
+        # 导致全部 @Mock 测试假失败。实测加参数后 130/130 通过。
+        run: |
+          mvn -B -pl $MODULE surefire:test \
+            -DargLine="-Djdk.attach.allowAttachSelf=true -Dnet.bytebuddy.experimental=true"
 
       - name: 环境异常提示
         if: failure() && steps.attach.outputs.ok != 'true'
