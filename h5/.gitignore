@@ -1,0 +1,10 @@
+node_modules
+dist
+*.local
+.DS_Store
+.tmp
+vite.config.ts.timestamp-*
+
+# 安卓壳工程要跟着仓库走（已手改 AndroidManifest / MainActivity），
+# 构建产物与拷贝进去的 web 资源由 android/.gitignore 忽略。
+# ios/
