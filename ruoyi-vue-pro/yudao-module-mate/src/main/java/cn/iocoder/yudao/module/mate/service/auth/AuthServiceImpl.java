@@ -96,6 +96,31 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    public OAuth2AccessTokenDO refreshToken(String refreshToken) {
+        return oauth2TokenService.refreshAccessToken(refreshToken, OAUTH2_CLIENT_ID);
+    }
+
+    @Override
+    public void updateProfile(Long userId, String nickname, String avatarUrl, Integer gender) {
+        SysUserDO user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw exception(AUTH_USER_NOT_EXISTS);
+        }
+        SysUserDO update = new SysUserDO();
+        update.setUserId(userId);
+        if (nickname != null && !nickname.isBlank()) {
+            update.setNickname(nickname);
+        }
+        if (avatarUrl != null) {
+            update.setAvatarUrl(avatarUrl);
+        }
+        if (gender != null) {
+            update.setGender(gender);
+        }
+        sysUserMapper.updateById(update);
+    }
+
+    @Override
     @Idempotent(timeout = 10)
     @Transactional(rollbackFor = Exception.class)
     public Long submitVerification(Long userId, Integer authType, String materialDigest,

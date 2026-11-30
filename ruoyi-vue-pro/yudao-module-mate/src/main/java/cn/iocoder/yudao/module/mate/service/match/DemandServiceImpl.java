@@ -183,6 +183,47 @@ public class DemandServiceImpl implements DemandService {
     }
 
     @Override
+    public void quitDemand(Long userId, Long demandId) {
+        MateDemandDO demand = getDemand(demandId);
+        if (demand.getPublisherId().equals(userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH); // 发布者不能退出自己的需求
+        }
+        RLock lock = redissonClient.getLock("lock:signup:" + demandId);
+        lock.lock();
+        try {
+            MateSignupDO signup = signupMapper.selectByDemandAndUser(demandId, userId);
+            if (signup == null || signup.getAuditStatus() != 1) {
+                throw exception(SIGNUP_NOT_EXISTS); // 仅已通过成员可退出
+            }
+            MateSignupDO up = new MateSignupDO();
+            up.setSignupId(signup.getSignupId());
+            up.setAuditStatus(3); // 退出
+            signupMapper.updateById(up);
+            long passed = signupMapper.selectPassedCount(demandId);
+            MateDemandDO dup = new MateDemandDO();
+            dup.setDemandId(demandId);
+            dup.setJoinedCount((int) passed + 1);
+            // 已成团有人退出 → 回招募中补员
+            MateDemandDO fresh = demandMapper.selectById(demandId);
+            if (fresh.getStatus() == DemandStatusEnum.FORMED.getStatus()) {
+                dup.setStatus(DemandStatusEnum.RECRUITING.getStatus());
+            }
+            demandMapper.updateById(dup);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public void offDemand(Long demandId) {
+        getDemand(demandId);
+        MateDemandDO dup = new MateDemandDO();
+        dup.setDemandId(demandId);
+        dup.setStatus(DemandStatusEnum.CLOSED.getStatus());
+        demandMapper.updateById(dup);
+    }
+
+    @Override
     public List<MateSignupDO> listSignups(Long demandId) {
         return signupMapper.selectListByDemand(demandId);
     }

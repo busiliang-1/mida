@@ -19,6 +19,12 @@ public interface AuthService {
     /** 手机号登录，签发 C 端令牌 */
     OAuth2AccessTokenDO login(String phone, String code);
 
+    /** 刷新令牌 */
+    OAuth2AccessTokenDO refreshToken(String refreshToken);
+
+    /** 修改本人资料（昵称/头像/性别） */
+    void updateProfile(Long userId, String nickname, String avatarUrl, Integer gender);
+
     /** 提交认证：authType=1 实名(L2,替身自动通过) / 2 学校(L3,转人工) */
     Long submitVerification(Long userId, Integer authType, String materialDigest,
                             String reportNo, String realName, String idCard);

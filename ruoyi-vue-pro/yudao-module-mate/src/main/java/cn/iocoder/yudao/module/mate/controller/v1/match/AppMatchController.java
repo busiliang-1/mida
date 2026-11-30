@@ -26,6 +26,16 @@ public class AppMatchController {
     @Resource
     private MatchService matchService;
 
+    @GetMapping
+    @Operation(summary = "我的匹配列表(游标)")
+    @RequireAuthLevel(2)
+    public CommonResult<cn.iocoder.yudao.module.mate.framework.web.CursorResult<cn.iocoder.yudao.module.mate.dal.dataobject.match.MateMatchDO>> matches(
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "10") Integer size) {
+        return success(cn.iocoder.yudao.module.mate.framework.web.CursorResult.of(
+                matchService.matchPage(SecurityFrameworkUtils.getLoginUserId(), cursor, size)));
+    }
+
     public record LocationReqVO(@NotNull Double longitude, @NotNull Double latitude, @NotNull String cityCode) {}
     public record SwipeReqVO(@NotNull Long targetId, @NotNull Integer action) {}
     public record SwipeRespVO(Boolean matched, Long matchId) {}

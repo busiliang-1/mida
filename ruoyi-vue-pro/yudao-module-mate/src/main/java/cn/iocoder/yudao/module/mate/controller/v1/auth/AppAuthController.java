@@ -64,6 +64,15 @@ public class AppAuthController {
                 token.getRefreshToken(), token.getExpiresTime()));
     }
 
+    @PostMapping("/sessions/refresh")
+    @Operation(summary = "刷新令牌")
+    @PermitAll
+    public CommonResult<TokenRespVO> refresh(@RequestParam("refreshToken") String refreshToken) {
+        OAuth2AccessTokenDO token = authService.refreshToken(refreshToken);
+        return success(new TokenRespVO(token.getUserId(), token.getAccessToken(),
+                token.getRefreshToken(), token.getExpiresTime()));
+    }
+
     @PostMapping("/verifications")
     @Operation(summary = "提交实名(L2)/学校(L3)认证")
     @RequireAuthLevel(1)
@@ -78,14 +87,5 @@ public class AppAuthController {
     @RequireAuthLevel(1)
     public CommonResult<AuthRecordDO> verificationProgress(@PathVariable("recordId") Long recordId) {
         return success(authService.getAuthRecord(recordId));
-    }
-
-    @GetMapping("/profile")
-    @Operation(summary = "本人资料与等级")
-    @RequireAuthLevel(1)
-    public CommonResult<ProfileRespVO> profile() {
-        SysUserDO user = authService.getUser(SecurityFrameworkUtils.getLoginUserId());
-        return success(new ProfileRespVO(user.getUserId(), user.getNickname(), user.getAuthLevel(),
-                user.getSchoolId(), user.getCreditScore(), user.getGender(), user.getAvatarUrl()));
     }
 }

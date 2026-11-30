@@ -13,4 +13,12 @@ public interface MateMatchMapper extends BaseMapperX<MateMatchDO> {
                 .eq(MateMatchDO::getUserLowId, lowId)
                 .eq(MateMatchDO::getUserHighId, highId));
     }
+
+    default java.util.List<MateMatchDO> selectCursorListByUser(Long userId, Long beforeId, int size) {
+        return selectList(new LambdaQueryWrapperX<MateMatchDO>()
+                .ltIfPresent(MateMatchDO::getMatchId, beforeId)
+                .and(w -> w.eq(MateMatchDO::getUserLowId, userId).or().eq(MateMatchDO::getUserHighId, userId))
+                .orderByDesc(MateMatchDO::getMatchId)
+                .last("LIMIT " + (size + 1)));
+    }
 }

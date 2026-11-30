@@ -366,6 +366,7 @@ yudao:
       - risk_report
       - risk_event
       - risk_blacklist
+      - mate_config
       # 后端乙 M3 即时通讯（5 张）
       - im_session
       - im_message

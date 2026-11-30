@@ -25,5 +25,11 @@ public interface DemandService {
     /** 发起者手动成团（未满员） */
     void manualFormation(Long userId, Long demandId);
 
+    /** 成员退出需求：已通过人数回退，已成团则回招募中 */
+    void quitDemand(Long userId, Long demandId);
+
+    /** 后台下架需求（置已关闭） */
+    void offDemand(Long demandId);
+
     List<MateSignupDO> listSignups(Long demandId);
 }

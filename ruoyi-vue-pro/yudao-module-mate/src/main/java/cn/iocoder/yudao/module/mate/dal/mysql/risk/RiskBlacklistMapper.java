@@ -17,4 +17,11 @@ public interface RiskBlacklistMapper extends BaseMapperX<RiskBlacklistDO> {
                         .or().gt(RiskBlacklistDO::getExpireAt, LocalDateTime.now())));
         return count != null && count > 0;
     }
+
+    default java.util.List<RiskBlacklistDO> selectCursorList(Long beforeId, int size) {
+        return selectList(new LambdaQueryWrapperX<RiskBlacklistDO>()
+                .ltIfPresent(RiskBlacklistDO::getId, beforeId)
+                .orderByDesc(RiskBlacklistDO::getId)
+                .last("LIMIT " + (size + 1)));
+    }
 }

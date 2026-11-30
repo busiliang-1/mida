@@ -41,6 +41,23 @@ public class AdminRiskController {
     private RiskEventMapper riskEventMapper;
     @Resource
     private cn.iocoder.yudao.module.mate.dal.mysql.risk.RiskReportMapper riskReportMapper;
+    @Resource
+    private cn.iocoder.yudao.module.mate.dal.mysql.risk.RiskBlacklistMapper riskBlacklistMapper;
+
+    @GetMapping("/blacklists")
+    @Operation(summary = "黑名单列表(游标)")
+    @PreAuthorize("@ss.hasPermission('mate:risk:blacklist')")
+    public CommonResult<cn.iocoder.yudao.module.mate.framework.web.CursorResult<cn.iocoder.yudao.module.mate.dal.dataobject.risk.RiskBlacklistDO>> blacklists(
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "10") Integer size) {
+        Long beforeId = (cursor == null || cursor.isBlank()) ? null : Long.valueOf(cursor);
+        java.util.List<cn.iocoder.yudao.module.mate.dal.dataobject.risk.RiskBlacklistDO> rows = riskBlacklistMapper.selectCursorList(beforeId, size);
+        boolean hasMore = rows.size() > size;
+        if (hasMore) rows = rows.subList(0, size);
+        String next = hasMore ? String.valueOf(rows.get(rows.size() - 1).getId()) : null;
+        return success(cn.iocoder.yudao.module.mate.framework.web.CursorResult.of(
+                new cn.iocoder.yudao.module.mate.framework.web.CursorPage<>(rows, next, hasMore)));
+    }
 
     public record ReviewReqVO(@NotNull Long reportId, @NotNull Integer action) {}
     public record BlacklistReqVO(@NotNull Long userId, Integer type, String reason) {}

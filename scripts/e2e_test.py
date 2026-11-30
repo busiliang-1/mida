@@ -48,7 +48,7 @@ uidB, tokB = register_login("13800000002", "乙同学")
 check("注册+登录两用户", uidA and uidB and tokA and tokB, f"A={uidA} B={uidB}")
 vA = req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "张三", "idCard": "110101200001011234", "materialDigest": "dA"}, tokA, idem=True)
 check("A实名L2自动通过", vA.get("code") == 0, vA)
-profA = req("GET", "/api/v1/auth/profile", token=tokA)
+profA = req("GET", "/api/v1/users/profile", token=tokA)
 check("A升L2", profA.get("data", {}).get("authLevel") == 2, profA.get("data"))
 req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "李四", "idCard": "110101200002022345", "materialDigest": "dB"}, tokB, idem=True)
 vS = req("POST", "/api/v1/auth/verifications", {"authType": 2, "reportNo": "REPORT-2026-001", "materialDigest": "sA"}, tokA, idem=True)
@@ -107,8 +107,68 @@ ap = req("GET", "/api/v1/admin/auth-records/page?verifyResult=3", token=admin_to
 check("后台待人工队列(游标)", ap.get("code") == 0 and "list" in ap.get("data", {}), list(ap.get("data", {}).keys()))
 ar = req("PUT", "/api/v1/admin/auth-records/review", {"recordId": schoolRecordId, "action": 1, "schoolId": 1}, admin_token)
 check("admin通过A学校认证", ar.get("code") == 0, ar)
-profA2 = req("GET", "/api/v1/auth/profile", token=tokA)
+profA2 = req("GET", "/api/v1/users/profile", token=tokA)
 check("A升L3", profA2.get("data", {}).get("authLevel") == 3, profA2.get("data"))
+
+print("\n=== 严格测试 ===")
+# 等级边界：L1 用户不能发需求
+uidC, tokC = register_login("13800000003", "丙同学")
+startC = (datetime.datetime.now() + datetime.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S")
+dC = req("POST", "/api/v1/demands", {"title": "L1越权发需求", "activityType": "运动", "startTime": startC, "locationName": "x", "cityCode": "110100", "needCount": 2}, tokC, idem=True)
+check("L1发需求被拒(1003)", dC.get("code") == 1003, dC)
+
+# 刷新令牌
+loginA = req("POST", "/api/v1/auth/sessions", {"phone": "13800000001", "code": "123456"})
+rt = loginA["data"]["refreshToken"]
+ref = req("POST", f"/api/v1/auth/sessions/refresh?refreshToken={rt}")
+check("刷新令牌成功", ref.get("code") == 0 and ref.get("data", {}).get("accessToken"), ref)
+
+# 改资料 + 验证
+up = req("PUT", "/api/v1/users/profile", {"nickname": "甲改名"}, tokA)
+check("改资料成功", up.get("code") == 0, up)
+profNew = req("GET", "/api/v1/users/profile", token=tokA)
+check("资料已更新", profNew.get("data", {}).get("nickname") == "甲改名", profNew.get("data"))
+
+# 他人名片脱敏（不含手机号/信用分）
+card = req("GET", f"/api/v1/users/{uidB}/card", token=tokA)
+check("他人名片返回", card.get("code") == 0, card)
+check("名片脱敏无phone/creditScore", "phone" not in card.get("data", {}) and "creditScore" not in card.get("data", {}), list(card.get("data", {}).keys()))
+
+# 退出需求：B退出已成团需求 → 人数回退、状态回招募中
+quit = req("DELETE", f"/api/v1/demands/{demandId}/participation", token=tokB)
+check("B退出需求", quit.get("code") == 0, quit)
+dgq = req("GET", f"/api/v1/demands/{demandId}", token=tokA)
+check("退出后joinedCount回退1", dgq.get("data", {}).get("joinedCount") == 1, dgq.get("data", {}).get("joinedCount"))
+check("退出后状态回招募中2", dgq.get("data", {}).get("status") == 2, dgq.get("data", {}).get("status"))
+
+# 匹配列表
+ml = req("GET", "/api/v1/matches?size=10", token=tokA)
+check("匹配列表游标", ml.get("code") == 0 and "list" in ml.get("data", {}) and len(ml["data"]["list"]) >= 1, ml.get("data", {}).keys())
+
+# 幂等重复：固定键同参数注册两次，第二次被拒
+fixedKey = "fixed-idem-key-" + uuid.uuid4().hex[:8]
+phoneD = "13800000004"
+req("POST", "/api/v1/auth/sms-codes", {"phone": phoneD})
+r1 = req("POST", "/api/v1/auth/registrations", {"phone": phoneD, "code": "123456", "nickname": "丁"}, headers={"Idempotency-Key": fixedKey})
+r2 = req("POST", "/api/v1/auth/registrations", {"phone": phoneD, "code": "123456", "nickname": "丁"}, headers={"Idempotency-Key": fixedKey})
+check("幂等首次成功", r1.get("code") == 0, r1)
+check("幂等重复被拒", r2.get("code") != 0, r2)
+
+# 后台需求下架
+off = req("PATCH", f"/api/v1/admin/demands/{demandId}/off", token=admin_token)
+check("后台下架需求", off.get("code") == 0, off)
+dgo = req("GET", f"/api/v1/demands/{demandId}", token=tokA)
+check("下架后状态6", dgo.get("data", {}).get("status") == 6, dgo.get("data", {}).get("status"))
+
+# 后台黑名单列表
+bl = req("GET", "/api/v1/admin/risk/blacklists?size=10", token=admin_token)
+check("黑名单列表含A", bl.get("code") == 0 and any(x.get("userId") == uidA for x in bl.get("data", {}).get("list", [])), bl.get("data", {}).keys())
+
+# 后台配置更新
+cfg = req("PUT", "/api/v1/admin/configs/test-key", {"value": "42", "remark": "测试"}, admin_token)
+check("配置更新", cfg.get("code") == 0, cfg)
+cfgl = req("GET", "/api/v1/admin/configs", token=admin_token)
+check("配置列表含test-key", cfgl.get("code") == 0 and any(x.get("configKey") == "test-key" for x in cfgl.get("data", [])), cfgl)
 
 print("\n========== 结果 ==========")
 print(f"通过 {len(PASS)} / 失败 {len(FAIL)}")

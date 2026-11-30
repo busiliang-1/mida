@@ -138,4 +138,16 @@ public class MatchServiceImpl implements MatchService {
         eventPublisher.publishEvent(new MatchCreatedEvent(low, high, 1));
         return match;
     }
+
+    @Override
+    public cn.iocoder.yudao.module.mate.framework.web.CursorPage<MateMatchDO> matchPage(Long userId, String cursor, int size) {
+        Long beforeId = (cursor == null || cursor.isBlank()) ? null : Long.valueOf(cursor);
+        List<MateMatchDO> rows = matchMapper.selectCursorListByUser(userId, beforeId, size);
+        boolean hasMore = rows.size() > size;
+        if (hasMore) {
+            rows = rows.subList(0, size);
+        }
+        String nextCursor = hasMore ? String.valueOf(rows.get(rows.size() - 1).getMatchId()) : null;
+        return new cn.iocoder.yudao.module.mate.framework.web.CursorPage<>(rows, nextCursor, hasMore);
+    }
 }

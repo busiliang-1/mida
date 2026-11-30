@@ -1,6 +1,7 @@
 package cn.iocoder.yudao.module.mate.service.match;
 
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateMatchDO;
+import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 
 import java.util.List;
 
@@ -20,4 +21,7 @@ public interface MatchService {
 
     /** 滑动：action=1喜欢2跳过。双向喜欢返回匹配关系，否则 null */
     MateMatchDO swipe(Long userId, Long targetId, Integer action);
+
+    /** 我的匹配列表（游标） */
+    CursorPage<MateMatchDO> matchPage(Long userId, String cursor, int size);
 }

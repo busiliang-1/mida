@@ -102,6 +102,14 @@ public class AppDemandController {
         return success(true);
     }
 
+    @DeleteMapping("/{id}/participation")
+    @Operation(summary = "退出需求")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> quit(@PathVariable("id") Long id) {
+        demandService.quitDemand(SecurityFrameworkUtils.getLoginUserId(), id);
+        return success(true);
+    }
+
     @GetMapping("/{id}/signups")
     @Operation(summary = "报名列表")
     @RequireAuthLevel(2)
