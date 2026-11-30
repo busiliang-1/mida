@@ -6,6 +6,7 @@ import cn.iocoder.yudao.module.mate.dal.mysql.match.MateDemandMapper;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.match.DemandService;
+import cn.iocoder.yudao.module.mate.framework.security.RequireAdmin;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
@@ -21,6 +22,7 @@ import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
  * 后台需求单管理。/api/v1/admin/demands。
  */
 @Tag(name = "管理后台 - 需求管理")
+@RequireAdmin
 @RestController
 @RequestMapping("/api/v1/admin/demands")
 @Validated

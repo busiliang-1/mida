@@ -114,6 +114,6 @@ public class AppDemandController {
     @Operation(summary = "报名列表")
     @RequireAuthLevel(2)
     public CommonResult<List<MateSignupDO>> signups(@PathVariable("id") Long id) {
-        return success(demandService.listSignups(id));
+        return success(demandService.listDemandSignups(SecurityFrameworkUtils.getLoginUserId(), id));
     }
 }

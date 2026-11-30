@@ -2,7 +2,6 @@ package cn.iocoder.yudao.module.mate.controller.v1.auth;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
-import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.AuthRecordDO;
 import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
@@ -36,6 +35,10 @@ public class AppAuthController {
     public record LoginReqVO(@NotBlank String phone, @NotBlank String code) {}
     public record VerificationReqVO(@NotNull Integer authType, String materialDigest,
                                     String reportNo, String realName, String idCard) {}
+    public record RefreshReqVO(@NotBlank String refreshToken) {}
+    public record VerificationProgressRespVO(Long recordId, Integer authType, Integer authLevel,
+                                              String verifyChannel, Integer verifyResult,
+                                              java.time.LocalDateTime expireAt) {}
     public record TokenRespVO(Long userId, String accessToken, String refreshToken, java.time.LocalDateTime expiresTime) {}
     public record ProfileRespVO(Long userId, String nickname, Integer authLevel, Integer schoolId,
                                 Integer creditScore, Integer gender, String avatarUrl) {}
@@ -67,8 +70,8 @@ public class AppAuthController {
     @PostMapping("/sessions/refresh")
     @Operation(summary = "刷新令牌")
     @PermitAll
-    public CommonResult<TokenRespVO> refresh(@RequestParam("refreshToken") String refreshToken) {
-        OAuth2AccessTokenDO token = authService.refreshToken(refreshToken);
+    public CommonResult<TokenRespVO> refresh(@Valid @RequestBody RefreshReqVO reqVO) {
+        OAuth2AccessTokenDO token = authService.refreshToken(reqVO.refreshToken());
         return success(new TokenRespVO(token.getUserId(), token.getAccessToken(),
                 token.getRefreshToken(), token.getExpiresTime()));
     }
@@ -85,7 +88,10 @@ public class AppAuthController {
     @GetMapping("/verifications/{recordId}")
     @Operation(summary = "认证进度查询")
     @RequireAuthLevel(1)
-    public CommonResult<AuthRecordDO> verificationProgress(@PathVariable("recordId") Long recordId) {
-        return success(authService.getAuthRecord(recordId));
+    public CommonResult<VerificationProgressRespVO> verificationProgress(@PathVariable("recordId") Long recordId) {
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        AuthRecordDO record = authService.getAuthRecord(userId, recordId);
+        return success(new VerificationProgressRespVO(record.getRecordId(), record.getAuthType(),
+                record.getAuthLevel(), record.getVerifyChannel(), record.getVerifyResult(), record.getExpireAt()));
     }
 }

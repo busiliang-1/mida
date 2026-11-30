@@ -31,6 +31,12 @@ public interface ImSessionMemberMapper extends BaseMapperX<ImSessionMemberDO> {
         return selectBySessionAndUser(sessionId, userId) != null;
     }
 
+    default int deleteBySessionAndUser(Long sessionId, Long userId) {
+        return delete(new LambdaQueryWrapperX<ImSessionMemberDO>()
+                .eq(ImSessionMemberDO::getSessionId, sessionId)
+                .eq(ImSessionMemberDO::getUserId, userId));
+    }
+
     /** 已读位点只前进不后退，避免乱序上报把未读数改大 */
     default int advanceLastReadSeq(Long sessionId, Long userId, Long seq) {
         return update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<ImSessionMemberDO>()

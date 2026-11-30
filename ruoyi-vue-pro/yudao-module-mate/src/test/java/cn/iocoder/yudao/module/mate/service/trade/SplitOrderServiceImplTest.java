@@ -6,6 +6,7 @@ import cn.iocoder.yudao.module.mate.framework.trade.SplitAmountCalculator;
 import cn.iocoder.yudao.module.mate.service.match.DemandService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -20,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -56,6 +58,27 @@ class SplitOrderServiceImplTest {
     private static cn.iocoder.yudao.module.mate.dal.dataobject.match.MateSignupDO signup(Long userId) {
         return cn.iocoder.yudao.module.mate.dal.dataobject.match.MateSignupDO.builder()
                 .signupId(userId).demandId(9001L).userId(userId).auditStatus(1).build();
+    }
+
+    @Test
+    void createDraftUpdatesMemberCountForExistingDraft() {
+        when(splitOrderMapper.selectByDemandId(9001L)).thenReturn(split(0));
+
+        Long splitId = splitOrderService.createDraft(9001L, INITIATOR, 2);
+
+        assertEquals(SPLIT_ID, splitId);
+        ArgumentCaptor<TradeSplitOrderDO> update = ArgumentCaptor.forClass(TradeSplitOrderDO.class);
+        verify(splitOrderMapper).updateById(update.capture());
+        assertEquals(2, update.getValue().getMemberCount());
+    }
+
+    @Test
+    void syncMemberCountDoesNotMutateActiveSplit() {
+        when(splitOrderMapper.selectByDemandId(9001L)).thenReturn(split(1));
+
+        splitOrderService.syncMemberCount(9001L, 2);
+
+        verify(splitOrderMapper, never()).updateById(any(TradeSplitOrderDO.class));
     }
 
     @Test

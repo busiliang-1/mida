@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mate.dal.mysql.risk.RiskEventMapper;
 import cn.iocoder.yudao.module.mate.service.risk.ReportService;
 import cn.iocoder.yudao.module.mate.service.risk.RiskService;
 import cn.iocoder.yudao.module.mate.service.risk.SensitiveWordService;
+import cn.iocoder.yudao.module.mate.framework.security.RequireAdmin;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
@@ -26,6 +27,7 @@ import java.util.Map;
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "管理后台 - 风控")
+@RequireAdmin
 @RestController
 @RequestMapping("/api/v1/admin/risk")
 @Validated
@@ -114,6 +116,7 @@ public class AdminRiskController {
 
     @GetMapping("/audit/dict-version")
     @Operation(summary = "敏感词库版本")
+    @PreAuthorize("@ss.hasPermission('mate:risk:query')")
     public CommonResult<Map<String, Object>> dictVersion() {
         return success(Map.of("version", sensitiveWordService.getDictVersion(),
                 "words", sensitiveWordService.getWordCount()));
@@ -121,6 +124,7 @@ public class AdminRiskController {
 
     @PostMapping("/audit/check")
     @Operation(summary = "敏感词命中测试")
+    @PreAuthorize("@ss.hasPermission('mate:risk:query')")
     public CommonResult<SensitiveWordService.AuditResult> auditCheck(@RequestBody AuditCheckReqVO reqVO) {
         return success(sensitiveWordService.match(reqVO.text()));
     }
@@ -135,6 +139,7 @@ public class AdminRiskController {
 
     @PostMapping("/score")
     @Operation(summary = "风险评分(供转账准入/测试)")
+    @PreAuthorize("@ss.hasPermission('mate:risk:score')")
     public CommonResult<RiskService.RiskResult> score(@Valid @RequestBody ScoreReqVO reqVO) {
         return success(riskService.evaluate(reqVO.userId(), reqVO.scene(), reqVO.amount()));
     }

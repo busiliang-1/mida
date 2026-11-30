@@ -38,6 +38,6 @@ public interface AuthService {
     /** 查认证等级（供切面/其他模块） */
     Integer getAuthLevel(Long userId);
 
-    /** 查认证记录 */
-    AuthRecordDO getAuthRecord(Long recordId);
+    /** 查本人认证记录；越权或不存在时拒绝 */
+    AuthRecordDO getAuthRecord(Long userId, Long recordId);
 }

@@ -5,6 +5,17 @@ import json, time, uuid, urllib.request, urllib.error, sys, datetime
 BASE = "http://127.0.0.1:48080"
 PASS, FAIL = [], []
 
+def new_phone():
+    return "13" + f"{int(uuid.uuid4().hex[:9], 16):09d}"
+
+phoneA, phoneB, phoneC, phoneD = new_phone(), new_phone(), new_phone(), new_phone()
+
+def new_idcard():
+    return "11010120000101" + f"{int(uuid.uuid4().hex[:4], 16) % 10000:04d}"
+
+idCardA, idCardB = new_idcard(), new_idcard()
+reportNo = "REPORT-" + uuid.uuid4().hex[:12].upper()
+
 def req(method, path, body=None, token=None, idem=False, headers=None):
     r = urllib.request.Request(BASE + path, data=json.dumps(body).encode() if body is not None else None, method=method)
     r.add_header("Content-Type", "application/json")
@@ -43,20 +54,20 @@ def register_login(phone, nickname):
 print("=== 等待服务器 ==="); admin_token = wait_server(); print("就绪")
 
 print("\n=== M1 认证 ===")
-uidA, tokA = register_login("13800000001", "甲同学")
-uidB, tokB = register_login("13800000002", "乙同学")
+uidA, tokA = register_login(phoneA, "甲同学")
+uidB, tokB = register_login(phoneB, "乙同学")
 check("注册+登录两用户", uidA and uidB and tokA and tokB, f"A={uidA} B={uidB}")
-vA = req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "张三", "idCard": "110101200001011234", "materialDigest": "dA"}, tokA, idem=True)
+vA = req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "张三", "idCard": idCardA, "materialDigest": "dA"}, tokA, idem=True)
 check("A实名L2自动通过", vA.get("code") == 0, vA)
 profA = req("GET", "/api/v1/users/profile", token=tokA)
 check("A升L2", profA.get("data", {}).get("authLevel") == 2, profA.get("data"))
-req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "李四", "idCard": "110101200002022345", "materialDigest": "dB"}, tokB, idem=True)
-vS = req("POST", "/api/v1/auth/verifications", {"authType": 2, "reportNo": "REPORT-2026-001", "materialDigest": "sA"}, tokA, idem=True)
+req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "李四", "idCard": idCardB, "materialDigest": "dB"}, tokB, idem=True)
+vS = req("POST", "/api/v1/auth/verifications", {"authType": 2, "reportNo": reportNo, "materialDigest": "sA"}, tokA, idem=True)
 check("A学校认证转人工", vS.get("code") == 0, vS)
 schoolRecordId = vS.get("data")
 prog = req("GET", f"/api/v1/auth/verifications/{schoolRecordId}", token=tokA)
 check("认证进度查询接口", prog.get("code") == 0 and prog.get("data", {}).get("verifyResult") == 3, prog)
-vDup = req("POST", "/api/v1/auth/verifications", {"authType": 2, "reportNo": "REPORT-2026-001", "materialDigest": "x"}, tokB, idem=True)
+vDup = req("POST", "/api/v1/auth/verifications", {"authType": 2, "reportNo": reportNo, "materialDigest": "x"}, tokB, idem=True)
 check("重复报告编号被拒", vDup.get("code") == 2002001, vDup)
 
 print("\n=== M2 需求/报名/成团 ===")
@@ -76,6 +87,11 @@ check("满员自动成团status=3", dg.get("data", {}).get("status") == 3, dg.ge
 check("joinedCount=2", dg.get("data", {}).get("joinedCount") == 2, dg.get("data", {}).get("joinedCount"))
 pg = req("GET", "/api/v1/demands?size=10", token=tokA)
 check("需求广场游标分页", pg.get("code") == 0 and "list" in pg.get("data", {}) and "hasMore" in pg.get("data", {}), list(pg.get("data", {}).keys()))
+sessA = req("GET", "/api/v1/sessions?size=50", token=tokA)
+groupA = next((x for x in sessA.get("data", {}).get("list", []) if x.get("demandId") == demandId), None)
+check("成团后自动建群", groupA is not None and groupA.get("memberCount") == 2, sessA)
+signupsB = req("GET", f"/api/v1/demands/{demandId}/signups", token=tokB)
+check("非发起者不可见报名列表", signupsB.get("code") == 1004, signupsB)
 
 print("\n=== M2 附近/滑动 ===")
 req("POST", "/api/v1/matches/location", {"longitude": 116.40, "latitude": 39.90, "cityCode": "110100"}, tokA)
@@ -112,15 +128,15 @@ check("A升L3", profA2.get("data", {}).get("authLevel") == 3, profA2.get("data")
 
 print("\n=== 严格测试 ===")
 # 等级边界：L1 用户不能发需求
-uidC, tokC = register_login("13800000003", "丙同学")
+uidC, tokC = register_login(phoneC, "丙同学")
 startC = (datetime.datetime.now() + datetime.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S")
 dC = req("POST", "/api/v1/demands", {"title": "L1越权发需求", "activityType": "运动", "startTime": startC, "locationName": "x", "cityCode": "110100", "needCount": 2}, tokC, idem=True)
 check("L1发需求被拒(1003)", dC.get("code") == 1003, dC)
 
 # 刷新令牌
-loginA = req("POST", "/api/v1/auth/sessions", {"phone": "13800000001", "code": "123456"})
+loginA = req("POST", "/api/v1/auth/sessions", {"phone": phoneA, "code": "123456"})
 rt = loginA["data"]["refreshToken"]
-ref = req("POST", f"/api/v1/auth/sessions/refresh?refreshToken={rt}")
+ref = req("POST", "/api/v1/auth/sessions/refresh", {"refreshToken": rt})
 check("刷新令牌成功", ref.get("code") == 0 and ref.get("data", {}).get("accessToken"), ref)
 
 # 改资料 + 验证
@@ -140,6 +156,11 @@ check("B退出需求", quit.get("code") == 0, quit)
 dgq = req("GET", f"/api/v1/demands/{demandId}", token=tokA)
 check("退出后joinedCount回退1", dgq.get("data", {}).get("joinedCount") == 1, dgq.get("data", {}).get("joinedCount"))
 check("退出后状态回招募中2", dgq.get("data", {}).get("status") == 2, dgq.get("data", {}).get("status"))
+sessAfterQuit = req("GET", "/api/v1/sessions?size=50", token=tokA)
+groupAfterQuit = next((x for x in sessAfterQuit.get("data", {}).get("list", []) if x.get("demandId") == demandId), None)
+check("退出后群成员数同步为1", groupAfterQuit is not None and groupAfterQuit.get("memberCount") == 1, sessAfterQuit)
+sessBAfterQuit = req("GET", "/api/v1/sessions?size=50", token=tokB)
+check("退出者不再在群会话中", not any(x.get("demandId") == demandId for x in sessBAfterQuit.get("data", {}).get("list", [])), sessBAfterQuit)
 
 # 匹配列表
 ml = req("GET", "/api/v1/matches?size=10", token=tokA)
@@ -147,12 +168,11 @@ check("匹配列表游标", ml.get("code") == 0 and "list" in ml.get("data", {})
 
 # 幂等重复：固定键同参数注册两次，第二次被拒
 fixedKey = "fixed-idem-key-" + uuid.uuid4().hex[:8]
-phoneD = "13800000004"
 req("POST", "/api/v1/auth/sms-codes", {"phone": phoneD})
 r1 = req("POST", "/api/v1/auth/registrations", {"phone": phoneD, "code": "123456", "nickname": "丁"}, headers={"Idempotency-Key": fixedKey})
 r2 = req("POST", "/api/v1/auth/registrations", {"phone": phoneD, "code": "123456", "nickname": "丁"}, headers={"Idempotency-Key": fixedKey})
 check("幂等首次成功", r1.get("code") == 0, r1)
-check("幂等重复被拒", r2.get("code") != 0, r2)
+check("幂等同键同参重放首次结果", r2.get("code") == 0 and r2.get("data") == r1.get("data"), r2)
 
 # 后台需求下架
 off = req("PATCH", f"/api/v1/admin/demands/{demandId}/off", token=admin_token)
@@ -167,11 +187,11 @@ check("黑名单列表含A", bl.get("code") == 0 and any(x.get("userId") == uidA
 # 后台配置更新
 cfg = req("PUT", "/api/v1/admin/configs/test-key", {"value": "42", "remark": "测试"}, admin_token)
 check("配置更新", cfg.get("code") == 0, cfg)
-cfgl = req("GET", "/api/v1/admin/configs", token=admin_token)
-check("配置列表含test-key", cfgl.get("code") == 0 and any(x.get("configKey") == "test-key" for x in cfgl.get("data", [])), cfgl)
+cfgl = req("GET", "/api/v1/admin/configs?size=10", token=admin_token)
+check("配置列表含test-key", cfgl.get("code") == 0 and any(x.get("configKey") == "test-key" for x in cfgl.get("data", {}).get("list", [])), cfgl)
 
 print("\n========== 结果 ==========")
 print(f"通过 {len(PASS)} / 失败 {len(FAIL)}")
 if FAIL:
     print("失败项:", FAIL); sys.exit(1)
-print("全部业务闭环验证通过 ✅")
+print("全部业务闭环验证通过")

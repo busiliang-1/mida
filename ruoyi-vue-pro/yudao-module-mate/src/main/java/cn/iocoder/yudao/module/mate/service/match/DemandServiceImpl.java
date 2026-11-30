@@ -1,10 +1,6 @@
 package cn.iocoder.yudao.module.mate.service.match;
 
-import cn.iocoder.yudao.framework.common.pojo.PageParam;
-import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
-import cn.iocoder.yudao.framework.idempotent.core.annotation.Idempotent;
-import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateDemandDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateSignupDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
@@ -12,6 +8,9 @@ import cn.iocoder.yudao.module.mate.dal.mysql.match.MateDemandMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateSignupMapper;
 import cn.iocoder.yudao.module.mate.enums.DemandStatusEnum;
 import cn.iocoder.yudao.module.mate.event.DemandFormedEvent;
+import cn.iocoder.yudao.module.mate.event.DemandMemberExitedEvent;
+import cn.iocoder.yudao.module.mate.framework.idempotent.ApiIdempotent;
+import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import jakarta.annotation.Resource;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -22,6 +21,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.*;
@@ -42,7 +42,8 @@ public class DemandServiceImpl implements DemandService {
     private ApplicationEventPublisher eventPublisher;
 
     @Override
-    @Idempotent(timeout = 10)
+    @ApiIdempotent(timeout = 600)
+    @Transactional(rollbackFor = Exception.class)
     public Long createDemand(Long userId, MateDemandDO demand) {
         if (demand.getNeedCount() == null || demand.getNeedCount() < 2 || demand.getNeedCount() > 20) {
             throw exception(PARAM_INVALID);
@@ -69,18 +70,32 @@ public class DemandServiceImpl implements DemandService {
 
     @Override
     public CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType, Integer status) {
-        Long beforeId = (cursor == null || cursor.isBlank()) ? null : Long.valueOf(cursor);
-        List<MateDemandDO> rows = demandMapper.selectCursorList(beforeId, size, cityCode, activityType, status);
-        boolean hasMore = rows.size() > size;
+        if (size <= 0) {
+            throw exception(PARAM_INVALID);
+        }
+        int pageSize = Math.min(size, 50);
+        Long beforeId = null;
+        if (cursor != null && !cursor.isBlank()) {
+            try {
+                beforeId = Long.valueOf(cursor);
+            } catch (NumberFormatException ex) {
+                throw exception(PARAM_INVALID);
+            }
+            if (beforeId <= 0) {
+                throw exception(PARAM_INVALID);
+            }
+        }
+        List<MateDemandDO> rows = demandMapper.selectCursorList(beforeId, pageSize, cityCode, activityType, status);
+        boolean hasMore = rows.size() > pageSize;
         if (hasMore) {
-            rows = rows.subList(0, size);
+            rows = rows.subList(0, pageSize);
         }
         String nextCursor = hasMore ? String.valueOf(rows.get(rows.size() - 1).getDemandId()) : null;
         return new CursorPage<>(rows, nextCursor, hasMore);
     }
 
     @Override
-    @Idempotent(timeout = 10)
+    @ApiIdempotent(timeout = 600)
     @Transactional(rollbackFor = Exception.class)
     public Long signup(Long userId, Long demandId, String message) {
         MateDemandDO demand = getDemand(demandId);
@@ -109,17 +124,24 @@ public class DemandServiceImpl implements DemandService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void reviewSignup(Long userId, Long demandId, Long signupId, Integer action) {
+        if (!Integer.valueOf(1).equals(action) && !Integer.valueOf(2).equals(action)) {
+            throw exception(PARAM_INVALID);
+        }
         MateDemandDO demand = getDemand(demandId);
-        if (!demand.getPublisherId().equals(userId)) {
+        if (!Objects.equals(demand.getPublisherId(), userId)) {
             throw exception(RESOURCE_OWNER_MISMATCH);
         }
         RLock lock = redissonClient.getLock("lock:signup:" + demandId);
         lock.lock();
         try {
             MateSignupDO signup = signupMapper.selectById(signupId);
-            if (signup == null || !signup.getDemandId().equals(demandId)) {
+            if (signup == null || !Objects.equals(signup.getDemandId(), demandId)) {
                 throw exception(SIGNUP_NOT_EXISTS);
+            }
+            if (!Integer.valueOf(0).equals(signup.getAuditStatus())) {
+                throw exception(RESOURCE_STATUS_INVALID);
             }
             if (action == 1) {
                 // 锁内重读需求单，校验状态后重算已通过人数，防超卖
@@ -145,7 +167,7 @@ public class DemandServiceImpl implements DemandService {
                 demandMapper.updateById(dup);
                 if (dup.getStatus() != null && dup.getStatus() == DemandStatusEnum.FORMED.getStatus()) {
                     eventPublisher.publishEvent(new DemandFormedEvent(demandId, fresh.getPublisherId(),
-                            fresh.getNeedCount(), fresh.getFeeMode()));
+                            fresh.getNeedCount(), joined, fresh.getFeeMode()));
                 }
             } else {
                 MateSignupDO up = new MateSignupDO();
@@ -159,9 +181,10 @@ public class DemandServiceImpl implements DemandService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void manualFormation(Long userId, Long demandId) {
         MateDemandDO demand = getDemand(demandId);
-        if (!demand.getPublisherId().equals(userId)) {
+        if (!Objects.equals(demand.getPublisherId(), userId)) {
             throw exception(RESOURCE_OWNER_MISMATCH);
         }
         RLock lock = redissonClient.getLock("lock:signup:" + demandId);
@@ -175,24 +198,30 @@ public class DemandServiceImpl implements DemandService {
             dup.setDemandId(demandId);
             dup.setStatus(DemandStatusEnum.FORMED.getStatus());
             demandMapper.updateById(dup);
+            int joinedCount = signupMapper.selectPassedCount(demandId).intValue() + 1;
             eventPublisher.publishEvent(new DemandFormedEvent(demandId, fresh.getPublisherId(),
-                    fresh.getNeedCount(), fresh.getFeeMode()));
+                    fresh.getNeedCount(), joinedCount, fresh.getFeeMode()));
         } finally {
             lock.unlock();
         }
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void quitDemand(Long userId, Long demandId) {
         MateDemandDO demand = getDemand(demandId);
-        if (demand.getPublisherId().equals(userId)) {
+        if (Objects.equals(demand.getPublisherId(), userId)) {
             throw exception(RESOURCE_OWNER_MISMATCH); // 发布者不能退出自己的需求
+        }
+        if (!Integer.valueOf(DemandStatusEnum.RECRUITING.getStatus()).equals(demand.getStatus())
+                && !Integer.valueOf(DemandStatusEnum.FORMED.getStatus()).equals(demand.getStatus())) {
+            throw exception(DEMAND_STATUS_INVALID);
         }
         RLock lock = redissonClient.getLock("lock:signup:" + demandId);
         lock.lock();
         try {
             MateSignupDO signup = signupMapper.selectByDemandAndUser(demandId, userId);
-            if (signup == null || signup.getAuditStatus() != 1) {
+            if (signup == null || !Integer.valueOf(1).equals(signup.getAuditStatus())) {
                 throw exception(SIGNUP_NOT_EXISTS); // 仅已通过成员可退出
             }
             MateSignupDO up = new MateSignupDO();
@@ -205,9 +234,36 @@ public class DemandServiceImpl implements DemandService {
             dup.setJoinedCount((int) passed + 1);
             // 已成团有人退出 → 回招募中补员
             MateDemandDO fresh = demandMapper.selectById(demandId);
-            if (fresh.getStatus() == DemandStatusEnum.FORMED.getStatus()) {
+            if (Integer.valueOf(DemandStatusEnum.FORMED.getStatus()).equals(fresh.getStatus())) {
+                if (!DemandStatusEnum.canTransition(fresh.getStatus(), DemandStatusEnum.RECRUITING.getStatus())) {
+                    throw exception(DEMAND_STATUS_INVALID);
+                }
                 dup.setStatus(DemandStatusEnum.RECRUITING.getStatus());
             }
+            demandMapper.updateById(dup);
+            eventPublisher.publishEvent(new DemandMemberExitedEvent(demandId, userId, dup.getJoinedCount()));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void offDemand(Long demandId) {
+        getDemand(demandId);
+        RLock lock = redissonClient.getLock("lock:signup:" + demandId);
+        lock.lock();
+        try {
+            MateDemandDO fresh = demandMapper.selectById(demandId);
+            if (fresh == null) {
+                throw exception(DEMAND_NOT_EXISTS);
+            }
+            if (!DemandStatusEnum.canTransition(fresh.getStatus(), DemandStatusEnum.CLOSED.getStatus())) {
+                throw exception(DEMAND_STATUS_INVALID);
+            }
+            MateDemandDO dup = new MateDemandDO();
+            dup.setDemandId(demandId);
+            dup.setStatus(DemandStatusEnum.CLOSED.getStatus());
             demandMapper.updateById(dup);
         } finally {
             lock.unlock();
@@ -215,16 +271,16 @@ public class DemandServiceImpl implements DemandService {
     }
 
     @Override
-    public void offDemand(Long demandId) {
-        getDemand(demandId);
-        MateDemandDO dup = new MateDemandDO();
-        dup.setDemandId(demandId);
-        dup.setStatus(DemandStatusEnum.CLOSED.getStatus());
-        demandMapper.updateById(dup);
+    public List<MateSignupDO> listSignups(Long demandId) {
+        return signupMapper.selectListByDemand(demandId);
     }
 
     @Override
-    public List<MateSignupDO> listSignups(Long demandId) {
+    public List<MateSignupDO> listDemandSignups(Long userId, Long demandId) {
+        MateDemandDO demand = getDemand(demandId);
+        if (!Objects.equals(demand.getPublisherId(), userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
         return signupMapper.selectListByDemand(demandId);
     }
 }

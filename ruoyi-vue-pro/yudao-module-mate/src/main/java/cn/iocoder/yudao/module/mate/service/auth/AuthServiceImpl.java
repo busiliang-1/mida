@@ -9,7 +9,7 @@ import cn.iocoder.yudao.module.mate.dal.mysql.auth.AuthRecordMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.enums.AuthEnums;
 import cn.iocoder.yudao.module.mate.framework.crypto.PhoneCryptoService;
-import cn.iocoder.yudao.framework.idempotent.core.annotation.Idempotent;
+import cn.iocoder.yudao.module.mate.framework.idempotent.ApiIdempotent;
 import cn.iocoder.yudao.module.system.dal.dataobject.oauth2.OAuth2AccessTokenDO;
 import cn.iocoder.yudao.module.system.service.oauth2.OAuth2TokenService;
 import jakarta.annotation.Resource;
@@ -50,18 +50,19 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public void sendSmsCode(String phone) {
         // 替身：固定验证码，存 Redis 5 分钟。生产替换为短信服务商。
-        stringRedisTemplate.opsForValue().set(SMS_KEY_PREFIX + phone, MOCK_SMS_CODE, 5, TimeUnit.MINUTES);
+        stringRedisTemplate.opsForValue().set(SMS_KEY_PREFIX + phoneCryptoService.hash(phone),
+                MOCK_SMS_CODE, 5, TimeUnit.MINUTES);
     }
 
     private void validateSmsCode(String phone, String code) {
-        String cached = stringRedisTemplate.opsForValue().get(SMS_KEY_PREFIX + phone);
+        String cached = stringRedisTemplate.opsForValue().get(SMS_KEY_PREFIX + phoneCryptoService.hash(phone));
         if (cached == null || !cached.equals(code)) {
             throw exception(AUTH_SMS_CODE_INVALID);
         }
     }
 
     @Override
-    @Idempotent(timeout = 10)
+    @ApiIdempotent(timeout = 600)
     @Transactional(rollbackFor = Exception.class)
     public Long register(String phone, String code, String nickname) {
         validateSmsCode(phone, code);
@@ -97,7 +98,15 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public OAuth2AccessTokenDO refreshToken(String refreshToken) {
-        return oauth2TokenService.refreshAccessToken(refreshToken, OAUTH2_CLIENT_ID);
+        OAuth2AccessTokenDO token = oauth2TokenService.refreshAccessToken(refreshToken, OAUTH2_CLIENT_ID);
+        SysUserDO user = sysUserMapper.selectById(token.getUserId());
+        if (user == null) {
+            throw exception(AUTH_USER_NOT_EXISTS);
+        }
+        if (user.getStatus() != null && user.getStatus() == 2) {
+            throw exception(RESOURCE_OWNER_MISMATCH); // 封禁账号不允许续期
+        }
+        return token;
     }
 
     @Override
@@ -121,7 +130,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Idempotent(timeout = 10)
+    @ApiIdempotent(timeout = 600)
     @Transactional(rollbackFor = Exception.class)
     public Long submitVerification(Long userId, Integer authType, String materialDigest,
                                    String reportNo, String realName, String idCard) {
@@ -212,7 +221,14 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public AuthRecordDO getAuthRecord(Long recordId) {
-        return authRecordMapper.selectById(recordId);
+    public AuthRecordDO getAuthRecord(Long userId, Long recordId) {
+        AuthRecordDO record = authRecordMapper.selectById(recordId);
+        if (record == null) {
+            throw exception(AUTH_RECORD_NOT_EXISTS);
+        }
+        if (!record.getUserId().equals(userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        return record;
     }
 }

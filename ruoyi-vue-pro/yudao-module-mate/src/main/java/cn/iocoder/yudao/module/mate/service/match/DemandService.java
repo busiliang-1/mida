@@ -32,4 +32,7 @@ public interface DemandService {
     void offDemand(Long demandId);
 
     List<MateSignupDO> listSignups(Long demandId);
+
+    /** 发起者查看报名列表；其他成员不可见他人的报名留言 */
+    List<MateSignupDO> listDemandSignups(Long userId, Long demandId);
 }

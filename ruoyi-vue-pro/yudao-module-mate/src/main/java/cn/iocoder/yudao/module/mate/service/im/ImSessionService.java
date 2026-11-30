@@ -19,8 +19,11 @@ public interface ImSessionService {
     /** 匹配成功建单聊，幂等：同一 matchId 只建一个会话 */
     Long createSingleSession(Long userLowId, Long userHighId, Long matchId);
 
-    /** 成团建群，幂等：同一 demandId 只建一个会话 */
+    /** 成团建群，幂等：同一 demandId 只建一个会话；补员时同步新增成员 */
     Long createGroupSession(Long demandId, Long ownerId, List<Long> memberIds);
+
+    /** 成员退出需求后移出群聊，并把会话人数校准为需求单人数 */
+    void removeGroupMember(Long demandId, Long userId, int memberCount);
 
     /** 非会话成员抛 1004 */
     void assertMember(Long userId, Long sessionId);

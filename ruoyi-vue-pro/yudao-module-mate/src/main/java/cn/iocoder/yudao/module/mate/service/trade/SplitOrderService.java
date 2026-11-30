@@ -12,6 +12,9 @@ public interface SplitOrderService {
 
     Long createDraft(Long demandId, Long initiatorId, Integer memberCount);
 
+    /** 需求成员变化时校准草稿人数；已进入金额流程的分摊单不直接改写 */
+    void syncMemberCount(Long demandId, Integer memberCount);
+
     Detail detail(Long userId, Long splitId);
 
     BigDecimal fillTotal(Long userId, Long splitId, BigDecimal totalAmount);

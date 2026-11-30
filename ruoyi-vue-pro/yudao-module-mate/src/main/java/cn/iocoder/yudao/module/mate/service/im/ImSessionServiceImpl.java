@@ -10,14 +10,17 @@ import cn.iocoder.yudao.module.mate.enums.im.ImSessionTypeEnum;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PARAM_INVALID;
@@ -91,6 +94,7 @@ public class ImSessionServiceImpl implements ImSessionService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Long createSingleSession(Long userLowId, Long userHighId, Long matchId) {
         ImSessionDO existing = sessionMapper.selectByMatchId(matchId);
         if (existing != null) {
@@ -110,9 +114,11 @@ public class ImSessionServiceImpl implements ImSessionService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Long createGroupSession(Long demandId, Long ownerId, List<Long> memberIds) {
         ImSessionDO existing = sessionMapper.selectByDemandId(demandId);
         if (existing != null) {
+            reconcileGroupMembers(existing, ownerId, memberIds);
             return existing.getSessionId();
         }
         List<Long> members = new ArrayList<>();
@@ -134,6 +140,45 @@ public class ImSessionServiceImpl implements ImSessionService {
             insertMember(session.getSessionId(), memberId, memberId.equals(ownerId) ? 1 : 0);
         }
         return session.getSessionId();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void removeGroupMember(Long demandId, Long userId, int memberCount) {
+        ImSessionDO session = sessionMapper.selectByDemandId(demandId);
+        if (session == null) {
+            return;
+        }
+        memberMapper.deleteBySessionAndUser(session.getSessionId(), userId);
+        ImSessionDO update = new ImSessionDO();
+        update.setSessionId(session.getSessionId());
+        update.setMemberCount(Math.max(1, memberCount));
+        sessionMapper.updateById(update);
+    }
+
+    private void reconcileGroupMembers(ImSessionDO session, Long ownerId, List<Long> memberIds) {
+        Set<Long> existingMembers = new HashSet<>();
+        memberMapper.selectListBySession(session.getSessionId())
+                .forEach(member -> existingMembers.add(member.getUserId()));
+        int memberCount = existingMembers.size();
+        if (!existingMembers.contains(ownerId)) {
+            insertMember(session.getSessionId(), ownerId, 1);
+            existingMembers.add(ownerId);
+            memberCount++;
+        }
+        for (Long memberId : memberIds) {
+            if (memberId != null && !existingMembers.contains(memberId)) {
+                insertMember(session.getSessionId(), memberId, 0);
+                existingMembers.add(memberId);
+                memberCount++;
+            }
+        }
+        if (!Objects.equals(session.getMemberCount(), memberCount)) {
+            ImSessionDO update = new ImSessionDO();
+            update.setSessionId(session.getSessionId());
+            update.setMemberCount(memberCount);
+            sessionMapper.updateById(update);
+        }
     }
 
     @Override

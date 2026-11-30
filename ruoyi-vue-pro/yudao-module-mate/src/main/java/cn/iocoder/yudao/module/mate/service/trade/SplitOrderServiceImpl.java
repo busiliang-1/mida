@@ -48,9 +48,11 @@ public class SplitOrderServiceImpl implements SplitOrderService {
     private StringRedisTemplate stringRedisTemplate;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Long createDraft(Long demandId, Long initiatorId, Integer memberCount) {
         TradeSplitOrderDO existing = splitOrderMapper.selectByDemandId(demandId);
         if (existing != null) {
+            updateDraftMemberCount(existing, memberCount);
             return existing.getSplitId();
         }
         TradeSplitOrderDO draft = TradeSplitOrderDO.builder()
@@ -64,8 +66,35 @@ public class SplitOrderServiceImpl implements SplitOrderService {
             splitOrderMapper.insert(draft);
             return draft.getSplitId();
         } catch (DuplicateKeyException ex) {
-            return splitOrderMapper.selectByDemandId(demandId).getSplitId();
+            TradeSplitOrderDO concurrent = splitOrderMapper.selectByDemandId(demandId);
+            updateDraftMemberCount(concurrent, memberCount);
+            return concurrent.getSplitId();
         }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void syncMemberCount(Long demandId, Integer memberCount) {
+        TradeSplitOrderDO existing = splitOrderMapper.selectByDemandId(demandId);
+        if (existing != null) {
+            updateDraftMemberCount(existing, memberCount);
+        }
+    }
+
+    private void updateDraftMemberCount(TradeSplitOrderDO split, Integer memberCount) {
+        if (!Objects.equals(split.getStatus(), 0)) {
+            log.warn("[updateDraftMemberCount][splitId({}) status({}) 已进入金额流程，跳过人数校准]",
+                    split.getSplitId(), split.getStatus());
+            return;
+        }
+        int normalized = memberCount == null || memberCount <= 0 ? 2 : memberCount;
+        if (Objects.equals(split.getMemberCount(), normalized)) {
+            return;
+        }
+        TradeSplitOrderDO update = new TradeSplitOrderDO();
+        update.setSplitId(split.getSplitId());
+        update.setMemberCount(normalized);
+        splitOrderMapper.updateById(update);
     }
 
     @Override

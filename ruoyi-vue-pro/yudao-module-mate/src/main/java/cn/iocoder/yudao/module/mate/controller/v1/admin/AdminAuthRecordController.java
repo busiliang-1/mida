@@ -7,6 +7,7 @@ import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.AuthRecordDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.auth.AuthRecordMapper;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
+import cn.iocoder.yudao.module.mate.framework.security.RequireAdmin;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
@@ -19,9 +20,11 @@ import org.springframework.web.bind.annotation.*;
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
 /**
- * 后台认证审核接口。包路径 controller.admin → 自动加 /admin-api 前缀。
+ * 后台认证审核接口。/api/v1/admin/auth-records（controller.v1 包，无芋道自动前缀）；
+ * ADMIN 令牌由 @RequireAdmin 强制，RBAC 由 @PreAuthorize 控制。
  */
 @Tag(name = "管理后台 - 认证审核")
+@RequireAdmin
 @RestController
 @RequestMapping("/api/v1/admin/auth-records")
 @Validated

@@ -342,6 +342,9 @@ yudao:
     unit-test-enable: false # 是否生成单元测试
     import-enable: false # 是否生成 Excel 导入接口
   mate: # 觅搭业务配置
+    crypto:
+      # 手机号 AES/HMAC 密钥。生产必须通过环境变量注入，代码不提供公开默认值。
+      key: ${MIDA_CRYPTO_KEY:}
     # 内部接口共享密钥（请求头 X-Internal-Token，保护 #32 IM 校验 / #48 对账差错 / #58 审核队列）。
     # 不设默认值：未注入环境变量时内部接口一律拒绝，避免"漏配 = 无鉴权"。
     internal-token: ${MIDA_INTERNAL_TOKEN:}

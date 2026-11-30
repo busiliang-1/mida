@@ -1,5 +1,6 @@
 package cn.iocoder.yudao.module.mate.framework.crypto;
 
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.SecureUtil;
 import cn.hutool.crypto.symmetric.AES;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,7 +20,10 @@ public class PhoneCryptoService {
     private final AES aes;
     private final byte[] hmacKey;
 
-    public PhoneCryptoService(@Value("${yudao.mate.crypto.key:mida-dev-crypto-key-2026}") String key) {
+    public PhoneCryptoService(@Value("${yudao.mate.crypto.key:}") String key) {
+        if (StrUtil.isBlank(key)) {
+            throw new IllegalArgumentException("必须配置 yudao.mate.crypto.key（或环境变量 MIDA_CRYPTO_KEY）");
+        }
         // AES 密钥取 key 的 SHA-256 前 16 字节，保证长度合法
         byte[] digest = SecureUtil.sha256().digest(key.getBytes(StandardCharsets.UTF_8));
         byte[] aesKey = new byte[16];
