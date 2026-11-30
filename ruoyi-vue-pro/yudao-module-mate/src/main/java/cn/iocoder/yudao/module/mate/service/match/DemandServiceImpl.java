@@ -3,6 +3,8 @@ package cn.iocoder.yudao.module.mate.service.match;
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
+import cn.iocoder.yudao.framework.idempotent.core.annotation.Idempotent;
+import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateDemandDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateSignupDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
@@ -40,6 +42,7 @@ public class DemandServiceImpl implements DemandService {
     private ApplicationEventPublisher eventPublisher;
 
     @Override
+    @Idempotent(timeout = 10)
     public Long createDemand(Long userId, MateDemandDO demand) {
         if (demand.getNeedCount() == null || demand.getNeedCount() < 2 || demand.getNeedCount() > 20) {
             throw exception(PARAM_INVALID);
@@ -65,11 +68,19 @@ public class DemandServiceImpl implements DemandService {
     }
 
     @Override
-    public PageResult<MateDemandDO> pageDemand(PageParam pageParam, String cityCode, String activityType, Integer status) {
-        return demandMapper.selectPage(pageParam, cityCode, activityType, status);
+    public CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType, Integer status) {
+        Long beforeId = (cursor == null || cursor.isBlank()) ? null : Long.valueOf(cursor);
+        List<MateDemandDO> rows = demandMapper.selectCursorList(beforeId, size, cityCode, activityType, status);
+        boolean hasMore = rows.size() > size;
+        if (hasMore) {
+            rows = rows.subList(0, size);
+        }
+        String nextCursor = hasMore ? String.valueOf(rows.get(rows.size() - 1).getDemandId()) : null;
+        return new CursorPage<>(rows, nextCursor, hasMore);
     }
 
     @Override
+    @Idempotent(timeout = 10)
     @Transactional(rollbackFor = Exception.class)
     public Long signup(Long userId, Long demandId, String message) {
         MateDemandDO demand = getDemand(demandId);

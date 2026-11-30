@@ -1,8 +1,9 @@
-package cn.iocoder.yudao.module.mate.controller.app.auth;
+package cn.iocoder.yudao.module.mate.controller.v1.auth;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
+import cn.iocoder.yudao.module.mate.dal.dataobject.auth.AuthRecordDO;
 import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.system.dal.dataobject.oauth2.OAuth2AccessTokenDO;
@@ -19,11 +20,11 @@ import org.springframework.web.bind.annotation.*;
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
 /**
- * C 端用户认证接口。包路径 controller.app → 自动加 /app-api 前缀。
+ * C 端用户认证接口。统一 /api/v1 前缀（controller.v1 包，无芋道自动前缀）。
  */
 @Tag(name = "用户端 - 认证")
 @RestController
-@RequestMapping("/mate/auth")
+@RequestMapping("/api/v1/auth")
 @Validated
 public class AppAuthController {
 
@@ -70,6 +71,13 @@ public class AppAuthController {
         Long userId = SecurityFrameworkUtils.getLoginUserId();
         return success(authService.submitVerification(userId, reqVO.authType(), reqVO.materialDigest(),
                 reqVO.reportNo(), reqVO.realName(), reqVO.idCard()));
+    }
+
+    @GetMapping("/verifications/{recordId}")
+    @Operation(summary = "认证进度查询")
+    @RequireAuthLevel(1)
+    public CommonResult<AuthRecordDO> verificationProgress(@PathVariable("recordId") Long recordId) {
+        return success(authService.getAuthRecord(recordId));
     }
 
     @GetMapping("/profile")

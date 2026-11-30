@@ -1,4 +1,4 @@
-package cn.iocoder.yudao.module.mate.controller.app.risk;
+package cn.iocoder.yudao.module.mate.controller.v1.report;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
@@ -16,7 +16,7 @@ import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "用户端 - 举报")
 @RestController
-@RequestMapping("/mate/report")
+@RequestMapping("/api/v1/reports")
 @Validated
 public class AppReportController {
 
@@ -26,7 +26,7 @@ public class AppReportController {
     public record ReportReqVO(@NotNull Integer targetType, @NotNull Long targetId,
                               @NotNull Integer reason, String evidenceRef) {}
 
-    @PostMapping("/create")
+    @PostMapping
     @Operation(summary = "提交举报")
     @RequireAuthLevel(2)
     public CommonResult<Long> create(@Valid @RequestBody ReportReqVO reqVO) {

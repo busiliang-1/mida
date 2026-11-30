@@ -15,4 +15,12 @@ public interface RiskReportMapper extends BaseMapperX<RiskReportDO> {
                 .eqIfPresent(RiskReportDO::getStatus, status)
                 .orderByDesc(RiskReportDO::getReportId));
     }
+
+    default java.util.List<RiskReportDO> selectCursorList(Long beforeId, int size, Integer status) {
+        return selectList(new LambdaQueryWrapperX<RiskReportDO>()
+                .ltIfPresent(RiskReportDO::getReportId, beforeId)
+                .eqIfPresent(RiskReportDO::getStatus, status)
+                .orderByDesc(RiskReportDO::getReportId)
+                .last("LIMIT " + (size + 1)));
+    }
 }

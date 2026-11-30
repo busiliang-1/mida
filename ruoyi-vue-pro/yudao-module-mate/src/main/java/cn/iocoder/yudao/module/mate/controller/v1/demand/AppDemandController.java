@@ -1,12 +1,12 @@
-package cn.iocoder.yudao.module.mate.controller.app.match;
+package cn.iocoder.yudao.module.mate.controller.v1.demand;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
-import cn.iocoder.yudao.framework.common.pojo.PageParam;
-import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateDemandDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateSignupDO;
 import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
+import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
+import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.match.DemandService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,9 +23,12 @@ import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
+/**
+ * C 端搭子需求接口。统一 /api/v1/demands（RESTful + 游标分页）。
+ */
 @Tag(name = "用户端 - 搭子需求")
 @RestController
-@RequestMapping("/mate/demand")
+@RequestMapping("/api/v1/demands")
 @Validated
 public class AppDemandController {
 
@@ -40,7 +43,7 @@ public class AppDemandController {
     public record SignupReqVO(String message) {}
     public record ReviewReqVO(@NotNull Integer action) {}
 
-    @PostMapping("/create")
+    @PostMapping
     @Operation(summary = "发布需求单")
     @RequireAuthLevel(2)
     public CommonResult<Long> create(@Valid @RequestBody CreateDemandReqVO reqVO) {
@@ -57,18 +60,20 @@ public class AppDemandController {
         return success(demandService.createDemand(SecurityFrameworkUtils.getLoginUserId(), demand));
     }
 
-    @GetMapping("/page")
-    @Operation(summary = "需求广场")
-    public CommonResult<PageResult<MateDemandDO>> page(@Valid PageParam pageParam,
-                                                       @RequestParam(required = false) String cityCode,
-                                                       @RequestParam(required = false) String activityType,
-                                                       @RequestParam(required = false) Integer status) {
-        return success(demandService.pageDemand(pageParam, cityCode, activityType, status));
+    @GetMapping
+    @Operation(summary = "需求广场(游标分页)")
+    public CommonResult<CursorResult<MateDemandDO>> page(@RequestParam(required = false) String cursor,
+                                                         @RequestParam(defaultValue = "10") Integer size,
+                                                         @RequestParam(required = false) String cityCode,
+                                                         @RequestParam(required = false) String activityType,
+                                                         @RequestParam(required = false) Integer status) {
+        CursorPage<MateDemandDO> page = demandService.cursorPage(cursor, size, cityCode, activityType, status);
+        return success(CursorResult.of(page));
     }
 
-    @GetMapping("/get")
+    @GetMapping("/{id}")
     @Operation(summary = "需求详情")
-    public CommonResult<MateDemandDO> get(@RequestParam("id") Long id) {
+    public CommonResult<MateDemandDO> get(@PathVariable("id") Long id) {
         return success(demandService.getDemand(id));
     }
 

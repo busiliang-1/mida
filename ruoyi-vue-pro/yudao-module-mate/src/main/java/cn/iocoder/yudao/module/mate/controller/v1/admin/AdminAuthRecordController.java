@@ -1,4 +1,4 @@
-package cn.iocoder.yudao.module.mate.controller.admin.auth;
+package cn.iocoder.yudao.module.mate.controller.v1.admin;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
@@ -23,7 +23,7 @@ import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
  */
 @Tag(name = "管理后台 - 认证审核")
 @RestController
-@RequestMapping("/mate/auth-record")
+@RequestMapping("/api/v1/admin/auth-records")
 @Validated
 public class AdminAuthRecordController {
 
@@ -35,11 +35,19 @@ public class AdminAuthRecordController {
     public record ReviewReqVO(@NotNull Long recordId, @NotNull Integer action, String reason, Integer schoolId) {}
 
     @GetMapping("/page")
-    @Operation(summary = "认证审核队列")
+    @Operation(summary = "认证审核队列(游标)")
     @PreAuthorize("@ss.hasPermission('mate:auth-record:query')")
-    public CommonResult<PageResult<AuthRecordDO>> page(@Valid PageParam pageParam,
-                                                       @RequestParam(value = "verifyResult", required = false) Integer verifyResult) {
-        return success(authRecordMapper.selectPage(pageParam, verifyResult));
+    public CommonResult<cn.iocoder.yudao.module.mate.framework.web.CursorResult<AuthRecordDO>> page(
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "10") Integer size,
+            @RequestParam(value = "verifyResult", required = false) Integer verifyResult) {
+        Long beforeId = (cursor == null || cursor.isBlank()) ? null : Long.valueOf(cursor);
+        java.util.List<AuthRecordDO> rows = authRecordMapper.selectCursorList(beforeId, size, verifyResult);
+        boolean hasMore = rows.size() > size;
+        if (hasMore) rows = rows.subList(0, size);
+        String next = hasMore ? String.valueOf(rows.get(rows.size() - 1).getRecordId()) : null;
+        return success(cn.iocoder.yudao.module.mate.framework.web.CursorResult.of(
+                new cn.iocoder.yudao.module.mate.framework.web.CursorPage<>(rows, next, hasMore)));
     }
 
     @PutMapping("/review")

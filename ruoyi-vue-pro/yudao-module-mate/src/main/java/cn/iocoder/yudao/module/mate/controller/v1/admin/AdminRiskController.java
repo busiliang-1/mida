@@ -1,4 +1,4 @@
-package cn.iocoder.yudao.module.mate.controller.admin.risk;
+package cn.iocoder.yudao.module.mate.controller.v1.admin;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
@@ -27,7 +27,7 @@ import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "管理后台 - 风控")
 @RestController
-@RequestMapping("/mate/risk")
+@RequestMapping("/api/v1/admin/risk")
 @Validated
 public class AdminRiskController {
 
@@ -39,6 +39,8 @@ public class AdminRiskController {
     private SensitiveWordService sensitiveWordService;
     @Resource
     private RiskEventMapper riskEventMapper;
+    @Resource
+    private cn.iocoder.yudao.module.mate.dal.mysql.risk.RiskReportMapper riskReportMapper;
 
     public record ReviewReqVO(@NotNull Long reportId, @NotNull Integer action) {}
     public record BlacklistReqVO(@NotNull Long userId, Integer type, String reason) {}
@@ -47,11 +49,19 @@ public class AdminRiskController {
     public record ScoreReqVO(@NotNull Long userId, Integer scene, BigDecimal amount) {}
 
     @GetMapping("/report/page")
-    @Operation(summary = "举报工单队列")
+    @Operation(summary = "举报工单队列(游标)")
     @PreAuthorize("@ss.hasPermission('mate:risk:query')")
-    public CommonResult<PageResult<RiskReportDO>> reportPage(@Valid PageParam pageParam,
-                                                             @RequestParam(required = false) Integer status) {
-        return success(reportService.pageReport(pageParam, status));
+    public CommonResult<cn.iocoder.yudao.module.mate.framework.web.CursorResult<RiskReportDO>> reportPage(
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "10") Integer size,
+            @RequestParam(required = false) Integer status) {
+        Long beforeId = (cursor == null || cursor.isBlank()) ? null : Long.valueOf(cursor);
+        java.util.List<RiskReportDO> rows = riskReportMapper.selectCursorList(beforeId, size, status);
+        boolean hasMore = rows.size() > size;
+        if (hasMore) rows = rows.subList(0, size);
+        String next = hasMore ? String.valueOf(rows.get(rows.size() - 1).getReportId()) : null;
+        return success(cn.iocoder.yudao.module.mate.framework.web.CursorResult.of(
+                new cn.iocoder.yudao.module.mate.framework.web.CursorPage<>(rows, next, hasMore)));
     }
 
     @PutMapping("/report/review")

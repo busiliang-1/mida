@@ -9,6 +9,7 @@ import cn.iocoder.yudao.module.mate.dal.mysql.auth.AuthRecordMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.enums.AuthEnums;
 import cn.iocoder.yudao.module.mate.framework.crypto.PhoneCryptoService;
+import cn.iocoder.yudao.framework.idempotent.core.annotation.Idempotent;
 import cn.iocoder.yudao.module.system.dal.dataobject.oauth2.OAuth2AccessTokenDO;
 import cn.iocoder.yudao.module.system.service.oauth2.OAuth2TokenService;
 import jakarta.annotation.Resource;
@@ -60,6 +61,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Idempotent(timeout = 10)
     @Transactional(rollbackFor = Exception.class)
     public Long register(String phone, String code, String nickname) {
         validateSmsCode(phone, code);
@@ -94,6 +96,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Idempotent(timeout = 10)
     @Transactional(rollbackFor = Exception.class)
     public Long submitVerification(Long userId, Integer authType, String materialDigest,
                                    String reportNo, String realName, String idCard) {

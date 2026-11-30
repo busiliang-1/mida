@@ -38,6 +38,12 @@
             <artifactId>yudao-spring-boot-starter-biz-tenant</artifactId>
         </dependency>
 
+        <!-- 服务保障：幂等 @Idempotent / 限流 -->
+        <dependency>
+            <groupId>cn.iocoder.boot</groupId>
+            <artifactId>yudao-spring-boot-starter-protection</artifactId>
+        </dependency>
+
         <!-- Web + Security -->
         <dependency>
             <groupId>cn.iocoder.boot</groupId>

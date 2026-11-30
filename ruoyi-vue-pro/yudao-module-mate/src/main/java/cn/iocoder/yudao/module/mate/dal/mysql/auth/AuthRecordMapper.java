@@ -20,4 +20,12 @@ public interface AuthRecordMapper extends BaseMapperX<AuthRecordDO> {
                 .eqIfPresent(AuthRecordDO::getVerifyResult, verifyResult)
                 .orderByDesc(AuthRecordDO::getRecordId));
     }
+
+    default java.util.List<AuthRecordDO> selectCursorList(Long beforeId, int size, Integer verifyResult) {
+        return selectList(new LambdaQueryWrapperX<AuthRecordDO>()
+                .ltIfPresent(AuthRecordDO::getRecordId, beforeId)
+                .eqIfPresent(AuthRecordDO::getVerifyResult, verifyResult)
+                .orderByDesc(AuthRecordDO::getRecordId)
+                .last("LIMIT " + (size + 1)));
+    }
 }

@@ -1,4 +1,4 @@
-package cn.iocoder.yudao.module.mate.controller.app.match;
+package cn.iocoder.yudao.module.mate.controller.v1.match;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
@@ -19,7 +19,7 @@ import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "用户端 - 匹配与附近")
 @RestController
-@RequestMapping("/mate/match")
+@RequestMapping("/api/v1/matches")
 @Validated
 public class AppMatchController {
 

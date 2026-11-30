@@ -1,9 +1,8 @@
 package cn.iocoder.yudao.module.mate.service.match;
 
-import cn.iocoder.yudao.framework.common.pojo.PageParam;
-import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateDemandDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateSignupDO;
+import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 
 import java.util.List;
 
@@ -16,7 +15,7 @@ public interface DemandService {
 
     MateDemandDO getDemand(Long demandId);
 
-    PageResult<MateDemandDO> pageDemand(PageParam pageParam, String cityCode, String activityType, Integer status);
+    CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType, Integer status);
 
     Long signup(Long userId, Long demandId, String message);
 
