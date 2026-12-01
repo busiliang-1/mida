@@ -110,6 +110,36 @@ public class ImSessionServiceImpl implements ImSessionService {
     }
 
     @Override
+    public Long getOrCreateSingleSession(Long userId, Long targetUserId) {
+        if (userId == null || targetUserId == null || Objects.equals(userId, targetUserId)) {
+            throw exception(PARAM_INVALID);
+        }
+        // 先查"我参与的会话里，是否已存在与目标的两人单聊"，避免重复建会话把消息拆成两段
+        for (ImSessionMemberDO membership : memberMapper.selectListByUser(userId)) {
+            ImSessionDO session = sessionMapper.selectById(membership.getSessionId());
+            if (session == null || Objects.equals(session.getStatus(), 2)) {
+                continue;
+            }
+            if (!Objects.equals(session.getType(), ImSessionTypeEnum.SINGLE.getType())) {
+                continue;
+            }
+            if (memberMapper.existsMember(session.getSessionId(), targetUserId)) {
+                return session.getSessionId();
+            }
+        }
+        ImSessionDO session = ImSessionDO.builder()
+                .type(ImSessionTypeEnum.SINGLE.getType())
+                .memberCount(2)
+                .maxSequence(0L)
+                .status(0)
+                .build();
+        sessionMapper.insert(session);
+        insertMember(session.getSessionId(), userId, 0);
+        insertMember(session.getSessionId(), targetUserId, 0);
+        return session.getSessionId();
+    }
+
+    @Override
     public Long createGroupSession(Long demandId, Long ownerId, List<Long> memberIds) {
         ImSessionDO existing = sessionMapper.selectByDemandId(demandId);
         if (existing != null) {

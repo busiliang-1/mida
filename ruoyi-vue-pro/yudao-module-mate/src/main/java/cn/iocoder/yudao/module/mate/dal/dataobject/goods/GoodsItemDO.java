@@ -29,12 +29,21 @@ public class GoodsItemDO extends BaseDO {
     private String title;
     private String category;
     private BigDecimal price;
+    /** 原价，仅展示用，可为空 */
+    private BigDecimal originalPrice;
+    /** 成色：全新/九成新/七成新/有使用痕迹（condition 是 MySQL 保留字，列名 item_condition） */
+    @TableField("item_condition")
+    private String itemCondition;
+    /** 交易城市行政区划码 */
+    private String cityCode;
     private String description;
     /** 图片 object_key 列表，落 MySQL JSON 列 */
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<String> images;
     /** 0在售1已锁定2已完成3已下架 */
     private Integer status;
+    /** 浏览量 */
+    private Integer viewCount;
     /** 乐观锁，防重复下单 */
     private Integer version;
 }

@@ -32,16 +32,62 @@
         <van-button type="primary" block round icon="balance-pay" @click="router.push('/transfer')">
           发起转账
         </van-button>
+        <van-button block round plain icon="gold-coin-o" class="wallet__recharge-btn" @click="rechargeSheet = true">
+          充值钱包
+        </van-button>
       </div>
     </div>
 
     <div class="section wallet__links">
       <van-cell-group inset>
         <van-cell title="转账记录" value="查看进度、撤销延迟转账" icon="orders-o" is-link to="/transfers" />
+        <van-cell title="支付记录" value="会员 / 二手 / 充值" icon="balance-list-o" is-link to="/transfers?tab=pay" />
         <van-cell title="会员中心" value="套餐与权益" icon="gem-o" is-link to="/membership" />
         <van-cell title="认证与权益" value="等级、额度" icon="shield-o" is-link to="/auth" />
       </van-cell-group>
     </div>
+
+    <van-popup v-model:show="rechargeSheet" position="bottom" round>
+      <div class="wallet__recharge">
+        <div class="wallet__recharge-title">充值到钱包</div>
+        <p class="muted">单笔 0.01 - 5000 元，充值成功后余额立即到账，可用于转账、会员、二手支付。</p>
+        <van-field
+          v-model="rechargeAmount"
+          type="number"
+          label="充值金额"
+          placeholder="请输入金额，最多两位小数"
+        >
+          <template #button><span class="muted">元</span></template>
+        </van-field>
+        <div class="wallet__recharge-quick">
+          <span
+            v-for="preset in rechargePresets"
+            :key="preset"
+            :class="['wallet__recharge-item', { 'wallet__recharge-item--on': Number(rechargeAmount) === preset }]"
+            @click="rechargeAmount = String(preset)"
+          >
+            ¥{{ preset }}
+          </span>
+        </div>
+        <van-button
+          type="primary"
+          block
+          round
+          :disabled="!canRecharge"
+          @click="onRechargeNext"
+        >
+          下一步：输入支付密码
+        </van-button>
+      </div>
+    </van-popup>
+
+    <PayPasswordDialog
+      v-model:show="payDialogShow"
+      title="充值支付密码"
+      :amount="rechargeAmount"
+      tip="为保障资金安全，充值需要支付密码确认。"
+      @confirm="onRechargeConfirm"
+    />
 
     <div class="section">
       <div class="card wallet__tips">
@@ -59,16 +105,28 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { showSuccessToast, showToast } from 'vant'
 import StateView from '@/components/StateView.vue'
 import TabBar from '@/components/TabBar.vue'
-import { getWallet } from '@/api/trade'
+import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
+import { getWallet, rechargeWallet } from '@/api/trade'
 
 const router = useRouter()
 const wallet = ref(null)
 const loading = ref(false)
 const error = ref(null)
+const rechargeSheet = ref(false)
+const rechargeAmount = ref('')
+const rechargePresets = [50, 100, 200, 500]
+const payDialogShow = ref(false)
+const submitting = ref(false)
+
+const canRecharge = computed(() => {
+  const amount = Number(rechargeAmount.value)
+  return Boolean(rechargeAmount.value) && !Number.isNaN(amount) && amount > 0 && amount <= 5000
+})
 
 function formatAmount(value) {
   const number = Number(value ?? 0)
@@ -84,6 +142,30 @@ async function load() {
     error.value = e
   } finally {
     loading.value = false
+  }
+}
+
+function onRechargeNext() {
+  if (!canRecharge.value) {
+    showToast('充值金额需在 0.01 - 5000 元之间')
+    return
+  }
+  rechargeSheet.value = false
+  payDialogShow.value = true
+}
+
+async function onRechargeConfirm(payPassword) {
+  submitting.value = true
+  try {
+    const result = await rechargeWallet({ amount: Number(rechargeAmount.value), payPassword })
+    payDialogShow.value = false
+    rechargeAmount.value = ''
+    showSuccessToast(`充值成功，余额 ¥${formatAmount(result?.available)}`)
+    await load()
+  } catch (e) {
+    showToast(e.message)
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -141,6 +223,43 @@ onMounted(load)
   background: transparent;
   border: 0;
   box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wallet__recharge {
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+}
+
+.wallet__recharge-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.wallet__recharge p {
+  margin: 6px 0 12px;
+  line-height: 1.6;
+}
+
+.wallet__recharge-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0 16px;
+}
+
+.wallet__recharge-item {
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: #f2f3f5;
+  font-size: 13px;
+}
+
+.wallet__recharge-item--on {
+  background: #ffe7d9;
+  color: var(--mida-primary);
+  font-weight: 600;
 }
 
 .wallet__links {

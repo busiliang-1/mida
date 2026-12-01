@@ -380,6 +380,8 @@ yudao:
       - member_order
       - member_benefit
       - trade_pay_notify
+      - trade_pay_record
+      - wallet_recharge
       - recon_diff
       # 后端乙 M5 内容社区（7 张）
       - moment_post

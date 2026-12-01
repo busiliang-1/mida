@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
@@ -47,6 +48,7 @@ public class AppTransferController {
     public record CreateReqVO(@NotNull Long payeeId, Long sessionId,
                               @NotNull @DecimalMin("0.01") BigDecimal amount,
                               @NotNull Integer scene,
+                              @NotBlank @Size(max = 6) String payPassword,
                               @Size(max = 100) String remark) {
     }
 
@@ -71,7 +73,7 @@ public class AppTransferController {
                                              @Valid @RequestBody CreateReqVO reqVO) {
         TransferService.CreateResult result = transferService.create(requireLogin(),
                 new TransferService.CreateCmd(reqVO.payeeId(), reqVO.sessionId(), reqVO.amount(),
-                        reqVO.scene(), reqVO.remark()), idempotencyKey);
+                        reqVO.scene(), reqVO.payPassword(), reqVO.remark()), idempotencyKey);
         return success(new CreateRespVO(result.transferNo(), result.status(), result.delayUntil()));
     }
 

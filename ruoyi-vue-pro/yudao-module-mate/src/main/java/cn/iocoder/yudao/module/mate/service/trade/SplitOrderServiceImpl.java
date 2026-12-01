@@ -110,7 +110,7 @@ public class SplitOrderServiceImpl implements SplitOrderService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Integer confirm(Long userId, Long splitId, boolean confirm) {
+    public Integer confirm(Long userId, Long splitId, boolean confirm, String payPassword) {
         TradeSplitOrderDO split = requireSplit(splitId);
         List<Long> members = loadMembers(split);
         if (!members.contains(userId)) {
@@ -132,14 +132,20 @@ public class SplitOrderServiceImpl implements SplitOrderService {
             splitOrderMapper.updateById(cancelled);
             return 4;
         }
-        stringRedisTemplate.opsForSet().add(key, String.valueOf(userId));
-        stringRedisTemplate.expire(key, Duration.ofDays(7));
-
         List<Long> payerIds = members.stream()
                 .filter(id -> !Objects.equals(id, split.getInitiatorId()))
                 .toList();
+        // 确认即当场扣款：先动钱、再记"已确认"。
+        // 反过来的顺序一旦密码错，Redis 里会留下"已确认"的脏状态，导致整单凑不齐/凑假。
+        if (payerIds.contains(userId)) {
+            payOwnShare(split, userId, payerIds, payPassword);
+        }
+        stringRedisTemplate.opsForSet().add(key, String.valueOf(userId));
+        stringRedisTemplate.expire(key, Duration.ofDays(7));
+
         Set<String> confirmed = stringRedisTemplate.opsForSet().members(key);
-        boolean allConfirmed = confirmed != null && confirmed.size() >= payerIds.size();
+        boolean allConfirmed = confirmed != null
+                && confirmed.containsAll(payerIds.stream().map(String::valueOf).toList());
         if (!allConfirmed) {
             TradeSplitOrderDO collecting = new TradeSplitOrderDO();
             collecting.setSplitId(splitId);
@@ -147,7 +153,6 @@ public class SplitOrderServiceImpl implements SplitOrderService {
             splitOrderMapper.updateById(collecting);
             return 2;
         }
-        createTransfers(split, payerIds, key);
         TradeSplitOrderDO done = new TradeSplitOrderDO();
         done.setSplitId(splitId);
         done.setStatus(3);
@@ -155,22 +160,14 @@ public class SplitOrderServiceImpl implements SplitOrderService {
         return 3;
     }
 
-    /** 拆 N 笔 scene=2 转账；任一失败整体回滚并清空确认位，让参与人改天重试 */
-    private void createTransfers(TradeSplitOrderDO split, List<Long> payerIds, String confirmKey) {
+    /** 付我这一份（scene=2 转账给发起人）；幂等键按 splitNo + 付款人，重复确认不会重复扣款 */
+    private void payOwnShare(TradeSplitOrderDO split, Long payerId, List<Long> payerIds, String payPassword) {
         List<BigDecimal> amounts = SplitAmountCalculator.allocate(split.getTotalAmount(), payerIds.size());
-        try {
-            for (int i = 0; i < payerIds.size(); i++) {
-                Long payerId = payerIds.get(i);
-                transferService.create(payerId,
-                        new TransferService.CreateCmd(split.getInitiatorId(), null, amounts.get(i), 2,
-                                "活动分摊 " + split.getSplitNo()),
-                        split.getSplitNo() + ":" + payerId);
-            }
-        } catch (RuntimeException ex) {
-            stringRedisTemplate.delete(confirmKey);
-            log.warn("[createTransfers][splitNo({}) 拆单失败，整单回滚]", split.getSplitNo(), ex);
-            throw ex;
-        }
+        BigDecimal mine = amounts.get(payerIds.indexOf(payerId));
+        transferService.create(payerId,
+                new TransferService.CreateCmd(split.getInitiatorId(), null, mine, 2,
+                        payPassword, "活动分摊 " + split.getSplitNo()),
+                split.getSplitNo() + ":" + payerId);
     }
 
     private TradeSplitOrderDO requireSplit(Long splitId) {

@@ -75,6 +75,7 @@ export const useUserStore = defineStore('user', () => {
     isLoggedIn,
     authLevel,
     nickname,
+    applyLogin,
     login,
     loginByEmail,
     bindEmailAndLogin,

@@ -74,6 +74,7 @@
         <van-cell title="二手交易" value="逛市场" icon="shop-o" is-link to="/market" />
         <van-cell title="我的二手订单" value="买到的 / 卖出的" icon="orders-o" is-link to="/market/orders?tab=buy" />
         <van-cell title="认证中心" :value="levelText" icon="shield-o" is-link to="/auth" />
+        <van-cell title="安全中心" value="登录密码 / 支付密码 / 黑名单" icon="lock" is-link to="/security" />
         <van-cell title="我的搭子" value="已互相关注" icon="friends-o" is-link to="/friends" />
         <van-cell title="钱包与转账" value="余额、额度" icon="gold-coin-o" is-link to="/wallet" />
         <van-cell title="会员中心" :value="memberText" icon="gem-o" is-link to="/membership" />

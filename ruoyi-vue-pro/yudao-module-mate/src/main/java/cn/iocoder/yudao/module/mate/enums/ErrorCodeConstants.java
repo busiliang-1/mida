@@ -26,8 +26,12 @@ public interface ErrorCodeConstants {
     // ========== 内容 4001 ==========
     ErrorCode CONTENT_AUDIT_HIT = new ErrorCode(4001, "内容命中审核规则");
 
-    // ========== 支付 5001 ==========
+    // ========== 支付 5001-5005 ==========
     ErrorCode PAY_SIGN_INVALID = new ErrorCode(5001, "支付回调验签失败");
+    ErrorCode PAY_PASSWORD_NOT_SET = new ErrorCode(5002, "请先设置支付密码");
+    ErrorCode PAY_PASSWORD_INVALID = new ErrorCode(5003, "支付密码错误");
+    ErrorCode PAY_ORDER_EXPIRED = new ErrorCode(5004, "订单已超时关闭，请重新下单");
+    ErrorCode PAY_ORDER_PAID = new ErrorCode(5005, "订单已支付，请勿重复支付");
 
     // ========== M1 认证 ==========
     ErrorCode AUTH_USER_NOT_EXISTS = new ErrorCode(1001001, "用户不存在");
@@ -39,6 +43,8 @@ public interface ErrorCodeConstants {
     ErrorCode AUTH_EMAIL_ALREADY_BOUND = new ErrorCode(1001006, "该QQ邮箱已绑定其他账号");
     ErrorCode AUTH_EMAIL_SEND_FAILED = new ErrorCode(1001007, "验证码邮件发送失败，请稍后重试");
     ErrorCode AUTH_MAIL_NOT_CONFIGURED = new ErrorCode(1001008, "邮件服务未配置，请联系管理员");
+    ErrorCode AUTH_PASSWORD_INVALID = new ErrorCode(1001009, "手机号或密码错误");
+    ErrorCode AUTH_PASSWORD_NOT_SET = new ErrorCode(1001010, "该账号未设置登录密码，请先用验证码登录");
 
     // ========== M2 匹配 ==========
     ErrorCode DEMAND_NOT_EXISTS = new ErrorCode(1002001, "搭子需求单不存在");

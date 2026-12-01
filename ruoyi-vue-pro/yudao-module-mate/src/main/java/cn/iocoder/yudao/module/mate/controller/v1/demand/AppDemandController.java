@@ -40,8 +40,18 @@ public class AppDemandController {
                                     @NotBlank String locationName, BigDecimal longitude, BigDecimal latitude,
                                     @NotBlank String cityCode, @NotNull Integer needCount,
                                     Integer genderLimit, Integer authLimit, Integer feeMode, String description) {}
+
+    /** 编辑只允许改"内容"，人数/状态/归属一律由服务端维护 */
+    public record UpdateDemandReqVO(String title, String activityType, LocalDateTime startTime,
+                                    LocalDateTime endTime, String locationName, BigDecimal longitude,
+                                    BigDecimal latitude, String cityCode, Integer needCount,
+                                    Integer genderLimit, Integer authLimit, Integer feeMode, String description) {}
     public record SignupReqVO(String message) {}
     public record ReviewReqVO(@NotNull Integer action) {}
+
+    /** 拼单进度：前端"实时跟进"直接轮询这一个接口即可 */
+    public record ProgressRespVO(Long demandId, Integer status, Integer needCount, Integer joinedCount,
+                                 Integer lack, Integer percent, LocalDateTime startTime) {}
 
     @PostMapping
     @Operation(summary = "发布需求单")
@@ -60,14 +70,48 @@ public class AppDemandController {
         return success(demandService.createDemand(SecurityFrameworkUtils.getLoginUserId(), demand));
     }
 
+    @PutMapping("/{id}")
+    @Operation(summary = "编辑需求（仅发起者，审核中/招募中可改）")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> update(@PathVariable("id") Long id,
+                                        @RequestBody UpdateDemandReqVO reqVO) {
+        MateDemandDO patch = MateDemandDO.builder()
+                .title(reqVO.title()).activityType(reqVO.activityType())
+                .startTime(reqVO.startTime()).endTime(reqVO.endTime())
+                .locationName(reqVO.locationName()).longitude(reqVO.longitude()).latitude(reqVO.latitude())
+                .cityCode(reqVO.cityCode()).needCount(reqVO.needCount())
+                .genderLimit(reqVO.genderLimit()).authLimit(reqVO.authLimit()).feeMode(reqVO.feeMode())
+                .description(reqVO.description())
+                .build();
+        demandService.updateDemand(SecurityFrameworkUtils.getLoginUserId(), id, patch);
+        return success(true);
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "删除需求（仅发起者，已成团/进行中不可删）")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> delete(@PathVariable("id") Long id) {
+        demandService.deleteDemand(SecurityFrameworkUtils.getLoginUserId(), id);
+        return success(true);
+    }
+
+    @DeleteMapping("/{id}/participation")
+    @Operation(summary = "退出需求（报名者退出，成团后退出一律回到招募中）")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> quit(@PathVariable("id") Long id) {
+        demandService.quitDemand(SecurityFrameworkUtils.getLoginUserId(), id);
+        return success(true);
+    }
+
     @GetMapping
-    @Operation(summary = "需求广场(游标分页)")
+    @Operation(summary = "需求广场(游标分页，sort=latest/hot/soon)")
     public CommonResult<CursorResult<MateDemandDO>> page(@RequestParam(required = false) String cursor,
                                                          @RequestParam(defaultValue = "10") Integer size,
                                                          @RequestParam(required = false) String cityCode,
                                                          @RequestParam(required = false) String activityType,
-                                                         @RequestParam(required = false) Integer status) {
-        CursorPage<MateDemandDO> page = demandService.cursorPage(cursor, size, cityCode, activityType, status);
+                                                         @RequestParam(required = false) Integer status,
+                                                         @RequestParam(required = false) String sort) {
+        CursorPage<MateDemandDO> page = demandService.cursorPage(cursor, size, cityCode, activityType, status, sort);
         return success(CursorResult.of(page));
     }
 
@@ -104,9 +148,21 @@ public class AppDemandController {
     }
 
     @GetMapping("/{id}/signups")
-    @Operation(summary = "报名列表")
+    @Operation(summary = "报名列表（发起者与已报名者可见，用于跟进拼单进度）")
     @RequireAuthLevel(2)
     public CommonResult<List<MateSignupDO>> signups(@PathVariable("id") Long id) {
         return success(demandService.listSignupsForOwner(SecurityFrameworkUtils.getLoginUserId(), id));
+    }
+
+    @GetMapping("/{id}/progress")
+    @Operation(summary = "拼单进度（可轮询）")
+    public CommonResult<ProgressRespVO> progress(@PathVariable("id") Long id) {
+        MateDemandDO demand = demandService.getDemandForViewer(id, SecurityFrameworkUtils.getLoginUserId());
+        int need = demand.getNeedCount() == null ? 0 : demand.getNeedCount();
+        int joined = demand.getJoinedCount() == null ? 0 : demand.getJoinedCount();
+        int lack = Math.max(need - joined, 0);
+        int percent = need <= 0 ? 100 : Math.min(100, joined * 100 / need);
+        return success(new ProgressRespVO(demand.getDemandId(), demand.getStatus(), need, joined,
+                lack, percent, demand.getStartTime()));
     }
 }

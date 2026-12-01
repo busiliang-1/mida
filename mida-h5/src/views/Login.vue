@@ -34,6 +34,14 @@
         >
           QQ邮箱
         </button>
+        <button
+          type="button"
+          class="login__method"
+          :class="{ 'login__method--active': loginMethod === 'password' }"
+          @click="switchMethod('password')"
+        >
+          账号密码
+        </button>
       </div>
 
       <template v-if="mode === 'login' && loginMethod === 'phone'">
@@ -58,6 +66,27 @@
             </van-button>
           </template>
         </van-field>
+      </template>
+
+      <template v-else-if="mode === 'login' && loginMethod === 'password'">
+        <van-field
+          v-model="passwordForm.phone"
+          label="手机号"
+          type="tel"
+          maxlength="11"
+          placeholder="11 位手机号"
+          clearable
+        />
+        <van-field
+          v-model="passwordForm.password"
+          label="登录密码"
+          type="password"
+          maxlength="20"
+          placeholder="注册后在安全中心设置"
+        />
+        <p class="muted login__password-tip">
+          没设置过密码？先用手机号验证码登录，再到「我的 - 安全中心」设置登录密码。
+        </p>
       </template>
 
       <template v-else-if="mode === 'login'">
@@ -166,6 +195,7 @@ import { computed, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showSuccessToast, showToast } from 'vant'
 import { register, sendEmailCode, sendSmsCode } from '@/api/auth'
+import { loginByPassword } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
@@ -177,6 +207,7 @@ const loginMethod = ref('phone')
 const mockMode = String(import.meta.env.VITE_MOCK).toLowerCase() === 'true'
 const form = reactive({ phone: '', code: '', nickname: '' })
 const emailForm = reactive({ email: '', code: '', phone: '', smsCode: '' })
+const passwordForm = reactive({ phone: '', password: '' })
 const sending = ref(false)
 const submitting = ref(false)
 const emailSending = ref(false)
@@ -191,8 +222,10 @@ let emailTimer = null
 let smsTimer = null
 
 const useEmail = computed(() => mode.value === 'login' && loginMethod.value === 'email')
+const usePassword = computed(() => mode.value === 'login' && loginMethod.value === 'password')
 const submitText = computed(() => {
   if (mode.value === 'register') return '注册并登录'
+  if (usePassword.value) return '密码登录'
   if (!useEmail.value) return '登录'
   return needBind.value ? '绑定并登录' : 'QQ邮箱登录'
 })
@@ -202,6 +235,7 @@ function resetForm() {
   form.nickname = ''
   emailForm.code = ''
   emailForm.smsCode = ''
+  passwordForm.password = ''
   needBind.value = false
 }
 
@@ -359,9 +393,38 @@ async function onEmailSubmit() {
   }
 }
 
+async function onPasswordSubmit() {
+  if (!validPhone(passwordForm.phone)) {
+    showToast('请输入正确的手机号')
+    return
+  }
+  if (!passwordForm.password) {
+    showToast('请输入登录密码')
+    return
+  }
+  submitting.value = true
+  try {
+    const data = await loginByPassword({
+      phone: passwordForm.phone,
+      password: passwordForm.password
+    })
+    await userStore.applyLogin(data)
+    finishLogin('登录成功')
+  } catch (e) {
+    // 1001010 = 该账号未设置登录密码，引导改用验证码登录
+    showToast(e.code === 1001010 ? '这个账号还没设置登录密码，请用验证码登录' : e.message)
+  } finally {
+    submitting.value = false
+  }
+}
+
 async function onSubmit() {
   if (useEmail.value) {
     await onEmailSubmit()
+    return
+  }
+  if (usePassword.value) {
+    await onPasswordSubmit()
     return
   }
   if (!validPhone(form.phone)) {

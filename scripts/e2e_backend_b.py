@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """觅搭 · 后端乙（M3 IM / M4 交易会员 / M5 内容 / M7 二手）端到端验证。
 
-覆盖点：乙侧 47 个接口逐个真实调用，脚本末尾自检"期望接口集 vs 实际调用集"，
+覆盖点：乙侧接口逐个真实调用，脚本末尾自检"期望接口集 vs 实际调用集"，
 缺任何一个都会判失败——避免"跑通了几个主流程"被当成"全量覆盖"。
 
 依赖：
@@ -40,10 +40,11 @@ MYSQL_PASSWORD = os.environ.get("MIDA_DB_PASSWORD", "")
 MYSQL_DB = os.environ.get("MIDA_DB_NAME", "ruoyi-vue-pro")
 
 SMS_CODE = "123456"
+PAY_PASSWORD = "246810"  # 转账/支付统一用这个 6 位支付密码
 PASS, FAIL, SKIP = [], [], []
 COVERED = set()
 
-# 乙侧 47 个接口（方法, 路径模板），必须与 docs/接口文档-全量实测版.md §4 一致
+# 乙侧接口清单（方法, 路径模板），必须与 docs/接口文档-全量实测版.md §4 一致
 EXPECTED = {
     # M3 IM
     ("GET", "/sessions"), ("GET", "/sessions/{id}"),
@@ -70,6 +71,19 @@ EXPECTED = {
     # M7 二手
     ("POST", "/goods"), ("GET", "/goods"), ("GET", "/goods/{id}"), ("PATCH", "/goods/{id}/off"),
     ("POST", "/goods/{id}/orders"), ("PATCH", "/goods-orders/{id}/confirm"), ("GET", "/goods-orders"),
+    ("GET", "/goods-orders/{no}"), ("POST", "/goods-orders/{no}/receipt"),
+    ("POST", "/goods-orders/{no}/shipping"), ("POST", "/goods-orders/{no}/cancellation"),
+    # ---- 本轮补口（前端已接入 / 业务闭环）----
+    ("POST", "/sessions"), ("GET", "/blacklists"),
+    ("GET", "/users/profile"), ("PUT", "/users/profile"), ("GET", "/users/{id}/card"),
+    ("POST", "/users/location"), ("GET", "/nearby/users"), ("GET", "/matches/nearby"),
+    ("GET", "/matches"), ("POST", "/matches/swipes"),
+    ("PUT", "/demands/{id}"), ("DELETE", "/demands/{id}"),
+    ("GET", "/demands/{id}/progress"), ("DELETE", "/demands/{id}/participation"),
+    ("GET", "/membership"), ("GET", "/membership/orders"), ("POST", "/membership/orders"),
+    ("POST", "/payments"), ("GET", "/payments"), ("GET", "/payments/{orderNo}"),
+    ("POST", "/wallet/recharges"),
+    ("POST", "/reports"), ("PUT", "/admin/risk/report/review"),
 }
 
 
@@ -181,6 +195,13 @@ def main():
     p1 = req("GET", "/api/v1/auth/profile", token=tok1)
     check("三人实名升 L2", p1.get("data", {}).get("authLevel") == 2, p1.get("data"))
 
+    # 每次转账/支付都要校验支付密码 —— 先给三人统一设置
+    for tok in (tok1, tok2, tok3):
+        sp = req("POST", "/api/v1/auth/pay-password", {"newPayPassword": PAY_PASSWORD}, tok)
+        assert sp.get("code") == 0, sp
+    pp_state = req("GET", "/api/v1/auth/pay-password", token=tok2)
+    check("三人已设置支付密码", pp_state.get("data", {}).get("set") is True, pp_state.get("data"))
+
     v = req("POST", "/api/v1/auth/verifications",
             {"authType": 2, "reportNo": "E2E-" + ts, "materialDigest": "s" + ts}, tok1)
     admin_ok = req("PUT", "/api/v1/admin/auth-records/review",
@@ -285,12 +306,77 @@ def main():
     ub = call("DELETE", "/blacklists/{userId}", f"/api/v1/blacklists/{uid3}", token=tok2)
     check("解除拉黑", ub.get("code") == 0 and ub["data"]["blocked"] is False, ub)
 
+    # 黑名单列表 + 名片上的"已拉黑"标记（前端安全中心/名片弹窗直接消费这两个字段）
+    req("POST", "/api/v1/blacklists", {"blockedUserId": uid3}, tok2)
+    bls = call("GET", "/blacklists", "/api/v1/blacklists", token=tok2)
+    check("黑名单列表回显昵称与等级", bls.get("code") == 0
+          and any(x["userId"] == uid3 and x.get("authLevel") == 2 for x in bls.get("data", {}).get("list", [])),
+          bls.get("data"))
+    card_blocked = req("GET", f"/api/v1/users/{uid3}/card", token=tok2)
+    check("拉黑后名片 blocked=true",
+          card_blocked.get("code") == 0 and card_blocked["data"]["blocked"] is True, card_blocked.get("data"))
+    req("DELETE", f"/api/v1/blacklists/{uid3}", token=tok2)
+    card_free = req("GET", f"/api/v1/users/{uid3}/card", token=tok2)
+    check("解除后名片 blocked=false", card_free.get("data", {}).get("blocked") is False, card_free.get("data"))
+
+    # 单聊：两人之间幂等复用（群聊右上角不再提供"转账给对方"，改从成员主页发起单聊）
+    sc1 = call("POST", "/sessions", "/api/v1/sessions", {"targetId": uid3}, tok2)
+    sc2 = req("POST", "/api/v1/sessions", {"targetId": uid3}, tok2)
+    check("发起单聊 type=1 且重复调用复用同一会话",
+          sc1.get("code") == 0 and sc1["data"]["type"] == 1
+          and sc1["data"]["sessionId"] == sc2.get("data", {}).get("sessionId"), (sc1, sc2))
+    sc_self = req("POST", "/api/v1/sessions", {"targetId": uid2}, tok2)
+    check("不能和自己建单聊(1001)", sc_self.get("code") == 1001, sc_self)
+
     cb = call("POST", "/internal/v1/im/callback", "/internal/v1/im/callback",
               {"bizNo": str(demand_id), "cardType": 1, "senderId": uid1}, internal=True)
     check("内部回调校验放行", cb.get("code") == 0 and cb.get("data", {}).get("allow") is True, cb)
     cb_no = req("POST", "/internal/v1/im/callback",
                 {"bizNo": str(demand_id), "cardType": 1, "senderId": uid1})
     check("内部回调缺令牌被拒(1002)", cb_no.get("code") == 1002, cb_no)
+
+    # ---------------- 用户资料 / 附近 / 我的搭子 ----------------
+    print("\n=== 用户资料 / 附近 / 我的搭子 ===")
+    up = call("GET", "/users/profile", "/api/v1/users/profile", token=tok2)
+    check("本人资料", up.get("code") == 0 and up["data"]["userId"] == uid2, up.get("data"))
+
+    upd = call("PUT", "/users/profile", "/api/v1/users/profile",
+               {"nickname": "买家小二改名", "avatarUrl": "avatar/e2e.png"}, tok2)
+    check("更新昵称/头像", upd.get("code") == 0 and upd["data"]["nickname"] == "买家小二改名",
+          upd.get("data"))
+
+    card = call("GET", "/users/{id}/card", f"/api/v1/users/{uid1}/card", token=tok2)
+    check("他人名片含等级与信用分",
+          card.get("code") == 0 and card["data"]["authLevel"] == 3
+          and card["data"].get("creditScore") is not None, card.get("data"))
+    card_404 = req("GET", "/api/v1/users/99999999/card", token=tok2)
+    check("不存在用户的名片报 1001001", card_404.get("code") == 1001001, card_404)
+
+    # 三人上报相邻坐标（110100 城市），附近的人以"我上次上报的坐标"为圆心
+    for tok, lng, lat in ((tok1, 116.4010, 39.9010), (tok2, 116.4020, 39.9020), (tok3, 116.4030, 39.9030)):
+        lr = call("POST", "/users/location", "/api/v1/users/location",
+                  {"longitude": lng, "latitude": lat, "cityCode": "110100"}, tok)
+        assert lr.get("code") == 0, lr
+    nb = call("GET", "/nearby/users", "/api/v1/nearby/users?cityCode=110100&radius=3000&size=20", token=tok2)
+    nb_ids = [x["userId"] for x in nb.get("data", {}).get("list", [])]
+    check("附近的人含另两人且不含自己", nb.get("code") == 0 and uid3 in nb_ids and uid2 not in nb_ids, nb_ids)
+    nb_dist = next((x for x in nb.get("data", {}).get("list", []) if x["userId"] == uid3), {})
+    check("附近的人带距离文案", bool(nb_dist.get("distance")), nb_dist)
+
+    nbm = call("GET", "/matches/nearby",
+               "/api/v1/matches/nearby?cityCode=110100&longitude=116.402&latitude=39.902&radius=3", token=tok2)
+    check("附近的人（显式传坐标）", nbm.get("code") == 0 and len(nbm.get("data") or []) >= 2, nbm.get("data"))
+
+    sw1 = call("POST", "/matches/swipes", "/api/v1/matches/swipes", {"targetId": uid3, "action": 1}, tok2)
+    check("单向喜欢 matched=false", sw1.get("code") == 0 and sw1["data"]["matched"] is False, sw1)
+    sw2 = req("POST", "/api/v1/matches/swipes", {"targetId": uid2, "action": 1}, tok3)
+    check("互相喜欢成匹配 matched=true", sw2.get("code") == 0 and sw2["data"]["matched"] is True, sw2)
+    mt = call("GET", "/matches", "/api/v1/matches?size=20", token=tok2)
+    mt_list = mt.get("data", {}).get("list", [])
+    check("我的搭子列表含新匹配", mt.get("code") == 0 and any(x["userId"] == uid3 for x in mt_list), mt_list)
+    check("搭子列表返回剩余滑动次数", mt.get("data", {}).get("remainQuota") is not None, mt.get("data", {}).keys())
+    mt_peer = next((x for x in mt_list if x["userId"] == uid3), {})
+    check("搭子带昵称与来源", bool(mt_peer.get("nickname")) and mt_peer.get("source") is not None, mt_peer)
 
     # ---------------- M4 交易与会员 ----------------
     print("\n=== M4 钱包与转账 ===")
@@ -299,9 +385,18 @@ def main():
           and "remainQuota" in w["data"], w.get("data"))
 
     t1 = call("POST", "/transfers", "/api/v1/transfers",
-              {"payeeId": uid1, "sessionId": sid, "amount": 10.00, "scene": 1, "remark": "场地费"}, tok2, idem=True)
+              {"payeeId": uid1, "sessionId": sid, "amount": 10.00, "scene": 1,
+               "payPassword": PAY_PASSWORD, "remark": "场地费"}, tok2, idem=True)
     check("小额即时到账 status=2", t1.get("code") == 0 and t1["data"]["status"] == 2, t1)
     no1 = (t1.get("data") or {}).get("transferNo")
+
+    t_bad_pwd = req("POST", "/api/v1/transfers",
+                    {"payeeId": uid1, "amount": 10.00, "scene": 1, "payPassword": "000000"}, tok2, idem=True)
+    check("支付密码错误被拒(5003)", t_bad_pwd.get("code") == 5003, t_bad_pwd)
+    t_no_pwd = req("POST", "/api/v1/transfers",
+                   {"payeeId": uid1, "amount": 10.00, "scene": 1}, tok2, idem=True)
+    check("不带支付密码直接 400",
+          t_no_pwd.get("code") in (400, 1001) or t_no_pwd.get("_httpStatus") == 400, t_no_pwd)
 
     tl = call("GET", "/transfers", "/api/v1/transfers?direction=1", token=tok2)
     check("转出列表游标", tl.get("code") == 0 and len(tl.get("data", {}).get("list", [])) >= 1
@@ -313,7 +408,8 @@ def main():
           td.get("data"))
 
     t2 = req("POST", "/api/v1/transfers",
-             {"payeeId": uid1, "amount": 500.00, "scene": 1, "remark": "大额延迟到账"}, tok2, idem=True)
+             {"payeeId": uid1, "amount": 500.00, "scene": 1,
+              "payPassword": PAY_PASSWORD, "remark": "大额延迟到账"}, tok2, idem=True)
     check("大额(>200)中风险延迟 status=1", t2.get("code") == 0 and t2["data"]["status"] == 1
           and t2["data"]["delayUntil"], t2)
     no2 = (t2.get("data") or {}).get("transferNo")
@@ -321,7 +417,8 @@ def main():
     check("收款确认后入账 status=2", rc.get("code") == 0 and rc["data"]["status"] == 2, rc)
 
     t3 = req("POST", "/api/v1/transfers",
-             {"payeeId": uid1, "amount": 500.00, "scene": 1, "remark": "待撤销"}, tok2, idem=True)
+             {"payeeId": uid1, "amount": 500.00, "scene": 1,
+              "payPassword": PAY_PASSWORD, "remark": "待撤销"}, tok2, idem=True)
     no3 = (t3.get("data") or {}).get("transferNo")
     cc = call("POST", "/transfers/{no}/cancellation", f"/api/v1/transfers/{no3}/cancellation", None, tok2, idem=True)
     check("待到账单可撤销 status=3", cc.get("code") == 0 and cc["data"]["status"] == 3, cc)
@@ -344,10 +441,14 @@ def main():
                   {"totalAmount": 60.00}, tok1, idem=True)
         check("填总额后人均=30（发起人不出钱）", ft.get("code") == 0 and float(ft["data"]["perAmount"]) == 30.00, ft)
 
+        c_bad = req("POST", f"/api/v1/splits/{split_id}/confirmations",
+                    {"confirm": True, "payPassword": "000000"}, tok2, idem=True)
+        check("分摊确认支付密码错误被拒(5003)", c_bad.get("code") == 5003, c_bad)
         c_a = call("POST", "/splits/{id}/confirmations", f"/api/v1/splits/{split_id}/confirmations",
-                   {"confirm": True}, tok2, idem=True)
+                   {"confirm": True, "payPassword": PAY_PASSWORD}, tok2, idem=True)
         check("小二确认后进入收款中 status=2", c_a.get("code") == 0 and c_a["data"]["splitStatus"] == 2, c_a)
-        c_b = req("POST", f"/api/v1/splits/{split_id}/confirmations", {"confirm": True}, tok3, idem=True)
+        c_b = req("POST", f"/api/v1/splits/{split_id}/confirmations",
+                  {"confirm": True, "payPassword": PAY_PASSWORD}, tok3, idem=True)
         check("全员确认后拆单完成 status=3", c_b.get("code") == 0 and c_b["data"]["splitStatus"] == 3, c_b)
         w2 = req("GET", "/api/v1/wallet", token=tok1)
         check("发起人收到分摊款（余额增加）", float(w2["data"]["available"]) >= 1060.00, w2.get("data"))
@@ -399,6 +500,75 @@ def main():
               headers={"Signature": "deadbeef"})
     check("签名错误被拒(5001/401)",
           bad.get("code") == 5001 or bad.get("_httpStatus") == 401, bad)
+
+    print("\n=== M4 会员中心（竖排套餐 + 支付密码）===")
+    ms = call("GET", "/membership", "/api/v1/membership", token=tok2)
+    pkgs = ms.get("data", {}).get("packages") or []
+    check("会员中心返回状态/套餐/是否已设支付密码",
+          ms.get("code") == 0 and ms["data"]["hasPayPassword"] is True and len(pkgs) == 3
+          and pkgs[0].get("planId") == "monthly" and pkgs[0].get("days") == 30, ms.get("data"))
+
+    mo_paid = call("POST", "/membership/orders", "/api/v1/membership/orders",
+                   {"planId": "monthly", "payPassword": PAY_PASSWORD}, tok2, idem=True)
+    check("会员中心下单带支付密码直接生效 status=2",
+          mo_paid.get("code") == 0 and mo_paid["data"]["status"] == 2, mo_paid)
+
+    ms2 = req("GET", "/api/v1/membership", token=tok2)
+    check("开通后会员状态变为生效且有到期时间",
+          ms2.get("data", {}).get("status") == 1 and ms2["data"].get("expireAt"),
+          ms2.get("data"))
+
+    mos = call("GET", "/membership/orders", "/api/v1/membership/orders?size=10", token=tok2)
+    mos_nos = [o["orderNo"] for o in mos.get("data", {}).get("list", [])]
+    check("我的会员订单（游标）含刚下的单",
+          mos.get("code") == 0 and order_no in mos_nos, mos_nos)
+    member_rows = [o for o in mos.get("data", {}).get("list", []) if (o.get("packageId") or 0) > 0]
+    check("会员订单带 planName 与支付截止时间",
+          member_rows and all(o.get("planName") and o.get("payDeadline") for o in member_rows),
+          member_rows)
+
+    print("\n=== M4 支付中心（支付密码 + 支付记录）===")
+    mo_wait = req("POST", "/api/v1/membership/orders", {"planId": "quarterly"}, tok2, idem=True)
+    check("不带支付密码只建单 status=0", mo_wait.get("code") == 0 and mo_wait["data"]["status"] == 0, mo_wait)
+    wait_no = mo_wait["data"]["orderNo"]
+
+    payable = call("GET", "/payments/{orderNo}", f"/api/v1/payments/{wait_no}", token=tok2)
+    check("支付前查询返回金额/状态/剩余截止时间",
+          payable.get("code") == 0 and payable["data"]["status"] == 0
+          and payable["data"]["amount"] is not None and payable["data"]["payDeadline"], payable.get("data"))
+
+    pay_bad_pwd = req("POST", "/api/v1/payments", {"orderNo": wait_no, "payPassword": "111111"}, tok2)
+    check("支付密码错误被拒(5003)", pay_bad_pwd.get("code") == 5003, pay_bad_pwd)
+
+    paid = call("POST", "/payments", "/api/v1/payments",
+                {"orderNo": wait_no, "payPassword": PAY_PASSWORD}, tok2)
+    check("支付成功订单立即生效 status=2 并生成 payNo",
+          paid.get("code") == 0 and paid["data"]["orderStatus"] == 2 and paid["data"]["payNo"], paid)
+
+    pay_dup = req("POST", "/api/v1/payments", {"orderNo": wait_no, "payPassword": PAY_PASSWORD}, tok2)
+    check("重复支付被拒(5005)", pay_dup.get("code") == 5005, pay_dup)
+
+    pr = call("GET", "/payments", "/api/v1/payments?size=20", token=tok2)
+    check("支付记录含本次支付",
+          pr.get("code") == 0 and any(x["payNo"] == paid["data"]["payNo"]
+                                      for x in pr.get("data", {}).get("list", [])), pr.get("data"))
+
+    print("\n=== M4 钱包充值 ===")
+    w_before = (req("GET", "/api/v1/wallet", token=tok3).get("data") or {}).get("available") or 0
+    rcg = call("POST", "/wallet/recharges", "/api/v1/wallet/recharges",
+               {"amount": 100.00, "payPassword": PAY_PASSWORD}, tok3, idem=True)
+    check("充值 100 立即到账",
+          rcg.get("code") == 0 and abs(float(rcg["data"]["available"]) - (float(w_before) + 100)) < 0.001
+          and rcg["data"]["rechargeNo"], rcg)
+    rcg_bad = req("POST", "/api/v1/wallet/recharges",
+                  {"amount": 100.00, "payPassword": "999999"}, tok3, idem=True)
+    check("充值支付密码错误被拒(5003)", rcg_bad.get("code") == 5003, rcg_bad)
+    rcg_min = req("POST", "/api/v1/wallet/recharges",
+                  {"amount": 0.00, "payPassword": PAY_PASSWORD}, tok3, idem=True)
+    check("充值金额低于下限被拒", rcg_min.get("code") in (1001, 400), rcg_min)
+    rcg_no_idem = req("POST", "/api/v1/wallet/recharges", {"amount": 1.00, "payPassword": PAY_PASSWORD}, tok3)
+    check("缺 Idempotency-Key 返回 400 而不是 500",
+          rcg_no_idem.get("code") == 400 and rcg_no_idem.get("_httpStatus") != 500, rcg_no_idem)
 
     print("\n=== M4 对账差错（内部接口）===")
     diff_id = None
@@ -476,6 +646,76 @@ def main():
     det2 = req("GET", f"/api/v1/posts/{manual_post}", token=tok3)
     check("通过后对外可见 audit=1", det2.get("data", {}).get("post", {}).get("auditStatus") == 1, det2.get("data"))
 
+    # ---------------- M2 需求：进度 / 编辑 / 退出 / 删除 ----------------
+    print("\n=== M2 需求：拼单进度 / 编辑 / 退出 / 删除 ===")
+
+    def new_demand(title, need):
+        st = (datetime.datetime.now() + datetime.timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%S")
+        r = req("POST", "/api/v1/demands",
+                {"title": title, "activityType": "运动", "startTime": st, "locationName": "校体育馆",
+                 "cityCode": "110100", "needCount": need, "longitude": 116.40, "latitude": 39.90,
+                 "authLimit": 2, "feeMode": 1}, tok1, idem=True)
+        assert r.get("code") == 0, r
+        req("PUT", "/admin-api/mate/demand/review", {"demandId": r["data"], "action": 1}, admin)
+        return r["data"]
+
+    d3 = new_demand("周三夜跑（E2E " + ts + "）", 4)
+    pg0 = (req("GET", f"/api/v1/demands/{d3}/progress", token=tok1).get("data") or {})
+    s3 = req("POST", f"/api/v1/demands/{d3}/signups", {"message": "报名"}, tok3, idem=True)
+    req("PATCH", f"/api/v1/demands/{d3}/signups/{s3['data']}", {"action": 1}, tok1)
+
+    pg = call("GET", "/demands/{id}/progress", f"/api/v1/demands/{d3}/progress", token=tok2)
+    d = pg.get("data") or {}
+    check("报名通过后进度 +1 且 lack/percent 自洽",
+          pg.get("code") == 0 and d.get("joinedCount") == pg0.get("joinedCount", 0) + 1
+          and d.get("lack") == 4 - d.get("joinedCount", 0)
+          and d.get("percent") == d.get("joinedCount", 0) * 100 // 4, d)
+
+    du = call("PUT", "/demands/{id}", f"/api/v1/demands/{d3}",
+              {"title": "周三夜跑改周四（E2E）", "needCount": 5}, tok1)
+    pg2 = (req("GET", f"/api/v1/demands/{d3}/progress", token=tok1).get("data") or {})
+    check("发起者编辑后进度按新人数重算",
+          du.get("code") == 0 and pg2.get("needCount") == 5
+          and pg2.get("percent") == pg2.get("joinedCount", 0) * 100 // 5, pg2)
+    du_other = req("PUT", f"/api/v1/demands/{d3}", {"title": "别人来改"}, tok2)
+    check("非发起者编辑被拒(1004)", du_other.get("code") == 1004, du_other)
+    du_bad = req("PUT", f"/api/v1/demands/{d3}", {"needCount": 1}, tok1)
+    check("人数不能改到小于 2(2002003)", du_bad.get("code") == 2002003, du_bad)
+
+    qt = call("DELETE", "/demands/{id}/participation", f"/api/v1/demands/{d3}/participation", None, tok3)
+    qt_pg = (req("GET", f"/api/v1/demands/{d3}/progress", token=tok1).get("data") or {})
+    check("报名者退出后人数回到未报名状态",
+          qt.get("code") == 0 and qt_pg.get("joinedCount") == pg0.get("joinedCount"),
+          (qt, qt_pg))
+
+    d4 = new_demand("待删除需求（E2E " + ts + "）", 2)
+    dd = call("DELETE", "/demands/{id}", f"/api/v1/demands/{d4}", None, tok1)
+    check("发起者删除招募中需求", dd.get("code") == 0 and dd["data"] is True, dd)
+    dd_gone = req("GET", f"/api/v1/demands/{d4}", token=tok1)
+    check("删除后详情不可见", dd_gone.get("code") != 0, dd_gone)
+
+    # ---------------- 举报处置闭环：查实 → 用户端消失 ----------------
+    print("\n=== 举报处置闭环 ===")
+    d5 = new_demand("涉诈需求（E2E " + ts + "）", 2)
+    rp = call("POST", "/reports", "/api/v1/reports", {"targetType": 6, "targetId": d5, "reason": 1}, tok2)
+    check("提交举报拿到工单号", rp.get("code") == 0 and rp["data"], rp)
+    rj = call("PUT", "/admin/risk/report/review", "/api/v1/admin/risk/report/review",
+              {"reportId": rp["data"], "action": 1}, admin)
+    check("后台处置举报（查实）", rj.get("code") == 0 and rj["data"] is True, rj)
+    hidden = req("GET", f"/api/v1/demands/{d5}", token=tok2)
+    check("处置后被举报需求对他人不可见", hidden.get("code") != 0, hidden)
+    hidden_owner = req("GET", f"/api/v1/demands/{d5}", token=tok1)
+    check("处置后发起者也看不到（已下架）", hidden_owner.get("code") != 0, hidden_owner)
+    if has_db:
+        try:
+            cnt = int(sql(f"SELECT COUNT(*) FROM notify_record WHERE user_id={uid1} "
+                          f"AND biz_type='DEMAND_TAKEDOWN'"))
+            check("下架通知已写入发起人站内信", cnt >= 1, cnt)
+        except Exception as ex:
+            skip("下架通知站内信", str(ex)[:100])
+    else:
+        skip("下架通知站内信", "MySQL 不可用")
+
     # ---------------- M7 二手 ----------------
     print("\n=== M7 二手交易 ===")
     g = call("POST", "/goods", "/api/v1/goods",
@@ -492,16 +732,73 @@ def main():
     check("商品详情含卖家信息", gd.get("code") == 0 and gd["data"]["seller"]["userId"] == uid1, gd.get("data"))
 
     go = call("POST", "/goods/{id}/orders", f"/api/v1/goods/{goods_id}/orders", {}, tok2, idem=True)
-    check("下单成功 status=0", go.get("code") == 0 and go["data"]["status"] == 0, go)
+    check("下单成功 status=0 待支付且带 3 分钟截止",
+          go.get("code") == 0 and go["data"]["status"] == 0 and go["data"]["payDeadline"], go)
+    go_no = go["data"]["orderNo"]
     go_dup = req("POST", f"/api/v1/goods/{goods_id}/orders", {}, tok2, idem=True)
-    check("已被锁定后再下单被拒(2002)", go_dup.get("code") == 2002, go_dup)
+    check("已被占用时再下单被拒(2002)", go_dup.get("code") == 2002, go_dup)
 
     orders = call("GET", "/goods-orders", "/api/v1/goods-orders?role=1", token=tok2)
     oid = next((o["orderId"] for o in orders.get("data", {}).get("list", []) if o["goodsId"] == goods_id), None)
     check("我的订单（买家视角）", orders.get("code") == 0 and oid is not None, orders.get("data"))
 
-    cf = call("PATCH", "/goods-orders/{id}/confirm", f"/api/v1/goods-orders/{oid}/confirm", None, tok2, idem=True)
-    check("线下确认完成 status=1", cf.get("code") == 0 and cf["data"]["status"] == 1, cf)
+    god = call("GET", "/goods-orders/{no}", f"/api/v1/goods-orders/{go_no}", token=tok2)
+    check("订单详情按单号可查",
+          god.get("code") == 0 and god["data"]["orderNo"] == go_no and god["data"]["status"] == 0,
+          god.get("data"))
+
+    ship_early = req("POST", f"/api/v1/goods-orders/{go_no}/shipping", None, tok1, idem=True)
+    check("未支付不能发货(2002)", ship_early.get("code") == 2002, ship_early)
+
+    pay_goods = req("POST", "/api/v1/payments", {"orderNo": go_no, "payPassword": PAY_PASSWORD}, tok2)
+    check("二手订单支付成功 status=1", pay_goods.get("code") == 0
+          and pay_goods["data"]["orderStatus"] == 1, pay_goods)
+    pay_goods_dup = req("POST", "/api/v1/payments", {"orderNo": go_no, "payPassword": PAY_PASSWORD}, tok2)
+    check("二手订单重复支付被拒(5005)", pay_goods_dup.get("code") == 5005, pay_goods_dup)
+    cancel_paid = req("POST", f"/api/v1/goods-orders/{go_no}/cancellation",
+                      {"reason": "付了想反悔"}, tok2, idem=True)
+    check("已支付订单不允许取消(2002)", cancel_paid.get("code") == 2002, cancel_paid)
+
+    ship = call("POST", "/goods-orders/{no}/shipping", f"/api/v1/goods-orders/{go_no}/shipping",
+                None, tok1, idem=True)
+    check("卖家发货 status=5", ship.get("code") == 0 and ship["data"]["status"] == 5, ship)
+
+    cf = call("POST", "/goods-orders/{no}/receipt", f"/api/v1/goods-orders/{go_no}/receipt",
+              None, tok2, idem=True)
+    check("买家收货后订单完成 status=2", cf.get("code") == 0 and cf["data"]["status"] == 2, cf)
+    gs = req("GET", f"/api/v1/goods/{goods_id}", token=tok2)
+    check("成交后商品置已完成 status=2", gs.get("data", {}).get("goods", {}).get("status") == 2,
+          (gs.get("data") or {}).get("goods"))
+    cf_dup = req("POST", f"/api/v1/goods-orders/{go_no}/receipt", None, tok2, idem=True)
+    check("重复收货幂等仍为 2", cf_dup.get("code") == 0 and cf_dup["data"]["status"] == 2, cf_dup)
+
+    # 兼容旧线下流程：confirm 等价于买家收货（老前端还在调）
+    g3 = req("POST", "/api/v1/goods",
+             {"title": "计算器（E2E " + ts + "）", "category": "电器", "price": 12.00,
+              "description": "卡西欧", "images": ["goods/e2e3.jpg"]}, tok1, idem=True)
+    o3 = req("POST", f"/api/v1/goods/{g3['data']['goodsId']}/orders", {}, tok2, idem=True)
+    req("POST", "/api/v1/payments", {"orderNo": o3["data"]["orderNo"], "payPassword": PAY_PASSWORD}, tok2)
+    mine = req("GET", "/api/v1/goods-orders?role=1&size=50", token=tok2)
+    o3_id = next((o["orderId"] for o in mine.get("data", {}).get("list", [])
+                  if o["orderNo"] == o3["data"]["orderNo"]), None)
+    check("老接口 confirm 前能查到 orderId", o3_id is not None, o3["data"]["orderNo"])
+    cf2 = call("PATCH", "/goods-orders/{id}/confirm", f"/api/v1/goods-orders/{o3_id}/confirm",
+               None, tok2, idem=True)
+    check("旧接口 confirm 也能把已付订单收掉 status=2",
+          cf2.get("code") == 0 and cf2["data"]["status"] == 2, cf2)
+
+    # 取消：待支付可取消，商品放回在售
+    g4 = req("POST", "/api/v1/goods",
+             {"title": "水杯（E2E " + ts + "）", "category": "生活", "price": 8.00,
+              "description": "全新", "images": ["goods/e2e4.jpg"]}, tok1, idem=True)
+    g4_id = g4["data"]["goodsId"]
+    o4 = req("POST", f"/api/v1/goods/{g4_id}/orders", {}, tok3, idem=True)
+    cc2 = call("POST", "/goods-orders/{no}/cancellation",
+               f"/api/v1/goods-orders/{o4['data']['orderNo']}/cancellation", {"reason": "不想要了"}, tok3, idem=True)
+    check("待支付可取消 status=3", cc2.get("code") == 0 and cc2["data"]["status"] == 3, cc2)
+    g4_after = req("GET", f"/api/v1/goods/{g4_id}", token=tok3)
+    check("取消后商品放回在售 status=0", g4_after.get("data", {}).get("goods", {}).get("status") == 0,
+          (g4_after.get("data") or {}).get("goods"))
 
     g2 = req("POST", "/api/v1/goods",
              {"title": "台灯（E2E " + ts + "）", "category": "电器", "price": 15.00,

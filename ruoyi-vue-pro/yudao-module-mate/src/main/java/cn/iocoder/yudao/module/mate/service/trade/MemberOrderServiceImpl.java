@@ -26,8 +26,11 @@ import java.util.Objects;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PARAM_INVALID;
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PAY_ORDER_EXPIRED;
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PAY_ORDER_PAID;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PAY_SIGN_INVALID;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.RESOURCE_OWNER_MISMATCH;
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.RESOURCE_STATUS_INVALID;
 
 /**
  * M4 会员订单实现。
@@ -43,6 +46,8 @@ public class MemberOrderServiceImpl implements MemberOrderService {
     private static final int ORDER_NO_KEY_LENGTH = 24;
     private static final BigDecimal VALUE_ADDED_TOP_PRICE = new BigDecimal("6.00");
     private static final BigDecimal VALUE_ADDED_EXPOSE_PRICE = new BigDecimal("12.00");
+    /** 下单后必须在这个时间内完成支付，否则置 5 已失效 */
+    private static final int PAY_TIMEOUT_MINUTES = 3;
 
     @Resource
     private MemberOrderMapper memberOrderMapper;
@@ -86,7 +91,8 @@ public class MemberOrderServiceImpl implements MemberOrderService {
         }
         MemberOrderDO order = MemberOrderDO.builder()
                 .orderNo(orderNo).userId(userId).orderType(1).packageId(packageId)
-                .durationMonth(months).amount(amount).payChannel(MockPayChannel.CHANNEL).status(0).build();
+                .durationMonth(months).amount(amount).payChannel(MockPayChannel.CHANNEL).status(0)
+                .payDeadline(LocalDateTime.now().plusMinutes(PAY_TIMEOUT_MINUTES)).build();
         try {
             memberOrderMapper.insert(order);
         } catch (DuplicateKeyException ex) {
@@ -109,7 +115,8 @@ public class MemberOrderServiceImpl implements MemberOrderService {
         }
         MemberOrderDO order = MemberOrderDO.builder()
                 .orderNo(orderNo).userId(userId).orderType(2).packageId(0).durationMonth(0)
-                .amount(amount).payChannel(MockPayChannel.CHANNEL).status(0).build();
+                .amount(amount).payChannel(MockPayChannel.CHANNEL).status(0)
+                .payDeadline(LocalDateTime.now().plusMinutes(PAY_TIMEOUT_MINUTES)).build();
         try {
             memberOrderMapper.insert(order);
         } catch (DuplicateKeyException ex) {
@@ -155,17 +162,50 @@ public class MemberOrderServiceImpl implements MemberOrderService {
         if (Objects.equals(order.getStatus(), 2)) {
             return; // 已生效：幂等，不重复发权益
         }
+        doSettle(order, cmd.tradeNo(), cmd.amount());
+    }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void payByUser(Long userId, String orderNo, String payNo) {
+        MemberOrderDO order = memberOrderMapper.selectByNo(orderNo);
+        if (order == null || !Objects.equals(order.getUserId(), userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        if (Objects.equals(order.getStatus(), 2)) {
+            throw exception(PAY_ORDER_PAID);
+        }
+        if (!Objects.equals(order.getStatus(), 0)) {
+            throw exception(RESOURCE_STATUS_INVALID); // 已关闭/已失效
+        }
+        if (order.getPayDeadline() != null && LocalDateTime.now().isAfter(order.getPayDeadline())) {
+            // 超时单不允许补付，顺手置失效，避免定时任务承担唯一职责
+            memberOrderMapper.closeTimeout(order.getOrderId());
+            throw exception(PAY_ORDER_EXPIRED);
+        }
+        doSettle(order, payNo, order.getAmount());
+    }
+
+    @Override
+    public int closeTimeoutOrders() {
+        List<MemberOrderDO> candidates = memberOrderMapper.selectTimeoutCandidates(LocalDateTime.now(), 200);
+        int closed = 0;
+        for (MemberOrderDO order : candidates) {
+            closed += memberOrderMapper.closeTimeout(order.getOrderId());
+        }
+        return closed;
+    }
+
+    /**
+     * 结算：订单置生效 + 发权益 + 广播事件，全在同一事务里。
+     * 用 CAS（status=0）保证重复回调、重复主动支付都只有一次真正生效。
+     */
+    private void doSettle(MemberOrderDO order, String payNo, BigDecimal paidAmount) {
         LocalDateTime expireAt = order.getOrderType() != null && order.getOrderType() == 1
                 ? memberBenefitService.nextExpireAt(order.getUserId(), order.getDurationMonth()) : null;
-        MemberOrderDO update = new MemberOrderDO();
-        update.setOrderId(order.getOrderId());
-        update.setStatus(2);
-        update.setPaidAmount(cmd.amount());
-        update.setPayNo(cmd.tradeNo());
-        update.setPaidAt(LocalDateTime.now());
-        update.setExpireAt(expireAt);
-        memberOrderMapper.updateById(update);
+        if (memberOrderMapper.markPaid(order.getOrderId(), payNo, paidAmount, expireAt) == 0) {
+            return; // 已被其他线程结算
+        }
 
         // 同事务发权益：订单生效与权益记录一起成功/一起失败
         MemberPackageEnum pkg = MemberPackageEnum.of(order.getPackageId());
@@ -177,7 +217,7 @@ public class MemberOrderServiceImpl implements MemberOrderService {
         // 因此即便消费者抛异常也不影响订单生效——发布放在最后，且只广播不回调
         eventPublisher.publishEvent(new MemberOrderPaidEvent(
                 order.getOrderNo(), order.getOrderNo(), order.getUserId(),
-                cmd.amount(), order.getOrderType(), update.getPaidAt()));
+                paidAmount, order.getOrderType(), LocalDateTime.now()));
     }
 
     @Override
@@ -189,12 +229,58 @@ public class MemberOrderServiceImpl implements MemberOrderService {
         return order.getStatus();
     }
 
-    private String digest(Long userId, String key) {
-        return DigestUtil.sha256Hex(userId + ":" + key).substring(0, ORDER_NO_KEY_LENGTH).toUpperCase();
+    @Override
+    public MemberStatus getMyMembership(Long userId) {
+        MemberOrderDO active = memberOrderMapper.selectLatestActive(userId, LocalDateTime.now());
+        if (active == null) {
+            return new MemberStatus(0, null, null, null);
+        }
+        MemberPackageEnum pkg = MemberPackageEnum.of(active.getPackageId());
+        return new MemberStatus(1, planId(pkg), pkg == null ? null : pkg.getName(), active.getExpireAt());
+    }
+
+    @Override
+    public List<OrderItem> listMyOrders(Long userId, String cursor, int size) {
+        int pageSize = size <= 0 ? 10 : Math.min(size, 50);
+        Long beforeId = parseCursor(cursor);
+        return memberOrderMapper.selectByUser(userId, beforeId, pageSize).stream()
+                .map(o -> {
+                    MemberPackageEnum pkg = MemberPackageEnum.of(o.getPackageId());
+                    return new OrderItem(o.getOrderId(), o.getOrderNo(), o.getPackageId(),
+                            pkg == null ? null : pkg.getName(), o.getAmount(), o.getStatus(),
+                            o.getPayDeadline(), o.getPaidAt(), o.getCreateTime());
+                })
+                .toList();
+    }
+
+    /** 前端套餐用字符串标识，与 packageId 一一对应 */
+    private String planId(MemberPackageEnum pkg) {
+        if (pkg == null) {
+            return null;
+        }
+        return switch (pkg) {
+            case BASIC -> "monthly";
+            case PRO -> "quarterly";
+            case YEAR -> "annual";
+        };
+    }
+
+    private Long parseCursor(String cursor) {
+        if (StrUtil.isBlank(cursor)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(cursor.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private String digest(Long userId, String key) {        return DigestUtil.sha256Hex(userId + ":" + key).substring(0, ORDER_NO_KEY_LENGTH).toUpperCase();
     }
 
     private CreateOrderResult toResult(MemberOrderDO order) {
         return new CreateOrderResult(order.getOrderNo(), order.getAmount(), order.getStatus(),
-                payChannel.checkoutUrl(order.getOrderNo(), order.getAmount()));
+                payChannel.checkoutUrl(order.getOrderNo(), order.getAmount()), order.getPayDeadline());
     }
 }

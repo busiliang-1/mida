@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
@@ -17,11 +18,11 @@ public interface GoodsOrderMapper extends BaseMapperX<GoodsOrderDO> {
                 .eq(GoodsOrderDO::getOrderNo, orderNo));
     }
 
-    /** 同一买家只能有一个有效订单（status=0 待确认） */
+    /** 同一买家只能有一个进行中的订单（待支付 + 已支付待交付都算占用） */
     default Long countActiveByBuyer(Long buyerId) {
         return selectCount(new LambdaQueryWrapperX<GoodsOrderDO>()
                 .eq(GoodsOrderDO::getBuyerId, buyerId)
-                .eq(GoodsOrderDO::getStatus, 0));
+                .in(GoodsOrderDO::getStatus, List.of(0, 1, 5)));
     }
 
     /** 该买家对该商品是否有过订单（二手卡片归属校验：买家可发卡） */
@@ -43,8 +44,44 @@ public interface GoodsOrderMapper extends BaseMapperX<GoodsOrderDO> {
         return selectListLimitN(wrapper.orderByDesc(GoodsOrderDO::getOrderId), limit);
     }
 
-    /** 状态机 CAS：只有待确认能变已完成 */
-    @Update("UPDATE goods_order SET status = 1, finished_at = NOW(), update_time = NOW() "
+    /** 状态机 CAS：待支付 -> 已支付待交付。0 行说明不是待支付（已支付/已取消/已超时） */
+    @Update("UPDATE goods_order SET status = 1, pay_no = #{payNo}, paid_at = NOW(), update_time = NOW() "
             + "WHERE order_id = #{orderId} AND status = 0 AND deleted = b'0'")
+    int markPaid(@Param("orderId") Long orderId, @Param("payNo") String payNo);
+
+    /** 已支付待交付 -> 已发货 */
+    @Update("UPDATE goods_order SET status = 5, update_time = NOW() "
+            + "WHERE order_id = #{orderId} AND status = 1 AND deleted = b'0'")
+    int markDelivered(@Param("orderId") Long orderId);
+
+    /** 待交付/已发货 -> 已完成 */
+    @Update("UPDATE goods_order SET status = 2, finished_at = NOW(), update_time = NOW() "
+            + "WHERE order_id = #{orderId} AND status IN (1, 5) AND deleted = b'0'")
     int complete(@Param("orderId") Long orderId);
+
+    /** 只有待支付能主动取消：已支付的必须走收货，避免"付了钱又取消"产生退款口子 */
+    @Update("UPDATE goods_order SET status = 3, cancel_reason = #{reason}, finished_at = NOW(), update_time = NOW() "
+            + "WHERE order_id = #{orderId} AND status = 0 AND deleted = b'0'")
+    int cancel(@Param("orderId") Long orderId, @Param("reason") String reason);
+
+    /** 超时关闭：待支付且已过截止时间 */
+    @Update("UPDATE goods_order SET status = 4, cancel_reason = '支付超时', finished_at = NOW(), update_time = NOW() "
+            + "WHERE order_id = #{orderId} AND status = 0 AND deleted = b'0'")
+    int closeTimeout(@Param("orderId") Long orderId);
+
+    /** 定时任务扫描候选：待支付且已过截止时间 */
+    default List<GoodsOrderDO> selectTimeoutCandidates(LocalDateTime now, int limit) {
+        return selectListLimitN(new LambdaQueryWrapperX<GoodsOrderDO>()
+                .eq(GoodsOrderDO::getStatus, 0)
+                .isNotNull(GoodsOrderDO::getPayDeadline)
+                .lt(GoodsOrderDO::getPayDeadline, now)
+                .orderByAsc(GoodsOrderDO::getOrderId), limit);
+    }
+
+    /** 某商品下所有待支付订单（平台下架时一并关闭） */
+    default List<GoodsOrderDO> selectWaitingByGoods(Long goodsId) {
+        return selectList(new LambdaQueryWrapperX<GoodsOrderDO>()
+                .eq(GoodsOrderDO::getGoodsId, goodsId)
+                .eq(GoodsOrderDO::getStatus, 0));
+    }
 }

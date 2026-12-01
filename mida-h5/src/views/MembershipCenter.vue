@@ -63,12 +63,24 @@
               :class="{ 'plan-card--active': selectedPlanId === plan.planId }"
               @click="selectedPlanId = plan.planId"
             >
-              <span v-if="plan.tag" class="plan-card__tag">{{ plan.tag }}</span>
-              <div class="plan-card__name">{{ plan.name }}</div>
-              <div class="plan-card__price"><small>¥</small>{{ plan.price }}</div>
-              <div class="muted plan-card__origin">原价 ¥{{ plan.originalPrice }}</div>
-              <div class="plan-card__unit">{{ plan.unit }}</div>
-              <van-icon v-if="selectedPlanId === plan.planId" name="success" class="plan-card__check" />
+              <div class="plan-card__main">
+                <div class="plan-card__name-row">
+                  <span class="plan-card__name">{{ plan.name }}</span>
+                  <span v-if="plan.tag" class="plan-card__tag">{{ plan.tag }}</span>
+                </div>
+                <div class="plan-card__meta muted">
+                  {{ plan.days }} 天 · {{ plan.unit }}
+                  <span v-if="plan.originalPrice"> · 原价 ¥{{ plan.originalPrice }}</span>
+                </div>
+              </div>
+              <div class="plan-card__side">
+                <div class="plan-card__price"><small>¥</small>{{ plan.price }}</div>
+                <van-icon
+                  v-if="selectedPlanId === plan.planId"
+                  name="success"
+                  class="plan-card__check"
+                />
+              </div>
             </div>
           </div>
 
@@ -92,7 +104,7 @@
             {{ isActive ? '立即续费' : '立即开通' }} · ¥{{ selectedPlan.price }}
           </van-button>
           <p class="muted member-pay__tip">
-            套餐价格来自后端 member-packages；演示环境暂未接通支付回调，下单后不会自动扣款。
+            价格与天数由后端套餐定义；点击后需输入支付密码，扣款成功立即生效并生成支付记录。
           </p>
         </div>
       </div>
@@ -111,9 +123,9 @@
           <div v-for="order in orders" :key="order.orderNo" class="member-order">
             <div class="member-order__main">
               <strong>{{ order.planName }}</strong>
-              <span class="muted">{{ order.createdAt }} · {{ order.payMethod }}</span>
+              <span class="muted">{{ formatOrderTime(order.createdAt) }} · {{ orderStatusText(order.status) }}</span>
             </div>
-            <div class="member-order__amount amount">¥{{ order.amount }}</div>
+            <div class="member-order__amount amount">¥{{ Number(order.amount || 0).toFixed(2) }}</div>
           </div>
         </StateView>
       </div>
@@ -125,10 +137,18 @@
         <ul class="muted">
           <li>会员是虚拟服务，开通后不支持退款，到期前可继续续费。</li>
           <li>权益从开通成功后立即生效，到期未续费会自动恢复普通用户。</li>
-          <li>当前为演示环境，会员套餐读取后端，支付回调尚未接通，下单不会自动扣款。</li>
+          <li>下单后 3 分钟内未完成支付，订单会自动关闭，可重新下单。</li>
         </ul>
       </div>
     </div>
+
+    <PayPasswordDialog
+      v-model:show="payDialogShow"
+      title="会员支付密码"
+      :amount="selectedPlan?.price"
+      tip="开通/续费会员需要支付密码确认，扣款成功后权益立即生效。"
+      @confirm="onPayConfirm"
+    />
   </div>
 </template>
 
@@ -137,9 +157,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showSuccessToast, showToast } from 'vant'
 import StateView from '@/components/StateView.vue'
+import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
 import { createMembershipOrder, getMembership, listMembershipOrders } from '@/api/membership'
 import { getWallet } from '@/api/trade'
-import { HYBRID_MODE } from '@/api/hybrid'
 import {
   MEMBER_BENEFITS,
   MEMBER_PLANS,
@@ -160,6 +180,7 @@ const error = ref(null)
 const submitting = ref(false)
 const ordersLoading = ref(false)
 const ordersError = ref(null)
+const payDialogShow = ref(false)
 
 const daysLeft = computed(() => {
   if (Number(membership.value.status) !== 1) return 0
@@ -167,21 +188,22 @@ const daysLeft = computed(() => {
 })
 const isActive = computed(() => daysLeft.value > 0)
 
-// 套餐以后端 member-packages 为准；拿不到时退回前端默认套餐，保证页面不空白。
+// 套餐以后端 /membership 返回的 packages 为准（价格、天数都由后端定义）。
 const plans = computed(() => {
   const packages = membership.value?.packages
   if (!Array.isArray(packages) || packages.length === 0) return MEMBER_PLANS
   const maxMonths = Math.max(...packages.map((item) => Number(item.months || 0)))
   return packages.map((item) => {
     const months = Number(item.months || 1)
+    const days = Number(item.days || months * 30)
     const price = Number(item.price || 0)
     return {
-      planId: String(item.packageId),
+      planId: item.planId || String(item.packageId),
       name: item.name || `${months} 个月会员`,
-      days: months * 30,
+      days,
       price: price.toFixed(2),
-      originalPrice: (price * 1.25).toFixed(2),
-      unit: `约 ¥${(price / (months * 30)).toFixed(2)}/天`,
+      originalPrice: '',
+      unit: `约 ¥${(price / days).toFixed(2)}/天`,
       tag: months === maxMonths ? '最划算' : ''
     }
   })
@@ -197,6 +219,18 @@ function formatDate(value) {
   if (!date) return '—'
   const pad = (number) => String(number).padStart(2, '0')
   return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`
+}
+
+function formatOrderTime(value) {
+  const date = parseDateTime(value)
+  if (!date) return '—'
+  const pad = (number) => String(number).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/** 后端会员订单状态：0待支付 1支付中 2已生效 3已退款 4已关闭 5已失效 */
+function orderStatusText(status) {
+  return { 0: '待支付', 1: '支付中', 2: '已生效', 3: '已退款', 4: '已关闭', 5: '已失效' }[Number(status)] || '—'
 }
 
 async function load() {
@@ -221,11 +255,6 @@ async function loadOrders() {
   ordersLoading.value = true
   ordersError.value = null
   try {
-    if (HYBRID_MODE) {
-      // 后端没有“我的会员订单列表”接口，这里不再塞 Mock 记录
-      orders.value = []
-      return
-    }
     const page = await listMembershipOrders({ size: 20 })
     orders.value = page?.list || []
   } catch (e) {
@@ -242,7 +271,7 @@ async function onSubscribe() {
   }
   const plan = selectedPlan.value
   if (Number(wallet.value?.available || 0) < Number(plan.price)) {
-    showToast('钱包余额不足，先转账收款或换一个套餐')
+    showToast('钱包余额不足，先充值或换一个套餐')
     return
   }
 
@@ -250,35 +279,23 @@ async function onSubscribe() {
     await showConfirmDialog({
       title: isActive.value ? '确认续费' : '确认开通',
       message: `${plan.name} ¥${plan.price}\n从钱包余额支付，有效期顺延 ${plan.days} 天`,
-      confirmButtonText: '确认支付'
+      confirmButtonText: '下一步'
     })
   } catch (e) {
     return
   }
+  // 第二步：支付密码。后端校验密码 + 余额后直接扣款并生效
+  payDialogShow.value = true
+}
 
+async function onPayConfirm(payPassword) {
+  const plan = selectedPlan.value
   submitting.value = true
   try {
-    const result = await createMembershipOrder({ planId: plan.planId })
-    if (result?.membership) {
-      // 纯 Mock 模式仍然立即生效
-      membership.value = result.membership
-      showSuccessToast(`${plan.name}已开通，会员权益立即生效`)
-    } else {
-      // 真实后端只创建订单，等支付回调后才发放权益
-      showToast('会员订单已创建，待支付回调后生效')
-      orders.value = [
-        {
-          orderNo: result?.orderNo || '—',
-          planName: plan.name,
-          createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
-          payMethod: '待支付',
-          amount: Number(result?.amount || plan.price).toFixed(2)
-        },
-        ...orders.value
-      ]
-    }
-    const [walletResult] = await Promise.all([getWallet()])
-    wallet.value = walletResult
+    await createMembershipOrder({ planId: plan.planId, payPassword })
+    payDialogShow.value = false
+    showSuccessToast(`${plan.name}已开通，权益立即生效`)
+    await load()
   } catch (e) {
     showToast(e.message || '开通失败，请稍后重试')
   } finally {
@@ -432,18 +449,21 @@ onMounted(load)
 }
 
 .plan-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .plan-card {
   position: relative;
-  padding: 14px 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
   border-radius: 12px;
   border: 1px solid var(--mida-border);
   background: #fafafa;
-  text-align: center;
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 
@@ -452,11 +472,18 @@ onMounted(load)
   background: #fff6f0;
 }
 
+.plan-card__main {
+  min-width: 0;
+  flex: 1;
+}
+
+.plan-card__name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .plan-card__tag {
-  position: absolute;
-  top: -9px;
-  left: 50%;
-  transform: translateX(-50%);
   padding: 1px 7px;
   border-radius: 999px;
   font-size: 10px;
@@ -465,15 +492,26 @@ onMounted(load)
   white-space: nowrap;
 }
 
+.plan-card__meta {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.plan-card__side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .plan-card__name {
   font-size: 14px;
   font-weight: 600;
 }
 
 .plan-card__price {
-  margin: 6px 0 2px;
   color: #d4581a;
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1;
 }
@@ -481,10 +519,6 @@ onMounted(load)
 .plan-card__price small {
   font-size: 12px;
   font-weight: 500;
-}
-
-.plan-card__origin {
-  text-decoration: line-through;
 }
 
 .plan-card__unit {

@@ -4,6 +4,8 @@ import cn.iocoder.yudao.framework.mybatis.core.mapper.BaseMapperX;
 import cn.iocoder.yudao.framework.mybatis.core.query.LambdaQueryWrapperX;
 import cn.iocoder.yudao.module.mate.dal.dataobject.trade.MemberOrderDO;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -33,4 +35,34 @@ public interface MemberOrderMapper extends BaseMapperX<MemberOrderDO> {
                 .ge(MemberOrderDO::getPaidAt, from)
                 .lt(MemberOrderDO::getPaidAt, to));
     }
+
+    /** 我的订单：按 order_id 倒序游标（雪花 ID 单调递增） */
+    default List<MemberOrderDO> selectByUser(Long userId, Long beforeId, int limit) {
+        return selectListLimitN(new LambdaQueryWrapperX<MemberOrderDO>()
+                .eq(MemberOrderDO::getUserId, userId)
+                .lt(beforeId != null, MemberOrderDO::getOrderId, beforeId)
+                .orderByDesc(MemberOrderDO::getOrderId), limit);
+    }
+
+    /** 定时任务扫描候选：待支付且已过截止时间 */
+    default List<MemberOrderDO> selectTimeoutCandidates(LocalDateTime now, int limit) {
+        return selectListLimitN(new LambdaQueryWrapperX<MemberOrderDO>()
+                .eq(MemberOrderDO::getStatus, 0)
+                .isNotNull(MemberOrderDO::getPayDeadline)
+                .lt(MemberOrderDO::getPayDeadline, now)
+                .orderByAsc(MemberOrderDO::getOrderId), limit);
+    }
+
+    /** 超时置 5 已失效；CAS 保证不会覆盖已支付成功的订单 */
+    @Update("UPDATE member_order SET status = 5, update_time = NOW() "
+            + "WHERE order_id = #{orderId} AND status = 0 AND deleted = b'0'")
+    int closeTimeout(@Param("orderId") Long orderId);
+
+    /** 支付成功：0待支付 -> 2已生效，0 行即已处理过 */
+    @Update("UPDATE member_order SET status = 2, pay_no = #{payNo}, paid_amount = #{amount}, "
+            + "paid_at = NOW(), expire_at = #{expireAt}, update_time = NOW() "
+            + "WHERE order_id = #{orderId} AND status = 0 AND deleted = b'0'")
+    int markPaid(@Param("orderId") Long orderId, @Param("payNo") String payNo,
+                 @Param("amount") java.math.BigDecimal amount,
+                 @Param("expireAt") LocalDateTime expireAt);
 }

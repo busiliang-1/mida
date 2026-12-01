@@ -1,6 +1,6 @@
 <template>
   <div class="page publish">
-    <van-nav-bar title="发布需求" left-arrow fixed placeholder @click-left="router.back()" />
+    <van-nav-bar :title="isEdit ? '修改需求' : '发布需求'" left-arrow fixed placeholder @click-left="router.back()" />
 
     <div class="section">
       <div class="card">
@@ -73,8 +73,12 @@
     </div>
 
     <div class="bottom-bar">
-      <van-button type="primary" block round :loading="submitting" @click="onSubmit">提交审核</van-button>
-      <p class="muted publish__tip">发布后统一进入人工审核，审核期间仅自己可见；通过后展示在广场。</p>
+      <van-button type="primary" block round :loading="submitting" @click="onSubmit">
+        {{ isEdit ? '保存修改' : '提交审核' }}
+      </van-button>
+      <p class="muted publish__tip">
+        {{ isEdit ? '修改后立即生效；已成团的需求不能再改，避免影响已报名的搭子。' : '发布后统一进入人工审核，审核期间仅自己可见；通过后展示在广场。' }}
+      </p>
     </div>
 
     <CityPicker v-model:show="cityPicker" :value="form.cityCode" @select="onSelectCity" />
@@ -82,18 +86,22 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { showSuccessToast, showToast } from 'vant'
 import CityPicker from '@/components/CityPicker.vue'
-import { createDemand } from '@/api/demand'
+import { createDemand, getDemand, updateDemand } from '@/api/demand'
 import { ACTIVITY_TYPES } from '@/constants/enums'
 import { cityNameOf } from '@/constants/cities'
 
 const router = useRouter()
+const route = useRoute()
 const types = ACTIVITY_TYPES
 const submitting = ref(false)
 const cityPicker = ref(false)
+const editId = computed(() => (route.query.id ? String(route.query.id) : ''))
+const isEdit = computed(() => Boolean(editId.value))
+const originalStartTime = ref('')
 const cityLabel = computed({
   get: () => (form.cityCode ? cityNameOf(form.cityCode) : ''),
   set: () => {}
@@ -124,13 +132,47 @@ function validate() {
   if (!form.activityType) return '请选择活动类型'
   if (!form.startTime) return '请选择开始时间'
   const start = new Date(toServerTime(form.startTime).replace(' ', 'T'))
-  if (Number.isNaN(start.getTime()) || start.getTime() < Date.now() + 10 * 60 * 1000) {
+  // 编辑时允许保留原来的开始时间（可能已经临近），只有改时间才要求 10 分钟以上
+  const unchanged = isEdit.value && toServerTime(form.startTime) === originalStartTime.value
+  if (Number.isNaN(start.getTime()) || (!unchanged && start.getTime() < Date.now() + 10 * 60 * 1000)) {
     return '开始时间需晚于当前 10 分钟以上'
   }
   if (!form.locationName.trim()) return '请填写活动地点'
   if (!/^\d{6}$/.test(form.cityCode)) return '请选择城市'
   if (form.needCount < 2 || form.needCount > 20) return '需要人数需在 2-20 之间'
   return ''
+}
+
+/** 把后端返回的 "2026-01-01T10:00:00" 转成 datetime-local 需要的 "2026-01-01T10:00" */
+function toInputTime(value) {
+  if (!value) return ''
+  return String(value).replace(' ', 'T').slice(0, 16)
+}
+
+async function loadForEdit() {
+  try {
+    const data = await getDemand(editId.value)
+    const demand = data?.demand
+    if (!demand) {
+      showToast('需求不存在或已删除')
+      router.replace('/plaza')
+      return
+    }
+    form.title = demand.title || ''
+    form.activityType = demand.activityType || ''
+    form.startTime = toInputTime(demand.startTime)
+    originalStartTime.value = toServerTime(form.startTime) || ''
+    form.endTime = toInputTime(demand.endTime)
+    form.locationName = demand.locationName || ''
+    form.description = demand.description || ''
+    form.cityCode = demand.cityCode || ''
+    form.needCount = Number(demand.needCount || 2)
+    form.genderLimit = Number(demand.genderLimit || 0)
+    form.authLimit = Number(demand.authLimit || 1)
+    form.feeMode = Number(demand.feeMode || 0)
+  } catch (e) {
+    showToast(e.message)
+  }
 }
 
 function onSelectCity({ code }) {
@@ -144,20 +186,27 @@ async function onSubmit() {
     return
   }
   submitting.value = true
+  const payload = {
+    title: form.title.trim(),
+    activityType: form.activityType,
+    startTime: toServerTime(form.startTime),
+    endTime: toServerTime(form.endTime),
+    locationName: form.locationName.trim(),
+    description: form.description.trim() || undefined,
+    cityCode: form.cityCode,
+    needCount: Number(form.needCount),
+    genderLimit: Number(form.genderLimit),
+    authLimit: Number(form.authLimit),
+    feeMode: Number(form.feeMode)
+  }
   try {
-    const data = await createDemand({
-      title: form.title.trim(),
-      activityType: form.activityType,
-      startTime: toServerTime(form.startTime),
-      endTime: toServerTime(form.endTime),
-      locationName: form.locationName.trim(),
-      description: form.description.trim() || undefined,
-      cityCode: form.cityCode,
-      needCount: Number(form.needCount),
-      genderLimit: Number(form.genderLimit),
-      authLimit: Number(form.authLimit),
-      feeMode: Number(form.feeMode)
-    })
+    if (isEdit.value) {
+      await updateDemand(editId.value, payload)
+      showSuccessToast('修改已保存')
+      router.replace(`/demand/${editId.value}`)
+      return
+    }
+    const data = await createDemand(payload)
     showSuccessToast(data?.status === 1 ? '已提交，审核中' : '发布成功')
     router.replace(`/demand/${data.demandId}`)
   } catch (e) {
@@ -166,6 +215,10 @@ async function onSubmit() {
     submitting.value = false
   }
 }
+
+onMounted(() => {
+  if (isEdit.value) loadForEdit()
+})
 </script>
 
 <style scoped>

@@ -74,7 +74,7 @@ class SplitOrderServiceImplTest {
         when(demandService.listSignups(9001L)).thenReturn(List.of(signup(MEMBER)));
         when(splitOrderMapper.updateById(any(TradeSplitOrderDO.class))).thenReturn(1);
 
-        assertEquals(4, splitOrderService.confirm(MEMBER, SPLIT_ID, false));
+        assertEquals(4, splitOrderService.confirm(MEMBER, SPLIT_ID, false, null));
         verify(stringRedisTemplate).delete(anyString());
         verify(transferService, org.mockito.Mockito.never())
                 .create(org.mockito.ArgumentMatchers.anyLong(), any(), anyString());
@@ -91,7 +91,7 @@ class SplitOrderServiceImplTest {
         when(setOperations.members(anyString())).thenReturn(Set.of(String.valueOf(MEMBER)));
         when(splitOrderMapper.updateById(any(TradeSplitOrderDO.class))).thenReturn(1);
 
-        assertEquals(3, splitOrderService.confirm(MEMBER, SPLIT_ID, true));
+        assertEquals(3, splitOrderService.confirm(MEMBER, SPLIT_ID, true, "246810"));
         verify(transferService).create(eq(MEMBER), any(TransferService.CreateCmd.class), anyString());
     }
 
@@ -105,8 +105,8 @@ class SplitOrderServiceImplTest {
         when(setOperations.members(anyString())).thenReturn(Set.of(String.valueOf(MEMBER)));
         when(splitOrderMapper.updateById(any(TradeSplitOrderDO.class))).thenReturn(1);
 
-        assertEquals(2, splitOrderService.confirm(MEMBER, SPLIT_ID, true));
-        verify(transferService, org.mockito.Mockito.never())
-                .create(org.mockito.ArgumentMatchers.anyLong(), any(), anyString());
+        assertEquals(2, splitOrderService.confirm(MEMBER, SPLIT_ID, true, "246810"));
+        // 确认即当场扣自己那一份（不再等全员），未凑齐只是状态停在"收集中"
+        verify(transferService).create(eq(MEMBER), any(TransferService.CreateCmd.class), anyString());
     }
 }

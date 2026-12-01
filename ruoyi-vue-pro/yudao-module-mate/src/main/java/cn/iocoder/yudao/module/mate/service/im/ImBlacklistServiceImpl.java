@@ -32,6 +32,10 @@ public class ImBlacklistServiceImpl implements ImBlacklistService {
         if (blacklistMapper.existsBlock(userId, blockedUserId)) {
             return true;
         }
+        // 之前解除过拉黑（逻辑删除），唯一键还占着位：先尝试复活那一行
+        if (blacklistMapper.revive(userId, blockedUserId) > 0) {
+            return true;
+        }
         try {
             blacklistMapper.insert(ImBlacklistDO.builder()
                     .userId(userId).blockedUserId(blockedUserId).build());

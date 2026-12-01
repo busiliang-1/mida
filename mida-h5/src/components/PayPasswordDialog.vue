@@ -1,0 +1,187 @@
+<template>
+  <van-popup
+    :show="show"
+    position="bottom"
+    round
+    class="pay-dialog"
+    :close-on-click-overlay="!submitting"
+    @update:show="onUpdateShow"
+  >
+    <div class="pay-dialog__body">
+      <div class="pay-dialog__head">
+        <span class="pay-dialog__title">{{ title }}</span>
+        <span v-if="amount" class="pay-dialog__amount">¥{{ formatAmount(amount) }}</span>
+      </div>
+      <p class="pay-dialog__tip">{{ tip }}</p>
+
+      <template v-if="needSetup">
+        <div class="pay-dialog__setup">
+          <div class="pay-dialog__setup-title">还没有设置支付密码</div>
+          <p class="muted">付款前需要先设置 6 位数字支付密码，设置后所有转账、支付都用它确认。</p>
+          <van-button type="primary" block round @click="goSetup">去设置支付密码</van-button>
+        </div>
+      </template>
+
+      <template v-else>
+        <van-password-input
+          :value="password"
+          :length="6"
+          :focused="keyboardShow"
+          :gutter="8"
+          :mask="true"
+          @focus="keyboardShow = true"
+        />
+        <van-number-keyboard
+          v-model="password"
+          :show="keyboardShow"
+          :maxlength="6"
+          safe-area-inset-bottom
+          @blur="keyboardShow = false"
+        />
+        <div class="pay-dialog__actions">
+          <van-button block round :disabled="submitting" @click="onUpdateShow(false)">取消</van-button>
+          <van-button
+            type="primary"
+            block
+            round
+            :loading="submitting"
+            :disabled="password.length !== 6"
+            @click="onConfirm"
+          >
+            确认支付
+          </van-button>
+        </div>
+        <p class="muted pay-dialog__foot">支付密码错误会提示重试；忘记密码可在「设置 - 安全中心」重置。</p>
+      </template>
+    </div>
+  </van-popup>
+</template>
+
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { showToast } from 'vant'
+import { getPayPasswordState } from '@/api/auth'
+
+const props = defineProps({
+  show: { type: Boolean, default: false },
+  title: { type: String, default: '请输入支付密码' },
+  tip: { type: String, default: '为保障资金安全，本次操作需要支付密码确认。' },
+  amount: { type: [Number, String], default: '' }
+})
+const emit = defineEmits(['update:show', 'confirm'])
+
+const router = useRouter()
+const password = ref('')
+const keyboardShow = ref(false)
+const submitting = ref(false)
+const payPasswordSet = ref(true)
+
+const needSetup = computed(() => payPasswordSet.value === false)
+
+watch(
+  () => props.show,
+  async (visible) => {
+    if (!visible) {
+      keyboardShow.value = false
+      return
+    }
+    password.value = ''
+    submitting.value = false
+    keyboardShow.value = true
+    // 每次打开都问一次后端，避免"刚在别处设置好回来仍提示未设置"
+    try {
+      const state = await getPayPasswordState()
+      payPasswordSet.value = state?.set !== false
+    } catch (e) {
+      payPasswordSet.value = true
+    }
+  }
+)
+
+function formatAmount(value) {
+  const number = Number(value || 0)
+  return number.toFixed(2)
+}
+
+function onUpdateShow(value) {
+  if (submitting.value && value === false) return
+  emit('update:show', value)
+}
+
+function goSetup() {
+  emit('update:show', false)
+  router.push({ path: '/security', query: { focus: 'pay' } })
+}
+
+function onConfirm() {
+  if (password.value.length !== 6) {
+    showToast('请输入 6 位支付密码')
+    return
+  }
+  // 关闭键盘，父组件拿到密码后自行决定何时真正扣款
+  keyboardShow.value = false
+  emit('confirm', password.value)
+}
+
+/** 供父组件在请求失败时复用弹窗并展示错误 */
+function reset() {
+  password.value = ''
+  submitting.value = false
+}
+
+defineExpose({ reset, setSubmitting: (value) => (submitting.value = value) })
+</script>
+
+<style scoped>
+.pay-dialog__body {
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+}
+
+.pay-dialog__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pay-dialog__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pay-dialog__amount {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--mida-primary-deep);
+}
+
+.pay-dialog__tip {
+  margin: 6px 0 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mida-text-weak);
+}
+
+.pay-dialog__setup-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.pay-dialog__setup p {
+  margin: 0 0 12px;
+  line-height: 1.6;
+}
+
+.pay-dialog__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.pay-dialog__foot {
+  margin: 10px 0 0;
+  line-height: 1.6;
+}
+</style>

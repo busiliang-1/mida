@@ -13,6 +13,7 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
@@ -30,6 +31,11 @@ public class AppMatchController {
     public record SwipeReqVO(@NotNull Long targetId, @NotNull Integer action) {}
     public record SwipeRespVO(Boolean matched, Long matchId) {}
 
+    public record MatchVO(Long matchId, Long userId, String nickname, String avatarUrl, Integer authLevel,
+                          Integer schoolId, Long sessionId, Integer source, LocalDateTime createdAt) {}
+
+    public record MatchListVO(List<MatchVO> list, String nextCursor, boolean hasMore, Integer remainQuota) {}
+
     @PostMapping("/location")
     @Operation(summary = "上报定位")
     @RequireAuthLevel(2)
@@ -40,7 +46,7 @@ public class AppMatchController {
     }
 
     @GetMapping("/nearby")
-    @Operation(summary = "附近的人")
+    @Operation(summary = "附近的人（指定坐标）")
     @RequireAuthLevel(2)
     public CommonResult<List<MatchService.NearbyUser>> nearby(@RequestParam String cityCode,
                                                               @RequestParam Double longitude,
@@ -48,6 +54,24 @@ public class AppMatchController {
                                                               @RequestParam(required = false) Double radius) {
         return success(matchService.nearby(SecurityFrameworkUtils.getLoginUserId(),
                 cityCode, longitude, latitude, radius));
+    }
+
+    @GetMapping
+    @Operation(summary = "我的搭子（双向匹配列表，含剩余滑动次数）")
+    @RequireAuthLevel(2)
+    public CommonResult<MatchListVO> myMatches(@RequestParam(required = false) String cursor,
+                                               @RequestParam(required = false, defaultValue = "20") Integer size) {
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        List<MatchService.MatchItem> items = matchService.listMatches(userId, cursor, size);
+        List<MatchVO> list = items.stream()
+                .map(m -> new MatchVO(m.matchId(), m.peerUserId(), m.peerNickname(), m.peerAvatarUrl(),
+                        m.peerAuthLevel(), m.peerSchoolId(), m.sessionId(), m.source(), m.matchedAt()))
+                .toList();
+        // 游标取最后一条的 matchId：雪花 ID 倒序，翻页不重不漏
+        String nextCursor = list.size() < Math.max(size, 1) || list.isEmpty()
+                ? null : String.valueOf(list.get(list.size() - 1).matchId());
+        return success(new MatchListVO(list, nextCursor, nextCursor != null,
+                matchService.remainSwipeQuota(userId)));
     }
 
     @PostMapping("/swipes")

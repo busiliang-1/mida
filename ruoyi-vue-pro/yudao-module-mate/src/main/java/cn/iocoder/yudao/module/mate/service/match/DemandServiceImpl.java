@@ -1,11 +1,14 @@
 package cn.iocoder.yudao.module.mate.service.match;
 
 import cn.iocoder.yudao.framework.idempotent.core.annotation.Idempotent;
+import cn.hutool.core.util.StrUtil;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
+import cn.iocoder.yudao.module.mate.dal.dataobject.im.NotifyRecordDO;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateDemandDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateSignupDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.im.NotifyRecordMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateDemandMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateSignupMapper;
 import cn.iocoder.yudao.module.mate.enums.DemandStatusEnum;
@@ -18,7 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 
@@ -35,6 +40,8 @@ public class DemandServiceImpl implements DemandService {
     private MateSignupMapper signupMapper;
     @Resource
     private SysUserMapper sysUserMapper;
+    @Resource
+    private NotifyRecordMapper notifyRecordMapper;
     @Resource
     private RedissonClient redissonClient;
     @Resource
@@ -146,18 +153,236 @@ public class DemandServiceImpl implements DemandService {
     }
 
     @Override
-    public CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType, Integer status) {
-        Long beforeId = (cursor == null || cursor.isBlank()) ? null : Long.valueOf(cursor);
+    public CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType,
+                                               Integer status) {
+        return cursorPage(cursor, size, cityCode, activityType, status, "latest");
+    }
+
+    @Override
+    public CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType,
+                                               Integer status, String sort) {
+        String safeSort = ("hot".equals(sort) || "soon".equals(sort)) ? sort : "latest";
         // 只放行公开状态：传审核中/已关闭/草稿一律降级为"仅招募中"，防止调用方绕过审核
         Integer safeStatus = (status == null || !PUBLIC_STATUS.contains(status))
                 ? DemandStatusEnum.RECRUITING.getStatus() : status;
-        List<MateDemandDO> rows = demandMapper.selectCursorList(beforeId, size, cityCode, activityType, safeStatus);
+        Long beforeId = null;
+        Integer hotValue = null;
+        LocalDateTime soonValue = null;
+        if (cursor != null && !cursor.isBlank()) {
+            try {
+                if ("latest".equals(safeSort)) {
+                    beforeId = Long.valueOf(cursor);
+                } else {
+                    // 复合游标 "排序值_主键"，与排序字段绑定，翻页不重不漏
+                    String[] parts = cursor.split("_");
+                    if (parts.length != 2) {
+                        throw exception(PARAM_INVALID);
+                    }
+                    beforeId = Long.valueOf(parts[1]);
+                    if ("hot".equals(safeSort)) {
+                        hotValue = Integer.valueOf(parts[0]);
+                    } else {
+                        soonValue = LocalDateTime.ofEpochSecond(Long.parseLong(parts[0]), 0,
+                                ZoneOffset.ofHours(8));
+                    }
+                }
+            } catch (NumberFormatException | DateTimeException ex) {
+                throw exception(PARAM_INVALID);
+            }
+        }
+        List<MateDemandDO> rows = demandMapper.selectCursorList(safeSort, hotValue, soonValue,
+                beforeId, size, cityCode, activityType, safeStatus);
         boolean hasMore = rows.size() > size;
         if (hasMore) {
             rows = rows.subList(0, size);
         }
-        String nextCursor = hasMore ? String.valueOf(rows.get(rows.size() - 1).getDemandId()) : null;
+        String nextCursor = null;
+        if (hasMore) {
+            MateDemandDO last = rows.get(rows.size() - 1);
+            nextCursor = switch (safeSort) {
+                case "hot" -> last.getJoinedCount() + "_" + last.getDemandId();
+                case "soon" -> last.getStartTime().toEpochSecond(ZoneOffset.ofHours(8)) + "_" + last.getDemandId();
+                default -> String.valueOf(last.getDemandId());
+            };
+        }
         return new CursorPage<>(rows, nextCursor, hasMore);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateDemand(Long userId, Long demandId, MateDemandDO patch) {
+        MateDemandDO demand = getDemand(demandId);
+        if (!demand.getPublisherId().equals(userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        // 已成团/进行中之后不允许改：报名者是基于旧条件报的，改了等于偷换条件
+        if (demand.getStatus() != DemandStatusEnum.AUDITING.getStatus()
+                && demand.getStatus() != DemandStatusEnum.RECRUITING.getStatus()) {
+            throw exception(DEMAND_STATUS_INVALID);
+        }
+        if (patch == null) {
+            throw exception(PARAM_INVALID);
+        }
+        if (patch.getTitle() != null && (patch.getTitle().trim().isEmpty() || patch.getTitle().length() > 60)) {
+            throw exception(PARAM_INVALID);
+        }
+        if (patch.getDescription() != null && patch.getDescription().length() > 1000) {
+            throw exception(PARAM_INVALID);
+        }
+        if (patch.getNeedCount() != null
+                && (patch.getNeedCount() < 2 || patch.getNeedCount() < demand.getJoinedCount())) {
+            throw exception(DEMAND_FULL); // 不能把人数改到比已报名还少
+        }
+        if (patch.getStartTime() != null && patch.getStartTime().isBefore(LocalDateTime.now().plusMinutes(10))) {
+            throw exception(PARAM_INVALID);
+        }
+        if (patch.getLocationName() != null
+                && (patch.getLocationName().trim().isEmpty() || patch.getLocationName().length() > 120)) {
+            throw exception(PARAM_INVALID);
+        }
+        // 不允许通过编辑改归属/状态/人数统计
+        patch.setDemandId(demandId);
+        patch.setPublisherId(null);
+        patch.setStatus(null);
+        patch.setJoinedCount(null);
+        patch.setRemindFlag(null);
+        demandMapper.updateById(patch);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteDemand(Long userId, Long demandId) {
+        MateDemandDO demand = getDemand(demandId);
+        if (!demand.getPublisherId().equals(userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        // 已成团/进行中的单子删掉会让别人凭空丢单，必须先结束
+        if (demand.getStatus() == DemandStatusEnum.FORMED.getStatus()
+                || demand.getStatus() == DemandStatusEnum.ONGOING.getStatus()) {
+            throw exception(DEMAND_STATUS_INVALID);
+        }
+        MateDemandDO up = new MateDemandDO();
+        up.setDemandId(demandId);
+        up.setStatus(DemandStatusEnum.CLOSED.getStatus());
+        demandMapper.updateById(up);
+        // 报名记录一并关闭，列表里不会再挂着一堆"待审"
+        for (MateSignupDO signup : signupMapper.selectListByDemand(demandId)) {
+            MateSignupDO s = new MateSignupDO();
+            s.setSignupId(signup.getSignupId());
+            s.setAuditStatus(4);
+            signupMapper.updateById(s);
+        }
+        demandMapper.deleteById(demandId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void takedownDemand(Long demandId, String reason) {
+        MateDemandDO demand = demandMapper.selectById(demandId);
+        if (demand == null) {
+            return; // 已删除/不存在，幂等
+        }
+        MateDemandDO up = new MateDemandDO();
+        up.setDemandId(demandId);
+        up.setStatus(DemandStatusEnum.CLOSED.getStatus());
+        demandMapper.updateById(up);
+        for (MateSignupDO signup : signupMapper.selectListByDemand(demandId)) {
+            MateSignupDO s = new MateSignupDO();
+            s.setSignupId(signup.getSignupId());
+            s.setAuditStatus(4);
+            signupMapper.updateById(s);
+        }
+        demandMapper.deleteById(demandId);
+        // 用户端要看到"为什么没了"，否则只会以为是自己删错了
+        notify(demand.getPublisherId(), "DEMAND_TAKEDOWN",
+                StrUtil.blankToDefault(reason, "需求经举报查实已被平台下架"));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void quitDemand(Long userId, Long demandId) {
+        MateDemandDO demand = getDemand(demandId);
+        if (demand.getPublisherId().equals(userId)) {
+            throw exception(PARAM_INVALID); // 发起者应使用删除，而不是"退出"
+        }
+        RLock lock = redissonClient.getLock("lock:signup:" + demandId);
+        lock.lock();
+        try {
+            MateSignupDO signup = signupMapper.selectByDemandAndUser(demandId, userId);
+            if (signup == null || signup.getAuditStatus() == 3 || signup.getAuditStatus() == 4) {
+                throw exception(SIGNUP_NOT_EXISTS);
+            }
+            MateDemandDO fresh = demandMapper.selectById(demandId);
+            if (fresh.getStatus() != DemandStatusEnum.RECRUITING.getStatus()
+                    && fresh.getStatus() != DemandStatusEnum.FORMED.getStatus()) {
+                throw exception(DEMAND_STATUS_INVALID);
+            }
+            boolean wasPassed = signup.getAuditStatus() == 1;
+            MateSignupDO s = new MateSignupDO();
+            s.setSignupId(signup.getSignupId());
+            s.setAuditStatus(3); // 3 退出
+            signupMapper.updateById(s);
+
+            MateDemandDO up = new MateDemandDO();
+            up.setDemandId(demandId);
+            if (wasPassed) {
+                long passed = signupMapper.selectPassedCount(demandId);
+                up.setJoinedCount((int) passed + 1); // +1 发布者本人
+                if (fresh.getStatus() == DemandStatusEnum.FORMED.getStatus()) {
+                    // 成团后有人退出：回到招募中补员（3 -> 2 是合法跃迁）
+                    up.setStatus(DemandStatusEnum.RECRUITING.getStatus());
+                }
+            }
+            demandMapper.updateById(up);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int scanExpiredDemands() {
+        LocalDateTime now = LocalDateTime.now();
+        int handled = 0;
+        // ① 快到点还没满员：提前 6 小时提醒发起者"还没人拼满"
+        for (MateDemandDO demand : demandMapper.selectRemindCandidates(now.plusHours(6), 200)) {
+            int lack = Math.max(demand.getNeedCount() - demand.getJoinedCount(), 1);
+            notify(demand.getPublisherId(), "demand.expiring",
+                    "《" + demand.getTitle() + "》将于 " + demand.getStartTime()
+                            + " 开始，还差 " + lack + " 人成团，可以再催一下或直接成团");
+            MateDemandDO up = new MateDemandDO();
+            up.setDemandId(demand.getDemandId());
+            up.setRemindFlag(1);
+            demandMapper.updateById(up);
+            handled++;
+        }
+        // ② 已过开始时间仍在招募中：关闭并通知发起者与已通过的报名者
+        for (MateDemandDO demand : demandMapper.selectExpiredRecruiting(now, 200)) {
+            MateDemandDO up = new MateDemandDO();
+            up.setDemandId(demand.getDemandId());
+            up.setStatus(DemandStatusEnum.CLOSED.getStatus());
+            demandMapper.updateById(up);
+            notify(demand.getPublisherId(), "demand.expired",
+                    "《" + demand.getTitle() + "》已过开始时间且未拼满，已自动关闭");
+            for (MateSignupDO signup : signupMapper.selectListByDemand(demand.getDemandId())) {
+                if (signup.getAuditStatus() == 1) {
+                    notify(signup.getUserId(), "demand.expired",
+                            "你报名的《" + demand.getTitle() + "》未拼满已关闭");
+                }
+            }
+            handled++;
+        }
+        return handled;
+    }
+
+    /** 站内通知：写 notify_record，前端消息中心/红点读取 */
+    private void notify(Long userId, String bizType, String payload) {
+        if (userId == null) {
+            return;
+        }
+        notifyRecordMapper.insert(NotifyRecordDO.builder()
+                .userId(userId).level(1).bizType(bizType).payload(payload)
+                .sentAt(LocalDateTime.now()).readFlag(0).build());
     }
 
     @Override
@@ -272,7 +497,10 @@ public class DemandServiceImpl implements DemandService {
     @Override
     public List<MateSignupDO> listSignupsForOwner(Long userId, Long demandId) {
         MateDemandDO demand = getDemand(demandId);
-        if (!demand.getPublisherId().equals(userId)) {
+        boolean owner = demand.getPublisherId().equals(userId);
+        // 参与者也要能看到进度：不是发起者时，至少得是报过名的人
+        boolean participant = signupMapper.selectByDemandAndUser(demandId, userId) != null;
+        if (!owner && !participant) {
             throw exception(RESOURCE_OWNER_MISMATCH);
         }
         return signupMapper.selectListByDemand(demandId);

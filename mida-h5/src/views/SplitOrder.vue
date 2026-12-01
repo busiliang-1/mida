@@ -124,7 +124,7 @@
           <div class="split-block__title">你的分摊</div>
           <div class="split-action__amount">¥{{ money(split.perAmount) }}</div>
           <p class="muted split-action__desc">
-            确认后不会立刻扣钱；所有参与人都确认后，后端才发起转账。
+            点确认即用支付密码把「你这一份」转给发起人；其他人都确认后整单才算结清。
           </p>
           <div class="split-action__buttons">
             <van-button block round plain type="danger" :loading="confirming" @click="onConfirm(false)">
@@ -148,6 +148,15 @@
       </div>
       </template>
     </StateView>
+
+    <PayPasswordDialog
+      ref="payDialog"
+      v-model:show="payShow"
+      title="确认分摊"
+      :amount="split?.perAmount || ''"
+      tip="确认后将立即从余额扣除你这一份并转给发起人。"
+      @confirm="onPayConfirm"
+    />
   </div>
 </template>
 
@@ -155,6 +164,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
+import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
 import StateView from '@/components/StateView.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { confirmSplit, fillSplitTotal, getSplitDetail } from '@/api/split'
@@ -172,6 +182,8 @@ const loading = ref(false)
 const error = ref(null)
 const filling = ref(false)
 const confirming = ref(false)
+const payShow = ref(false)
+const payDialog = ref(null)
 const totalInput = ref('')
 const memberProfiles = ref({})
 
@@ -296,33 +308,43 @@ async function saveTotal() {
 }
 
 async function onConfirm(confirm) {
-  try {
-    if (!confirm) {
+  if (!confirm) {
+    try {
       await showConfirmDialog({
         title: '拒绝分摊',
         message: '你拒绝后整单会取消，所有确认记录清空，确定吗？',
         confirmButtonText: '拒绝'
       })
-    } else {
-      await showConfirmDialog({
-        title: '确认分摊',
-        message: `确认支付 ¥${money(split.value.perAmount)}？所有成员确认后才会发起转账。`,
-        confirmButtonText: '确认'
-      })
+    } catch (e) {
+      return
     }
-  } catch (e) {
+    await submitConfirm(false)
     return
   }
+  // 确认要真的扣钱，先弹支付密码；拿到密码再提交
+  payShow.value = true
+}
+
+async function onPayConfirm(payPassword) {
+  await submitConfirm(true, payPassword)
+}
+
+async function submitConfirm(confirm, payPassword) {
   confirming.value = true
+  payDialog.value?.setSubmitting?.(true)
   try {
-    const result = await confirmSplit(split.value.splitId, confirm)
+    const result = await confirmSplit(split.value.splitId, confirm, payPassword)
     const status = Number(result?.splitStatus ?? result)
-    showToast(status === 3 ? '全员确认完成，已生成转账' : status === 4 ? '已拒绝，分摊单取消' : '已确认，等其他人')
+    showToast(status === 3 ? '全员确认完成，分摊已结清' : status === 4 ? '已拒绝，分摊单取消' : '已确认，等其他人确认')
+    payShow.value = false
     await load()
   } catch (e) {
+    // 密码错了留在弹窗里让用户重输，不用重新点一遍
+    payDialog.value?.reset?.()
     showToast(e.message || '操作失败')
   } finally {
     confirming.value = false
+    payDialog.value?.setSubmitting?.(false)
   }
 }
 

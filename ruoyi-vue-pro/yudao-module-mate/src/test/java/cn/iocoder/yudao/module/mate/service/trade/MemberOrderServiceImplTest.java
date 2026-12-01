@@ -60,7 +60,8 @@ class MemberOrderServiceImplTest {
         when(memberOrderMapper.selectByNo("M-1")).thenReturn(pendingOrder());
         when(memberBenefitService.nextExpireAt(anyLong(), anyInt()))
                 .thenReturn(LocalDateTime.now().plusMonths(1));
-        when(memberOrderMapper.updateById(any(MemberOrderDO.class))).thenReturn(1);
+        // 结算走 CAS（WHERE status = 0），1 行表示本次真正生效
+        when(memberOrderMapper.markPaid(anyLong(), anyString(), any(), any())).thenReturn(1);
 
         AtomicInteger lookups = new AtomicInteger();
         when(payNotifyMapper.selectByEventId("e-1")).thenAnswer(invocation ->
@@ -73,7 +74,8 @@ class MemberOrderServiceImplTest {
         }
 
         verify(payNotifyMapper, times(1)).insert(any(TradePayNotifyDO.class));
-        verify(memberOrderMapper, times(1)).updateById(any(MemberOrderDO.class));
+        // CAS 只允许成功一次：重复回调不会把订单改两遍，也不会重复发权益
+        verify(memberOrderMapper, times(1)).markPaid(anyLong(), anyString(), any(), any());
         verify(memberBenefitService, times(1)).issue(anyLong(), anyString(), anyMap(), any());
         // order.paid 同样只发一次：重复回调不能把事件放大成 10 条
         verify(eventPublisher, times(1)).publishEvent(any(MemberOrderPaidEvent.class));

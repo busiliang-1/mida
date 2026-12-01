@@ -12,8 +12,16 @@ export function fillSplitTotal(splitId, totalAmount) {
   })
 }
 
-export function confirmSplit(splitId, confirm) {
-  return post(`/splits/${splitId}/confirmations`, { confirm: Boolean(confirm) }, {
+/**
+ * 确认/拒绝分摊。
+ * confirm=true 时后端会当场用支付密码把"我这一份"转给发起人，
+ * 所以 payPassword 必须一起带上（拒绝不需要，发起人也不扣款）。
+ */
+export function confirmSplit(splitId, confirm, payPassword) {
+  return post(`/splits/${splitId}/confirmations`, {
+    confirm: Boolean(confirm),
+    payPassword: confirm ? payPassword : undefined
+  }, {
     idempotent: true,
     idempotencySignature: `split-confirm ${splitId} ${confirm}`
   })

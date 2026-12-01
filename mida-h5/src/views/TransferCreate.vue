@@ -102,6 +102,14 @@
       </div>
     </template>
 
+    <PayPasswordDialog
+      v-model:show="payDialogShow"
+      title="转账支付密码"
+      :amount="form.amount"
+      tip="转账需要支付密码确认，输入后立即从钱包余额扣款。"
+      @confirm="onPayConfirm"
+    />
+
     <van-action-sheet
       v-model:show="sceneSheet"
       :actions="sceneActions"
@@ -150,6 +158,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showSuccessToast, showToast } from 'vant'
 import { cancelTransfer, createTransfer, getWallet } from '@/api/trade'
 import { listFriends } from '@/api/friend'
+import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
 import { filterFriends, normalizeMatch } from '@/utils/friendList'
 import { TRANSFER_SCENE, TRANSFER_STATUS, label as enumLabel } from '@/constants/enums'
 import { useUserStore } from '@/stores/user'
@@ -183,6 +192,7 @@ const friends = ref([])
 const friendsLoading = ref(false)
 const friendsLoaded = ref(false)
 const quickAmounts = [10, 20, 50, 100, 200]
+const payDialogShow = ref(false)
 let timer = null
 
 const payeeLabel = computed(() => {
@@ -301,11 +311,16 @@ async function onSubmit() {
     await showConfirmDialog({
       title: '确认转账',
       message: `收款方 ${selectedFriend.value ? `${selectedFriend.value.nickname}（${selectedFriend.value.userId}）` : form.payeeId}\n金额 ¥${Number(form.amount).toFixed(2)} · ${sceneText.value}\n${form.remark ? `附言：${form.remark}` : '无附言'}`,
-      confirmButtonText: '确认提交'
+      confirmButtonText: '下一步'
     })
   } catch (e) {
     return
   }
+  // 第二步：支付密码。校验在后端做，这里只负责收集密码
+  payDialogShow.value = true
+}
+
+async function onPayConfirm(payPassword) {
   submitting.value = true
   try {
     const data = await createTransfer({
@@ -313,12 +328,15 @@ async function onSubmit() {
       sessionId: route.query.sessionId ? String(route.query.sessionId) : undefined,
       amount: Number(Number(form.amount).toFixed(2)),
       scene: Number(form.scene),
+      payPassword,
       remark: form.remark.trim() || undefined
     })
+    payDialogShow.value = false
     result.value = data
-    showSuccessToast('转账已提交')
+    showSuccessToast('转账成功')
     tickCountdown()
   } catch (e) {
+    // 5003 支付密码错误时保留弹窗，让用户直接重输
     showToast(e.message)
   } finally {
     submitting.value = false

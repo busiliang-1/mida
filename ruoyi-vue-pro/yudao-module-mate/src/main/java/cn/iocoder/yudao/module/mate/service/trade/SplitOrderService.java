@@ -16,7 +16,14 @@ public interface SplitOrderService {
 
     BigDecimal fillTotal(Long userId, Long splitId, BigDecimal totalAmount);
 
-    Integer confirm(Long userId, Long splitId, boolean confirm);
+    /**
+     * 参与人确认/拒绝。
+     * 确认即当场用本人的支付密码扣款（转给发起人），不再等"全员确认"后用别人的钱拆单——
+     * 一个人的支付密码不能替别人授权付款。
+     *
+     * @param payPassword 付款人（非发起人）必填，发起人不扣款可以不传
+     */
+    Integer confirm(Long userId, Long splitId, boolean confirm, String payPassword);
 
     record Detail(Long splitId, String splitNo, Long demandId, Long initiatorId, BigDecimal totalAmount,
                   Integer memberCount, BigDecimal perAmount, Integer status,

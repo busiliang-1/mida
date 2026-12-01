@@ -176,6 +176,14 @@
         </div>
       </van-tab>
     </van-tabs>
+
+    <PayPasswordDialog
+      v-model:show="payDialogShow"
+      title="闲置支付密码"
+      :amount="payingOrder?.amount"
+      tip="付款后资金由平台托管，确认收货后结算给卖家；订单 3 分钟内未支付会自动关闭。"
+      @confirm="onPayConfirm"
+    />
   </div>
 </template>
 
@@ -184,6 +192,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showSuccessToast, showToast } from 'vant'
 import CursorList from '@/components/CursorList.vue'
+import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
 import {
   cancelSecondhandOrder,
   confirmOfflineOrder,
@@ -211,6 +220,8 @@ const buyRef = ref(null)
 const sellRef = ref(null)
 const itemRef = ref(null)
 const acting = ref('')
+const payDialogShow = ref(false)
+const payingOrder = ref(null)
 
 function fetchBuyOrders({ cursor, size }) {
   return listSecondhandOrders({ cursor, size, role: 'buyer' })
@@ -221,12 +232,8 @@ function fetchSellOrders({ cursor, size }) {
 }
 
 async function fetchMyItems({ cursor, size }) {
-  // 后端没有“只看我发布的”参数，这里拉全量后按当前登录用户过滤
-  const page = await listSecondhandItems({ cursor, size })
-  const list = (page?.list || []).filter(
-    (item) => String(item.sellerId) === String(userStore.userId)
-  )
-  return { ...page, list }
+  // 后端支持 mine=1：直接按卖家过滤，不再拉全量后前端筛选
+  return listSecondhandItems({ cursor, size, mine: true })
 }
 
 function statusText(status) {
@@ -254,10 +261,17 @@ function onTabChange() {
   refreshCurrent()
 }
 
-async function onPay(order) {
-  acting.value = order.orderNo
+function onPay(order) {
+  payingOrder.value = order
+  payDialogShow.value = true
+}
+
+async function onPayConfirm(payPassword) {
+  if (!payingOrder.value) return
+  acting.value = payingOrder.value.orderNo
   try {
-    await paySecondhandOrder(order.orderNo)
+    await paySecondhandOrder(payingOrder.value.orderNo, payPassword)
+    payDialogShow.value = false
     showSuccessToast('支付成功，等卖家发货')
     refreshCurrent()
   } catch (e) {
@@ -338,10 +352,15 @@ async function onReceipt(order) {
 }
 
 async function onToggleItem(item, status) {
+  if (Number(status) === 1) {
+    // 后端只支持下架；重新上架等同重新发布，避免这里假装成功
+    showToast('暂不支持重新上架，请重新发布该闲置')
+    return
+  }
   acting.value = item.itemId
   try {
     await updateSecondhandItem(item.itemId, { status })
-    showSuccessToast(status === 1 ? '已重新上架' : '已下架')
+    showSuccessToast('已下架')
     refreshCurrent()
   } catch (e) {
     showToast(e.message || '操作失败')

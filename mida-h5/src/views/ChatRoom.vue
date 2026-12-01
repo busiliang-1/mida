@@ -46,7 +46,7 @@
         maxlength="1000"
         placeholder="说点什么…"
       />
-      <van-button size="small" plain icon="add-o" @click="cardPopup = true" />
+      <van-button size="small" plain icon="add-o" @click="moreShow = true" />
       <van-button
         size="small"
         type="primary"
@@ -57,6 +57,36 @@
         发送
       </van-button>
     </div>
+
+    <van-popup v-model:show="moreShow" position="bottom" round>
+      <div class="chat__popup">
+        <div class="chat__popup-title">更多操作</div>
+        <div class="chat__more">
+          <van-button block round plain icon="card" @click="openCardPopup">发送卡片</van-button>
+          <van-button block round plain icon="balance-pay" @click="openTransferPick">转账给成员</van-button>
+        </div>
+        <p class="muted chat__popup-tip">
+          群聊里不再提供"直接转账给对方"，先选人再转账，避免转错人。
+        </p>
+      </div>
+    </van-popup>
+
+    <van-popup v-model:show="transferPickShow" position="bottom" round>
+      <div class="chat__members">
+        <div class="chat__members-title">选择转账对象</div>
+        <div
+          v-for="member in transferCandidates"
+          :key="member.userId"
+          class="chat__member chat__member--clickable"
+          @click="pickPayee(member)"
+        >
+          <div class="chat__member-avatar">{{ (member.nickname || '觅').slice(0, 1) }}</div>
+          <div class="chat__member-name">{{ member.nickname || member.userId }}</div>
+          <van-icon name="arrow" />
+        </div>
+        <p v-if="!transferCandidates.length" class="muted chat__members-tip">群里还没有其他成员</p>
+      </div>
+    </van-popup>
 
     <van-popup v-model:show="cardPopup" position="bottom" round>
       <div class="chat__popup">
@@ -85,15 +115,21 @@
     <van-popup v-model:show="membersShow" position="bottom" round>
       <div class="chat__members">
         <div class="chat__members-title">群成员（{{ members.length }}）</div>
-        <div v-for="member in members" :key="member.userId" class="chat__member">
+        <div
+          v-for="member in members"
+          :key="member.userId"
+          class="chat__member chat__member--clickable"
+          @click="openMember(member)"
+        >
           <div class="chat__member-avatar">{{ (member.nickname || '觅').slice(0, 1) }}</div>
           <div class="chat__member-name">
             {{ member.nickname || member.userId }}
             <van-tag v-if="Number(member.role) === 1" size="mini" plain type="primary">群主</van-tag>
             <van-tag v-if="String(member.userId) === selfId" size="mini" plain>我</van-tag>
           </div>
+          <van-icon name="arrow" />
         </div>
-        <p class="muted chat__members-tip">成员列表来自会话详情接口，进群后自动刷新。</p>
+        <p class="muted chat__members-tip">点成员进个人主页；要转账请用输入框右侧加号选人。</p>
       </div>
     </van-popup>
 
@@ -152,28 +188,43 @@ const membersShow = ref(false)
 const cardShow = ref(false)
 const reportShow = ref(false)
 const peerId = ref('')
+const sessionType = ref(1)
+const moreShow = ref(false)
+const transferPickShow = ref(false)
 
 let socket = null
 let pollTimer = null
 const pollCursor = ref('')
 
+const isGroup = computed(() => Number(sessionType.value) === 2)
+
+// 群聊里"对方"是个伪概念：成员 N 个，右上角菜单不能再挂"查看/转账/拉黑某个对方"，
+// 否则点下去永远作用在成员列表第一个人身上。群聊只留"成员/举报/刷新"，
+// 单聊才出现"看资料/转账/拉黑"。
 const actions = computed(() => {
-  const base = [
-    { name: '查看对方资料', value: 'card', disabled: !peerId.value },
-    { name: '转账给对方', value: 'transfer', disabled: !peerId.value },
-    { name: '群成员', value: 'members' }
-  ]
+  const refresh = { name: socketState.value === 'online' ? '检查连接状态' : '手动刷新消息', value: 'refresh' }
   if (localMode) {
-    base.push({ name: '手动刷新消息', value: 'refresh' })
-    return base
+    return [{ name: '群成员', value: 'members' }, refresh]
+  }
+  if (isGroup.value) {
+    return [
+      { name: '群成员', value: 'members' },
+      { name: '举报当前会话', value: 'report', color: '#ff7d00' },
+      refresh
+    ]
   }
   return [
-    ...base,
-    { name: '举报当前会话', value: 'report', color: '#ff7d00' },
+    { name: '查看对方资料', value: 'card', disabled: !peerId.value },
+    { name: '转账给对方', value: 'transfer', disabled: !peerId.value },
     { name: '拉黑对方', value: 'blacklist', color: '#f53f3f', disabled: !peerId.value },
-    { name: socketState.value === 'online' ? '检查连接状态' : '手动刷新消息', value: 'refresh' }
+    { name: '举报当前会话', value: 'report', color: '#ff7d00' },
+    refresh
   ]
 })
+
+const transferCandidates = computed(() =>
+  members.value.filter((member) => String(member.userId) !== selfId.value)
+)
 
 function normalizeTime(value) {
   return value ? String(value).replace('T', ' ') : ''
@@ -532,6 +583,41 @@ async function onActionSelect(action) {
   }
 }
 
+function openCardPopup() {
+  moreShow.value = false
+  cardPopup.value = true
+}
+
+function openTransferPick() {
+  moreShow.value = false
+  transferPickShow.value = true
+}
+
+function pickPayee(member) {
+  transferPickShow.value = false
+  const payeeId = String(member.userId || '')
+  if (!payeeId) return
+  router.push({
+    path: '/transfer',
+    query: {
+      payeeId,
+      payeeName: member.nickname || `用户 ${payeeId}`,
+      sessionId,
+      scene: 1
+    }
+  })
+}
+
+/** 点成员进个人主页（自己的头像不跳，避免原地打转） */
+function openMember(member) {
+  const userId = String(member.userId || '')
+  if (!userId || userId === selfId.value) {
+    return
+  }
+  membersShow.value = false
+  router.push(`/user/${userId}`)
+}
+
 watch(messages, () => scrollToBottom(), { deep: true })
 
 async function loadSession() {
@@ -556,10 +642,12 @@ async function loadSession() {
       session.title ||
       session.name ||
       (Number(session.type) === 2 ? '搭子群聊' : '会话')
+    sessionType.value = Number(session.type) || 1
     members.value = detail?.members || []
     if (members.value.length) {
       const others = members.value.filter((member) => String(member.userId) !== selfId.value)
-      peerId.value = String(others[0]?.userId || '')
+      // 群聊没有"对方"，peerId 留空，避免菜单/名片作用到随机一个成员
+      peerId.value = isGroup.value ? '' : String(others[0]?.userId || '')
       if (Number(session.type) === 1 && peerId.value) {
         try {
           const data = await getUserCard(peerId.value)
@@ -704,6 +792,17 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   font-size: 14px;
+}
+
+.chat__more {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.chat__member--clickable:active {
+  background: rgba(0, 0, 0, 0.03);
 }
 
 .chat__members-tip {

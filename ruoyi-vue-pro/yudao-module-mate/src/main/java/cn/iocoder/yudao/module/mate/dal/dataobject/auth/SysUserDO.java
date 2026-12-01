@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.*;
 
+import java.time.LocalDateTime;
+
 /**
  * 觅搭 C 端用户 DO（区别于底座 system_users 后台管理员）。
  */
@@ -30,6 +32,12 @@ public class SysUserDO extends BaseDO {
     private String emailCipher;
     /** QQ 邮箱 HMAC-SHA256，用于等值查询 */
     private String emailHash;
+    /** 登录密码摘要（SHA256(phone+password+pepper)），NULL 表示未设置密码、只能用验证码登录 */
+    private String password;
+    private LocalDateTime passwordUpdatedAt;
+    /** 支付密码摘要，NULL 表示未设置，转账/支付时要求先设置 */
+    private String payPassword;
+    private LocalDateTime payPasswordUpdatedAt;
     /** 头像 */
     private String avatarUrl;
     /** 性别 0未知1男2女 */

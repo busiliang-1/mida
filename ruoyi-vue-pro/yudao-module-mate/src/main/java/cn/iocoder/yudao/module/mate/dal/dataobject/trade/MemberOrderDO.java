@@ -35,6 +35,8 @@ public class MemberOrderDO extends BaseDO {
     private String payNo;
     /** 0待支付1支付中2已生效3已退款4已关闭5已失效 */
     private Integer status;
+    /** 支付截止时间：3 分钟未支付自动置 5 已失效 */
+    private LocalDateTime payDeadline;
     private LocalDateTime expireAt;
     private LocalDateTime paidAt;
 }

@@ -249,9 +249,21 @@ public class MomentPostServiceImpl implements MomentPostService {
         return toItems(viewerId, rows);
     }
 
+    @Override
+    public void takedown(Long postId, String reason) {
+        MomentPostDO post = postId == null ? null : momentPostMapper.selectById(postId);
+        if (post == null) {
+            return; // 已删除，幂等
+        }
+        MomentPostDO up = new MomentPostDO();
+        up.setPostId(postId);
+        up.setAuditStatus(AuditStatusEnum.REJECTED.getStatus());
+        up.setPublishStatus(PublishStatusEnum.OFFLINE.getStatus());
+        momentPostMapper.updateById(up);
+    }
+
     /**
-     * 可见性判定。四道闸口按"最便宜的先判"排序：
-     * 作者本人 → 是否已发布 → 仅自己 → 同校。任何一道不过都返回 1004（对外不区分"不存在"和"看不到"，
+     * 可见性判定。四道闸口按"最便宜的先判"排序：     * 作者本人 → 是否已发布 → 仅自己 → 同校。任何一道不过都返回 1004（对外不区分"不存在"和"看不到"，
      * 否则可以靠错误码差异探测私密动态是否存在）。
      */
     private MomentPostDO requireVisible(Long viewerId, Long postId) {

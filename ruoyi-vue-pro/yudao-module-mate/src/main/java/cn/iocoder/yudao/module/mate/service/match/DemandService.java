@@ -22,6 +22,31 @@ public interface DemandService {
     CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType, Integer status);
 
     /**
+     * 广场排序版：sort=latest(默认) / hot(报名人数多优先) / soon(最近开始优先)。
+     * 游标与排序字段绑定，翻页不会重复或漏项。
+     */
+    CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType,
+                                        Integer status, String sort);
+
+    /** 发起者编辑需求：仅审核中/招募中可改，已成团后不允许改（避免改了别人已报名看到的条件） */
+    void updateDemand(Long userId, Long demandId, MateDemandDO patch);
+
+    /** 发起者删除需求：软删 + 关闭，报名记录一并标记关闭 */
+    void deleteDemand(Long userId, Long demandId);
+
+    /**
+     * 平台强制下架（举报查实）：不校验归属，软删 + 关闭 + 报名关闭，
+     * 并给发起人写一条站内提醒说明原因。已删除的需求重复调用幂等返回。
+     */
+    void takedownDemand(Long demandId, String reason);
+
+    /** 报名者退出：招募中/已成团可退，成团后退出一律回到招募中补员 */
+    void quitDemand(Long userId, Long demandId);
+
+    /** 定时任务：对"快到点还没成团"发提醒、对"已过开始时间仍招募中"关闭，返回处理条数 */
+    int scanExpiredDemands();
+
+    /**
      * 用户端查看详情：审核中、已关闭、草稿只允许发起者本人查看；
      * 其他人只能查看已进入广场/已成团/进行中/已结束的需求。
      */

@@ -97,6 +97,14 @@
         </div>
       </template>
     </StateView>
+
+    <PayPasswordDialog
+      v-model:show="payDialogShow"
+      title="闲置支付密码"
+      :amount="item?.price"
+      tip="付款后资金由平台托管，确认收货后结算给卖家；订单 3 分钟内未支付会自动关闭。"
+      @confirm="onPayConfirm"
+    />
   </div>
 </template>
 
@@ -106,6 +114,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showSuccessToast, showToast } from 'vant'
 import StateView from '@/components/StateView.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
 import {
   createSecondhandOrder,
   getSecondhandItem,
@@ -113,7 +122,6 @@ import {
 } from '@/api/secondhand'
 import { createSession } from '@/api/im'
 import { getWallet } from '@/api/trade'
-import { HYBRID_MODE } from '@/api/hybrid'
 import { useUserStore } from '@/stores/user'
 import { AUTH_LEVEL, label as enumLabel } from '@/constants/enums'
 import { SECONDHAND_ITEM_STATUS, categoryTheme } from '@/constants/secondhand'
@@ -129,6 +137,8 @@ const wallet = ref(null)
 const loading = ref(false)
 const error = ref(null)
 const buying = ref(false)
+const payDialogShow = ref(false)
+const pendingOrderNo = ref('')
 
 const theme = computed(() => categoryTheme(item.value?.category))
 const isMine = computed(() => String(item.value?.sellerId) === String(userStore.userId))
@@ -216,30 +226,35 @@ async function onBuy() {
     await showConfirmDialog({
       title: '确认购买',
       message: `${item.value.title}\n从钱包余额支付 ¥${item.value.price}，付款后等待卖家发货`,
-      confirmButtonText: '确认支付'
+      confirmButtonText: '下一步'
     })
   } catch (e) {
     return
   }
 
   buying.value = true
-  let orderNo = ''
   try {
+    // 第一步：锁货建单（3 分钟内有效），第二步才输入支付密码
     const created = await createSecondhandOrder({ itemId: item.value.itemId })
-    const order = created.order
-    orderNo = order.orderNo
-    if (Number(order.status) === 1) {
-      await paySecondhandOrder(order.orderNo)
-    }
-    if (order.offline) {
-      showSuccessToast('下单成功，等待线下确认交易')
-    } else {
-      showSuccessToast('支付成功，等待卖家发货')
-    }
-    router.push('/market/orders?tab=buy')
+    pendingOrderNo.value = created.orderNo
+    payDialogShow.value = true
   } catch (e) {
     showToast(e.message || '下单失败')
-    if (orderNo) router.push('/market/orders?tab=buy')
+  } finally {
+    buying.value = false
+  }
+}
+
+async function onPayConfirm(payPassword) {
+  if (!pendingOrderNo.value) return
+  buying.value = true
+  try {
+    await paySecondhandOrder(pendingOrderNo.value, payPassword)
+    payDialogShow.value = false
+    showSuccessToast('支付成功，等待卖家发货')
+    router.push('/market/orders?tab=buy')
+  } catch (e) {
+    showToast(e.message || '支付失败')
   } finally {
     buying.value = false
   }

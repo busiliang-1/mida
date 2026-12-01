@@ -5,6 +5,7 @@ import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.AuthRecordDO;
 import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
+import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.system.dal.dataobject.oauth2.OAuth2AccessTokenDO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -115,6 +116,63 @@ public class AppAuthController {
     @RequireAuthLevel(1)
     public CommonResult<AuthRecordDO> verificationProgress(@PathVariable("recordId") Long recordId) {
         return success(authService.getAuthRecord(recordId));
+    }
+
+    @GetMapping("/verifications")
+    @Operation(summary = "我的认证记录（历史一直保留，游标分页）")
+    @RequireAuthLevel(1)
+    public CommonResult<CursorResult<AuthRecordDO>> verifications(@RequestParam(required = false) String cursor,
+                                                                  @RequestParam(required = false, defaultValue = "10") Integer size) {
+        return success(CursorResult.of(
+                authService.listVerifications(SecurityFrameworkUtils.getLoginUserId(), cursor, size)));
+    }
+
+    // ==================== 密码登录 / 支付密码 ====================
+
+    public record PasswordLoginReqVO(@NotBlank String phone, @NotBlank String password) {}
+    public record SetPasswordReqVO(String oldPassword, @NotBlank String newPassword) {}
+    public record SetPayPasswordReqVO(String oldPayPassword, @NotBlank String newPayPassword) {}
+    public record PasswordStateRespVO(Boolean set) {}
+
+    @PostMapping("/password-sessions")
+    @Operation(summary = "手机号 + 密码登录（注册仍走短信验证码）")
+    @PermitAll
+    public CommonResult<TokenRespVO> loginByPassword(@Valid @RequestBody PasswordLoginReqVO reqVO) {
+        return success(toTokenResp(authService.loginByPassword(reqVO.phone(), reqVO.password())));
+    }
+
+    @PutMapping("/password")
+    @Operation(summary = "设置/修改登录密码")
+    @RequireAuthLevel(1)
+    public CommonResult<Boolean> setPassword(@Valid @RequestBody SetPasswordReqVO reqVO) {
+        authService.setPassword(SecurityFrameworkUtils.getLoginUserId(),
+                reqVO.oldPassword(), reqVO.newPassword());
+        return success(true);
+    }
+
+    @GetMapping("/password")
+    @Operation(summary = "是否已设置登录密码")
+    @RequireAuthLevel(1)
+    public CommonResult<PasswordStateRespVO> passwordState() {
+        return success(new PasswordStateRespVO(
+                authService.hasPassword(SecurityFrameworkUtils.getLoginUserId())));
+    }
+
+    @GetMapping("/pay-password")
+    @Operation(summary = "是否已设置支付密码")
+    @RequireAuthLevel(1)
+    public CommonResult<PasswordStateRespVO> payPasswordState() {
+        return success(new PasswordStateRespVO(
+                authService.hasPayPassword(SecurityFrameworkUtils.getLoginUserId())));
+    }
+
+    @PostMapping("/pay-password")
+    @Operation(summary = "设置/修改支付密码（6 位数字）")
+    @RequireAuthLevel(1)
+    public CommonResult<Boolean> setPayPassword(@Valid @RequestBody SetPayPasswordReqVO reqVO) {
+        authService.setPayPassword(SecurityFrameworkUtils.getLoginUserId(),
+                reqVO.oldPayPassword(), reqVO.newPayPassword());
+        return success(true);
     }
 
     @GetMapping("/profile")

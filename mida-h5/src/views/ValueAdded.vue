@@ -135,20 +135,30 @@
       <div class="card value-notes">
         <div class="value-block__title">说明</div>
         <ul class="muted">
-          <li>置顶和曝光是增值订单，下单不会从钱包直接扣款。</li>
-          <li>后端没有商品目录接口，价格按后端固定值展示：置顶 6 元、曝光 12 元。</li>
+          <li>置顶和曝光是增值订单，下单后需输入支付密码才会扣款生效。</li>
+          <li>价格以后端固定值为准（置顶 6 元、曝光 12 元），页面仅做展示。</li>
           <li>订单号重复提交会沿用同一单，不会重复扣款。</li>
         </ul>
       </div>
     </div>
+
+    <PayPasswordDialog
+      v-model:show="payDialogShow"
+      title="增值服务支付密码"
+      :amount="order?.amount"
+      tip="支付成功后置顶/曝光权益立即生效。"
+      @confirm="onPayConfirm"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showToast } from 'vant'
+import { showSuccessToast, showToast } from 'vant'
+import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
 import { createValueAddedOrder, getOrderStatus } from '@/api/valueAdded'
+import { payOrder } from '@/api/trade'
 import { VALUE_ADDED_TYPES } from '@/constants/social'
 
 const route = useRoute()
@@ -161,6 +171,7 @@ const submitting = ref(false)
 const statusLoading = ref(false)
 const order = ref(null)
 const orderStatus = ref(0)
+const payDialogShow = ref(false)
 
 const selectedType = computed(() => VALUE_ADDED_TYPES.find((item) => item.type === type.value) || VALUE_ADDED_TYPES[0])
 const statusText = computed(() => {
@@ -188,9 +199,25 @@ async function submit() {
     const result = await createValueAddedOrder({ type: type.value, targetId: targetId.value.trim() })
     order.value = result || null
     orderStatus.value = Number(result?.status || 0)
-    showToast('增值订单已创建')
+    // 建单后立即要求支付密码，避免出现"订单已创建但永远待支付"
+    payDialogShow.value = true
   } catch (e) {
     showToast(e.message || '下单失败')
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function onPayConfirm(payPassword) {
+  if (!order.value?.orderNo) return
+  submitting.value = true
+  try {
+    await payOrder({ orderNo: order.value.orderNo, payPassword })
+    payDialogShow.value = false
+    orderStatus.value = 2
+    showSuccessToast('支付成功，权益已生效')
+  } catch (e) {
+    showToast(e.message || '支付失败')
   } finally {
     submitting.value = false
   }

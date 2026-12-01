@@ -28,4 +28,13 @@ public interface AuthRecordMapper extends BaseMapperX<AuthRecordDO> {
                 .orderByDesc(AuthRecordDO::getRecordId)
                 .last("LIMIT " + (size + 1)));
     }
+
+    /** 我的认证记录：按用户过滤，历史永久可查（"提交认证和认证进度要一直保留"） */
+    default java.util.List<AuthRecordDO> selectByUserCursor(Long userId, Long beforeId, int size) {
+        return selectList(new LambdaQueryWrapperX<AuthRecordDO>()
+                .eq(AuthRecordDO::getUserId, userId)
+                .ltIfPresent(AuthRecordDO::getRecordId, beforeId)
+                .orderByDesc(AuthRecordDO::getRecordId)
+                .last("LIMIT " + (size + 1)));
+    }
 }

@@ -2,6 +2,7 @@ package cn.iocoder.yudao.module.mate.service.auth;
 
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.AuthRecordDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
+import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.system.dal.dataobject.oauth2.OAuth2AccessTokenDO;
 import jakarta.validation.constraints.NotBlank;
 
@@ -18,6 +19,27 @@ public interface AuthService {
 
     /** 手机号登录，签发 C 端令牌 */
     OAuth2AccessTokenDO login(String phone, String code);
+
+    /** 手机号 + 密码登录（注册仍走验证码，密码由用户登录后自行设置） */
+    OAuth2AccessTokenDO loginByPassword(String phone, String password);
+
+    /** 设置/修改登录密码：已设置过必须带旧密码 */
+    void setPassword(Long userId, String oldPassword, String newPassword);
+
+    /** 是否已设置登录密码 */
+    boolean hasPassword(Long userId);
+
+    /** 设置/修改支付密码（6 位数字）：已设置过必须带旧支付密码 */
+    void setPayPassword(Long userId, String oldPayPassword, String newPayPassword);
+
+    /** 是否已设置支付密码 */
+    boolean hasPayPassword(Long userId);
+
+    /** 校验支付密码，未设置抛 5002、不匹配抛 5003 */
+    void verifyPayPassword(Long userId, String rawPayPassword);
+
+    /** 我的认证记录（游标分页，历史一直可查） */
+    CursorPage<AuthRecordDO> listVerifications(Long userId, String cursor, int size);
 
     /** 发送 QQ 邮箱验证码（真实 SMTP） */
     void sendEmailCode(String email);

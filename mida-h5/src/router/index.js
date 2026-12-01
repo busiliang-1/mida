@@ -32,6 +32,7 @@ const routes = [
   { path: '/auth', name: 'authCenter', component: () => import('@/views/AuthCenter.vue'), meta: { level: 1 } },
   { path: '/profile', name: 'profile', component: () => import('@/views/Profile.vue'), meta: { level: 1 } },
   { path: '/profile/edit', name: 'profileEdit', component: () => import('@/views/ProfileEdit.vue'), meta: { level: 1 } },
+  { path: '/security', name: 'security', component: () => import('@/views/Security.vue'), meta: { level: 1 } },
   { path: '/:pathMatch(.*)*', redirect: '/plaza' }
 ]
 

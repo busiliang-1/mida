@@ -58,6 +58,24 @@
       </div>
     </div>
 
+    <div v-if="demand" class="section">
+      <div class="card detail__progress">
+        <div class="detail__section-title">拼单进度</div>
+        <van-progress
+          :percentage="progressPercent"
+          :show-pivot="false"
+          stroke-width="8"
+          :color="progressPercent >= 100 ? '#00b42a' : '#ff7a45'"
+        />
+        <div class="detail__progress-rows">
+          <span class="muted">已拼 {{ progress.joined || demand.joinedCount || 0 }} / {{ progress.need || demand.needCount }} 人</span>
+          <span v-if="progress.lack" class="muted">还差 {{ progress.lack }} 人成团</span>
+          <span v-else class="detail__progress-done">人数已满</span>
+        </div>
+        <p v-if="expiryHint" class="detail__progress-hint">{{ expiryHint }}</p>
+      </div>
+    </div>
+
     <div v-if="demand && isOwner" class="section">
       <div class="card">
         <div class="detail__section-title">报名审核（发起者可见）</div>
@@ -112,6 +130,28 @@
           <van-button v-else-if="closed" type="primary" round plain disabled>需求已关闭</van-button>
           <van-button v-else type="primary" round plain @click="goChat">进入群聊</van-button>
           <van-button
+            v-if="canEdit"
+            size="small"
+            round
+            plain
+            icon="edit"
+            @click="goEdit"
+          >
+            修改
+          </van-button>
+          <van-button
+            v-if="canEdit"
+            size="small"
+            round
+            plain
+            type="danger"
+            icon="delete-o"
+            :loading="deleting"
+            @click="onDelete"
+          >
+            删除
+          </van-button>
+          <van-button
             v-if="Number(demand?.status) === 2"
             size="small"
             round
@@ -161,7 +201,7 @@ import CursorList from '@/components/CursorList.vue'
 import StateView from '@/components/StateView.vue'
 import ReportPopup from '@/components/ReportPopup.vue'
 import ShareToFriendPopup from '@/components/ShareToFriendPopup.vue'
-import { auditSignup, formDemand, getDemand, listSignups, quitDemand, signupDemand } from '@/api/demand'
+import { auditSignup, deleteDemand, formDemand, getDemand, getDemandProgress, listSignups, quitDemand, signupDemand } from '@/api/demand'
 import { getUserCard } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import {
@@ -192,8 +232,25 @@ const shareShow = ref(false)
 const publisher = ref(null)
 const publisherLoading = ref(false)
 const publisherError = ref('')
+const progress = ref({ joined: 0, need: 0, lack: 0, percent: 0 })
+const deleting = ref(false)
 
 const isOwner = computed(() => String(demand.value?.publisherId || '') === String(userStore.userId || ''))
+
+// 只有审核中(1)/招募中(2)能改；成团后改条件会影响已报名的人
+const canEdit = computed(
+  () => isOwner.value && [1, 2].includes(Number(demand.value?.status))
+)
+const progressPercent = computed(() => Number(progress.value.percent || 0))
+const expiryHint = computed(() => {
+  if (!demand.value?.startTime || closed.value) return ''
+  const start = new Date(String(demand.value.startTime).replace(/-/g, '/')).getTime()
+  if (Number.isNaN(start)) return ''
+  const hours = Math.floor((start - Date.now()) / 3600000)
+  if (hours < 0) return '已过开始时间，系统会自动关闭仍未成团的需求'
+  if (hours <= 6) return `距离开始不足 ${Math.max(hours, 1)} 小时，人数不够会提醒发起者`
+  return ''
+})
 
 function openPublisher() {
   if (demand.value?.publisherId) {
@@ -251,11 +308,26 @@ async function load() {
     const data = await getDemand(demandId)
     demand.value = data?.demand || null
     signupStatus.value = data?.signupStatus ?? null
-    await loadPublisher()
+    await Promise.all([loadPublisher(), loadProgress()])
   } catch (e) {
     error.value = e
   } finally {
     loading.value = false
+  }
+}
+
+async function loadProgress() {
+  try {
+    const data = await getDemandProgress(demandId)
+    progress.value = {
+      joined: Number(data?.joinedCount ?? 0),
+      need: Number(data?.needCount ?? 0),
+      lack: Number(data?.lack ?? 0),
+      percent: Number(data?.percent ?? 0)
+    }
+  } catch (e) {
+    // 进度是增强信息，取不到就退回详情里的 joinedCount/needCount
+    progress.value = { joined: 0, need: 0, lack: 0, percent: 0 }
   }
 }
 
@@ -314,6 +386,32 @@ async function onSignup() {
     if (e.code !== 2001) showToast(e.message)
   } finally {
     actionLoading.value = false
+  }
+}
+
+function goEdit() {
+  router.push({ path: '/publish', query: { id: String(demandId) } })
+}
+
+async function onDelete() {
+  try {
+    await showDialog({
+      title: '删除需求',
+      message: '删除后这条需求在广场和其他人那里都会消失，已报名的搭子会收到通知，确认删除？',
+      showCancelButton: true
+    })
+  } catch (e) {
+    return
+  }
+  deleting.value = true
+  try {
+    await deleteDemand(demandId)
+    showSuccessToast('需求已删除')
+    router.replace('/plaza')
+  } catch (e) {
+    showToast(e.message)
+  } finally {
+    deleting.value = false
   }
 }
 

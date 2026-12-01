@@ -30,7 +30,13 @@ public interface TransferService {
     /** 单笔入账（CAS 防重），供定时任务与收款确认复用 */
     boolean settleOne(Long transferId);
 
-    record CreateCmd(Long payeeId, Long sessionId, BigDecimal amount, Integer scene, String remark) {
+    record CreateCmd(Long payeeId, Long sessionId, BigDecimal amount, Integer scene,
+                     String payPassword, String remark) {
+
+        /** 兼容旧调用（无支付密码）：正式流程一律走带 payPassword 的构造 */
+        public CreateCmd(Long payeeId, Long sessionId, BigDecimal amount, Integer scene, String remark) {
+            this(payeeId, sessionId, amount, scene, null, remark);
+        }
     }
 
     record CreateResult(String transferNo, Integer status, LocalDateTime delayUntil) {

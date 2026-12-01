@@ -28,7 +28,12 @@ public class GoodsOrderDO extends BaseDO {
     private Long buyerId;
     private Long sellerId;
     private BigDecimal amount;
-    /** 0待确认1已完成2已取消 */
+    /** 0待支付1已支付待交付2已完成3已取消4已超时关闭，见 GoodsOrderStatusEnum */
     private Integer status;
+    /** 支付截止时间：下单后 3 分钟，超时由定时任务关闭 */
+    private LocalDateTime payDeadline;
+    private String payNo;
+    private LocalDateTime paidAt;
+    private String cancelReason;
     private LocalDateTime finishedAt;
 }

@@ -7,38 +7,70 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * M7 二手 Service。无资金托管：下单只锁货，成交靠线下确认。
+ * M7 二手 Service。
+ * 资金流：下单只锁货 → 3 分钟内必须付款 → 付款成功进入"待交付" → 卖家发货/线下交付 → 买家确认收货完成。
+ * 未付款的订单超时自动关闭并把商品放回在售，避免"锁死商品"。
  */
 public interface GoodsService {
 
     Long publish(Long sellerId, PublishCmd cmd);
 
-    CursorPage<GoodsItem> list(String category, String cursor, int size);
+    CursorPage<GoodsItem> list(ListCmd cmd);
 
+    /** 详情（会累加浏览量） */
     GoodsItem get(Long goodsId);
 
     Integer offShelf(Long sellerId, Long goodsId);
 
+    /** 平台强制下架（举报查实）：不校验归属，待支付订单一并关闭 */
+    void takedown(Long goodsId, String reason);
+
     OrderResult createOrder(Long buyerId, Long goodsId, String idempotencyKey);
 
-    Integer confirm(Long userId, Long orderId);
+    /** 支付成功后由支付中心回调：待支付 → 已支付待交付 */
+    OrderResult payOrder(Long userId, String orderNo, String payNo);
+
+    /** 卖家发货/当面交付 */
+    Integer ship(Long sellerId, String orderNo);
+
+    /** 买家确认收货：商品置为已完成 */
+    Integer receipt(Long buyerId, String orderNo);
+
+    /** 买家主动取消（仅待支付可取消） */
+    Integer cancel(Long buyerId, String orderNo, String reason);
+
+    /** 定时任务：关闭超时未支付订单，返回关闭条数 */
+    int closeTimeoutOrders();
 
     CursorPage<OrderItem> myOrders(Long userId, Integer role, String cursor, int size);
+
+    /** 订单详情（按主键），仅买卖双方可见 */
+    OrderItem getOrder(Long userId, Long orderId);
+
+    /** 订单详情（按单号），仅买卖双方可见 */
+    OrderItem getOrderByNo(Long userId, String orderNo);
 
     /** 某卖家在售的商品（M5 主页复用，只取在售，不暴露已售/已下架） */
     List<GoodsItem> listOnSaleBySeller(Long sellerId, int limit);
 
-    record PublishCmd(String title, String category, BigDecimal price, String description, List<String> images) {
+    record PublishCmd(String title, String category, BigDecimal price, BigDecimal originalPrice,
+                      String itemCondition, String cityCode, String description, List<String> images) {
+    }
+
+    record ListCmd(String category, String cityCode, String keyword, String sort, String cursor,
+                   Integer size, Long mineUserId) {
     }
 
     record GoodsItem(Long goodsId, Long sellerId, String title, String category, BigDecimal price,
-                     String description, List<String> images, Integer status, LocalDateTime createTime) {
+                     BigDecimal originalPrice, String itemCondition, String cityCode, String description,
+                     List<String> images, Integer status, Integer viewCount, LocalDateTime createTime) {
     }
 
-    record OrderResult(String orderNo, Integer status) {
+    record OrderResult(String orderNo, Integer status, BigDecimal amount, LocalDateTime payDeadline) {
     }
 
     record OrderItem(Long orderId, String orderNo, Long goodsId, Long buyerId, Long sellerId,
-                     BigDecimal amount, Integer status, LocalDateTime createTime) {
+                     BigDecimal amount, Integer status, LocalDateTime payDeadline,
+                     LocalDateTime paidAt, LocalDateTime createTime) {
     }
 }

@@ -13,7 +13,6 @@ import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
@@ -36,6 +35,8 @@ import static cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUti
 
 /**
  * M7 二手接口 #65 / #66 / #67 / #68。
+ * 发布字段与前端表单一一对应：标题/售价/原价/分类/成色/交易城市/说明/图片；
+ * 图片可为空（无图降级为纯文字卡），不再因为没传 images 就拒发。
  */
 @Tag(name = "用户端 - 二手交易")
 @RestController
@@ -51,18 +52,23 @@ public class AppGoodsController {
     public record PublishReqVO(@NotBlank @Size(max = 60) String title,
                                @NotBlank @Size(max = 16) String category,
                                @NotNull @DecimalMin("0.01") BigDecimal price,
+                               BigDecimal originalPrice,
+                               @Size(max = 16) String condition,
+                               @Size(max = 12) String cityCode,
                                @Size(max = 1000) String description,
-                               @NotEmpty List<String> images) {
+                               String imageUrl,
+                               List<String> images) {
     }
 
     public record PublishRespVO(Long goodsId, Integer status) {
     }
 
     public record GoodsVO(Long goodsId, Long sellerId, String title, String category, BigDecimal price,
-                          String description, List<String> images, Integer status, LocalDateTime createTime) {
+                          BigDecimal originalPrice, String condition, String cityCode, String description,
+                          List<String> images, Integer status, Integer viewCount, LocalDateTime createTime) {
     }
 
-    public record SellerVO(Long userId, String nickname, Integer authLevel, Integer schoolId) {
+    public record SellerVO(Long userId, String nickname, Integer authLevel, Integer schoolId, Integer creditScore) {
     }
 
     public record DetailRespVO(GoodsVO goods, SellerVO seller) {
@@ -71,7 +77,7 @@ public class AppGoodsController {
     public record OffRespVO(Integer status) {
     }
 
-    public record CreateOrderRespVO(String orderNo, Integer status) {
+    public record CreateOrderRespVO(String orderNo, Integer status, BigDecimal amount, LocalDateTime payDeadline) {
     }
 
     @PostMapping
@@ -79,18 +85,30 @@ public class AppGoodsController {
     @RequireAuthLevel(3)
     public CommonResult<PublishRespVO> publish(@RequestHeader("Idempotency-Key") String idempotencyKey,
                                                @Valid @RequestBody PublishReqVO reqVO) {
+        // imageUrl 是前端单图字段、images 是多图字段，合并后统一入库
+        List<String> images = reqVO.images() == null ? List.of() : reqVO.images();
+        if (images.isEmpty() && reqVO.imageUrl() != null && !reqVO.imageUrl().isBlank()) {
+            images = List.of(reqVO.imageUrl().trim());
+        }
         Long goodsId = goodsService.publish(getLoginUserId(), new GoodsService.PublishCmd(
-                reqVO.title(), reqVO.category(), reqVO.price(), reqVO.description(), reqVO.images()));
+                reqVO.title(), reqVO.category(), reqVO.price(), reqVO.originalPrice(),
+                reqVO.condition(), reqVO.cityCode(), reqVO.description(), images));
         return success(new PublishRespVO(goodsId, 0));
     }
 
     @GetMapping
-    @Operation(summary = "二手列表（分类筛选 + 游标）")
+    @Operation(summary = "二手列表（分类/城市/关键字 + 排序 + 游标；mine=1 只看自己的）")
     @RequireAuthLevel(1)
     public CommonResult<CursorResult<GoodsVO>> list(@RequestParam(required = false) String category,
+                                                    @RequestParam(required = false) String cityCode,
+                                                    @RequestParam(required = false) String keyword,
+                                                    @RequestParam(required = false) String sort,
+                                                    @RequestParam(required = false) Integer mine,
                                                     @RequestParam(required = false) String cursor,
                                                     @RequestParam(required = false, defaultValue = "20") Integer size) {
-        CursorPage<GoodsService.GoodsItem> page = goodsService.list(category, cursor, size);
+        Long mineUserId = Integer.valueOf(1).equals(mine) ? getLoginUserId() : null;
+        CursorPage<GoodsService.GoodsItem> page = goodsService.list(new GoodsService.ListCmd(
+                category, cityCode, keyword, sort, cursor, size, mineUserId));
         List<GoodsVO> list = page.list().stream().map(AppGoodsController::toVO).toList();
         return success(new CursorResult<>(list, page.nextCursor(), page.hasMore()));
     }
@@ -102,7 +120,7 @@ public class AppGoodsController {
         GoodsService.GoodsItem goods = goodsService.get(id);
         SysUserDO seller = authService.getUser(goods.sellerId());
         SellerVO sellerVO = seller == null ? null : new SellerVO(seller.getUserId(), seller.getNickname(),
-                seller.getAuthLevel(), seller.getSchoolId());
+                seller.getAuthLevel(), seller.getSchoolId(), seller.getCreditScore());
         return success(new DetailRespVO(toVO(goods), sellerVO));
     }
 
@@ -115,16 +133,18 @@ public class AppGoodsController {
     }
 
     @PostMapping("/{id}/orders")
-    @Operation(summary = "二手下单（需 L2，乐观锁防重复）")
+    @Operation(summary = "二手下单（需 L2，乐观锁防重复，3 分钟内需完成支付）")
     @RequireAuthLevel(2)
     public CommonResult<CreateOrderRespVO> createOrder(@RequestHeader("Idempotency-Key") String idempotencyKey,
                                                        @PathVariable("id") Long goodsId) {
         GoodsService.OrderResult result = goodsService.createOrder(getLoginUserId(), goodsId, idempotencyKey);
-        return success(new CreateOrderRespVO(result.orderNo(), result.status()));
+        return success(new CreateOrderRespVO(result.orderNo(), result.status(), result.amount(),
+                result.payDeadline()));
     }
 
     private static GoodsVO toVO(GoodsService.GoodsItem item) {
         return new GoodsVO(item.goodsId(), item.sellerId(), item.title(), item.category(), item.price(),
-                item.description(), item.images(), item.status(), item.createTime());
+                item.originalPrice(), item.itemCondition(), item.cityCode(), item.description(),
+                item.images(), item.status(), item.viewCount(), item.createTime());
     }
 }

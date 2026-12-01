@@ -3,15 +3,20 @@ package cn.iocoder.yudao.module.mate.controller.v1.im;
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
 import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
+import cn.iocoder.yudao.module.mate.enums.im.ImSessionTypeEnum;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.im.ImSessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,6 +49,20 @@ public class AppImSessionController {
     }
 
     public record SessionDetailVO(SessionVO session, List<MemberVO> members) {
+    }
+
+    public record CreateReqVO(@NotNull Long targetId, Long demandId, Long matchId) {
+    }
+
+    public record CreateRespVO(Long sessionId, Integer type) {
+    }
+
+    @PostMapping
+    @Operation(summary = "发起单聊（两人之间幂等复用）")
+    @RequireAuthLevel(2)
+    public CommonResult<CreateRespVO> createSession(@Valid @RequestBody CreateReqVO reqVO) {
+        Long sessionId = sessionService.getOrCreateSingleSession(requireLogin(), reqVO.targetId());
+        return success(new CreateRespVO(sessionId, ImSessionTypeEnum.SINGLE.getType()));
     }
 
     @GetMapping

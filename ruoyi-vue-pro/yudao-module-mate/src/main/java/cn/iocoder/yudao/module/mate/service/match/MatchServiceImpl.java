@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateLikeMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateMatchMapper;
 import cn.iocoder.yudao.module.mate.event.MatchCreatedEvent;
+import cn.hutool.core.util.StrUtil;
 import jakarta.annotation.Resource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.geo.Circle;
@@ -25,6 +26,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
@@ -36,6 +38,8 @@ import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PARAM_INVALI
 public class MatchServiceImpl implements MatchService {
 
     private static final int FREE_SWIPE_DAILY_LIMIT = 50;
+    /** 前端未带城市时回落到本地默认城市（西昌），与 C 端首启默认一致 */
+    private static final String DEFAULT_CITY_CODE = "513401";
 
     @Resource
     private MateLikeMapper likeMapper;
@@ -80,7 +84,8 @@ public class MatchServiceImpl implements MatchService {
                 continue;
             }
             double dist = content.getDistance().getValue();
-            list.add(new NearbyUser(uid, u.getNickname(), u.getAuthLevel(), u.getSchoolId(), dist));
+            list.add(new NearbyUser(uid, u.getNickname(), u.getAuthLevel(), u.getSchoolId(), dist,
+                    u.getAvatarUrl(), u.getGender()));
         }
         // 排序：同校优先(1.35) × (认证加权 + 距离衰减)
         Integer mySchool = me == null ? null : me.getSchoolId();
@@ -91,6 +96,62 @@ public class MatchServiceImpl implements MatchService {
             return -(schoolCoef * (authScore + distDecay));
         }));
         return list;
+    }
+
+    @Override
+    public List<NearbyUser> nearbySelf(Long userId, String cityCode, Double radiusKm, Integer gender) {
+        String city = StrUtil.isBlank(cityCode) ? DEFAULT_CITY_CODE : cityCode;
+        // 用"我上次上报的坐标"当圆心：前端不传经纬度，服务端也不能瞎猜
+        List<Point> positions = stringRedisTemplate.opsForGeo().position(geoKey(city), userId.toString());
+        Point self = positions == null || positions.isEmpty() ? null : positions.get(0);
+        if (self == null) {
+            return List.of();
+        }
+        List<NearbyUser> list = nearby(userId, city, self.getX(), self.getY(), radiusKm);
+        if (gender == null) {
+            return list;
+        }
+        return list.stream().filter(n -> Objects.equals(n.gender(), gender)).toList();
+    }
+
+    @Override
+    public List<MatchItem> listMatches(Long userId, String cursor, int size) {
+        int pageSize = size <= 0 ? 20 : Math.min(size, 50);
+        Long beforeId = parseCursor(cursor);
+        List<MateMatchDO> matches = matchMapper.selectByUser(userId, beforeId, pageSize);
+        if (matches.isEmpty()) {
+            return List.of();
+        }
+        return matches.stream().map(m -> {
+            Long peerId = Objects.equals(m.getUserLowId(), userId) ? m.getUserHighId() : m.getUserLowId();
+            SysUserDO peer = sysUserMapper.selectById(peerId);
+            return new MatchItem(m.getMatchId(), peerId,
+                    peer == null ? null : peer.getNickname(),
+                    peer == null ? null : peer.getAvatarUrl(),
+                    peer == null ? null : peer.getAuthLevel(),
+                    peer == null ? null : peer.getSchoolId(),
+                    m.getSessionId(), m.getSource(), m.getCreateTime());
+        }).toList();
+    }
+
+    @Override
+    public int remainSwipeQuota(Long userId) {
+        String quotaKey = "swipe:quota:" + userId + ":" + LocalDate.now();
+        String used = stringRedisTemplate.opsForValue().get(quotaKey);
+        int usedCount = used == null ? 0 : Integer.parseInt(used);
+        return Math.max(FREE_SWIPE_DAILY_LIMIT - usedCount, 0);
+    }
+
+    /** 游标非法一律按"从头开始"，不报 500 */
+    private Long parseCursor(String cursor) {
+        if (StrUtil.isBlank(cursor)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(cursor.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     @Override

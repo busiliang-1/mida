@@ -79,6 +79,9 @@ public class TransferServiceImpl implements TransferService {
         }
         // ② 限额
         assertQuota(payerId, cmd.amount());
+        // ②.5 支付密码：转账属于对外付钱，必须先验支付密码（未设置 5002 / 错误 5003）
+        //      放在风控之前、扣款之前：任何失败都不会动到余额
+        authService.verifyPayPassword(payerId, cmd.payPassword());
         // ③ 风控
         RiskService.RiskResult risk = riskService.evaluate(payerId, cmd.scene(), cmd.amount());
         if (isHighRisk(risk)) {

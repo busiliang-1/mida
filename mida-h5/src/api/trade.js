@@ -4,6 +4,33 @@ export function getWallet() {
   return get('/wallet')
 }
 
+/** 钱包充值：金额 + 支付密码，成功后余额立即到账 */
+export function rechargeWallet(payload) {
+  return post(
+    '/wallet/recharges',
+    { amount: Number(payload.amount), payPassword: payload.payPassword },
+    { idempotent: true, idempotencySignature: `recharge ${payload.amount}` }
+  )
+}
+
+/** 支付记录（会员/增值/二手/充值统一流水） */
+export function listPayRecords({ cursor, size = 10 } = {}) {
+  return get('/payments', { cursor, size })
+}
+
+export function getPayable(orderNo) {
+  return get(`/payments/${orderNo}`)
+}
+
+/** 通用支付：会员/增值/二手/充值都走支付中心，必须带支付密码 */
+export function payOrder(payload) {
+  return post(
+    '/payments',
+    { orderNo: payload.orderNo, payPassword: payload.payPassword },
+    { idempotent: true, idempotencySignature: `pay ${payload.orderNo}` }
+  )
+}
+
 export function createTransfer(payload) {
   return post('/transfers', payload, {
     idempotent: true,

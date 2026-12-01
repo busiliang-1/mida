@@ -2,6 +2,7 @@ package cn.iocoder.yudao.module.mate.service.auth;
 
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.crypto.digest.DigestUtil;
 import cn.iocoder.yudao.framework.common.enums.UserTypeEnum;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.AuthRecordDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
@@ -9,6 +10,7 @@ import cn.iocoder.yudao.module.mate.dal.mysql.auth.AuthRecordMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.enums.AuthEnums;
 import cn.iocoder.yudao.module.mate.framework.crypto.PhoneCryptoService;
+import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.framework.idempotent.core.annotation.Idempotent;
 import cn.iocoder.yudao.module.system.dal.dataobject.oauth2.OAuth2AccessTokenDO;
 import cn.iocoder.yudao.module.system.service.oauth2.OAuth2TokenService;
@@ -38,6 +40,17 @@ public class AuthServiceImpl implements AuthService {
     private static final String MOCK_SMS_CODE = "123456"; // 替身验证码
     private static final String QQ_EMAIL_PATTERN = "^[A-Za-z0-9._%+-]+@(qq\\.com|foxmail\\.com)$";
     private static final String OAUTH2_CLIENT_ID = "default";
+    /**
+     * 密码盐。登录密码与支付密码用不同前缀，保证同一串明文在两类密码下摘要不同，
+     * 避免"登录密码泄露即等于支付密码"。
+     */
+    private static final String LOGIN_PWD_PEPPER = "mida-login-v1";
+    private static final String PAY_PWD_PEPPER = "mida-pay-v1";
+    /** 未认证用户的信用分基线：没有认证就没有分 */
+    private static final int CREDIT_SCORE_UNVERIFIED = 0;
+    /** 学生认证通过后的默认信用分 */
+    private static final int CREDIT_SCORE_STUDENT = 600;
+    private static final int MAX_AUTH_PAGE = 50;
 
     @Resource
     private SysUserMapper sysUserMapper;
@@ -79,7 +92,7 @@ public class AuthServiceImpl implements AuthService {
                 .phoneCipher(phoneCryptoService.encrypt(phone))
                 .phoneHash(phoneHash)
                 .gender(0).authLevel(AuthEnums.AuthLevel.L1.getLevel())
-                .creditScore(600).status(0)
+                .creditScore(CREDIT_SCORE_UNVERIFIED).status(0)
                 .build();
         sysUserMapper.insert(user);
         return user.getUserId();
@@ -95,6 +108,131 @@ public class AuthServiceImpl implements AuthService {
         checkUserStatus(user);
         // 复用芋道 OAuth2 体系签发 C 端（MEMBER）令牌
         return issueToken(user);
+    }
+
+    @Override
+    public OAuth2AccessTokenDO loginByPassword(String phone, String password) {
+        if (StrUtil.isBlank(phone) || StrUtil.isBlank(password)) {
+            // 与"密码错"同码，避免用返回码探测手机号是否存在
+            throw exception(AUTH_PASSWORD_INVALID);
+        }
+        SysUserDO user = sysUserMapper.selectByPhoneHash(phoneCryptoService.hash(phone));
+        if (user == null) {
+            throw exception(AUTH_PASSWORD_INVALID);
+        }
+        if (StrUtil.isBlank(user.getPassword())) {
+            throw exception(AUTH_PASSWORD_NOT_SET);
+        }
+        if (!hashLoginPassword(user.getUserId(), password).equals(user.getPassword())) {
+            throw exception(AUTH_PASSWORD_INVALID);
+        }
+        checkUserStatus(user);
+        return issueToken(user);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void setPassword(Long userId, String oldPassword, String newPassword) {
+        SysUserDO user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw exception(AUTH_USER_NOT_EXISTS);
+        }
+        validateNewPassword(newPassword);
+        // 已设过密码才校验旧密码：首次设置时用户刚用验证码登录，无需旧密码
+        if (StrUtil.isNotBlank(user.getPassword())
+                && !hashLoginPassword(userId, StrUtil.nullToEmpty(oldPassword)).equals(user.getPassword())) {
+            throw exception(AUTH_PASSWORD_INVALID);
+        }
+        SysUserDO update = new SysUserDO();
+        update.setUserId(userId);
+        update.setPassword(hashLoginPassword(userId, newPassword));
+        update.setPasswordUpdatedAt(LocalDateTime.now());
+        sysUserMapper.updateById(update);
+    }
+
+    @Override
+    public boolean hasPassword(Long userId) {
+        SysUserDO user = sysUserMapper.selectById(userId);
+        return user != null && StrUtil.isNotBlank(user.getPassword());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void setPayPassword(Long userId, String oldPayPassword, String newPayPassword) {
+        SysUserDO user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw exception(AUTH_USER_NOT_EXISTS);
+        }
+        if (newPayPassword == null || !newPayPassword.matches("\\d{6}")) {
+            throw exception(PARAM_INVALID); // 支付密码固定 6 位数字
+        }
+        if (StrUtil.isNotBlank(user.getPayPassword())) {
+            verifyPayPassword(userId, oldPayPassword);
+            if (hashPayPassword(userId, oldPayPassword).equals(hashPayPassword(userId, newPayPassword))) {
+                throw exception(PARAM_INVALID); // 新旧支付密码不能相同
+            }
+        }
+        SysUserDO update = new SysUserDO();
+        update.setUserId(userId);
+        update.setPayPassword(hashPayPassword(userId, newPayPassword));
+        update.setPayPasswordUpdatedAt(LocalDateTime.now());
+        sysUserMapper.updateById(update);
+    }
+
+    @Override
+    public boolean hasPayPassword(Long userId) {
+        SysUserDO user = sysUserMapper.selectById(userId);
+        return user != null && StrUtil.isNotBlank(user.getPayPassword());
+    }
+
+    @Override
+    public void verifyPayPassword(Long userId, String rawPayPassword) {
+        SysUserDO user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw exception(AUTH_USER_NOT_EXISTS);
+        }
+        if (StrUtil.isBlank(user.getPayPassword())) {
+            throw exception(PAY_PASSWORD_NOT_SET);
+        }
+        if (rawPayPassword == null || !hashPayPassword(userId, rawPayPassword).equals(user.getPayPassword())) {
+            throw exception(PAY_PASSWORD_INVALID);
+        }
+    }
+
+    @Override
+    public CursorPage<AuthRecordDO> listVerifications(Long userId, String cursor, int size) {
+        int pageSize = size <= 0 ? 10 : Math.min(size, MAX_AUTH_PAGE);
+        Long beforeId = null;
+        if (StrUtil.isNotBlank(cursor)) {
+            try {
+                beforeId = Long.valueOf(cursor);
+            } catch (NumberFormatException ex) {
+                throw exception(PARAM_INVALID);
+            }
+        }
+        var rows = authRecordMapper.selectByUserCursor(userId, beforeId, pageSize);
+        boolean hasMore = rows.size() > pageSize;
+        if (hasMore) {
+            rows = rows.subList(0, pageSize);
+        }
+        String nextCursor = hasMore ? String.valueOf(rows.get(rows.size() - 1).getRecordId()) : null;
+        return new CursorPage<>(rows, nextCursor, hasMore);
+    }
+
+    private void validateNewPassword(String newPassword) {
+        // 6-20 位、不允许纯数字、不允许空白：纯数字留给支付密码，避免两类密码混用
+        if (newPassword == null || newPassword.length() < 6 || newPassword.length() > 20
+                || newPassword.matches("^\\d+$") || StrUtil.containsAny(newPassword, " ", "\t")) {
+            throw exception(PARAM_INVALID);
+        }
+    }
+
+    private String hashLoginPassword(Long userId, String raw) {
+        return DigestUtil.sha256Hex(userId + ":" + raw + ":" + LOGIN_PWD_PEPPER);
+    }
+
+    private String hashPayPassword(Long userId, String raw) {
+        return DigestUtil.sha256Hex(userId + ":" + StrUtil.nullToEmpty(raw) + ":" + PAY_PWD_PEPPER);
     }
 
     @Override
@@ -268,7 +406,7 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    /** 等级只升不降 */
+    /** 等级只升不降；升到 L3 才发信用分（未认证/仅实名默认 0 分） */
     private void upgradeLevel(SysUserDO user, int targetLevel, Integer schoolId) {
         if (user.getAuthLevel() != null && user.getAuthLevel() >= targetLevel) {
             return;
@@ -278,6 +416,9 @@ public class AuthServiceImpl implements AuthService {
         update.setAuthLevel(targetLevel);
         if (schoolId != null) {
             update.setSchoolId(schoolId);
+        }
+        if (targetLevel >= AuthEnums.AuthLevel.L3.getLevel()) {
+            update.setCreditScore(CREDIT_SCORE_STUDENT);
         }
         sysUserMapper.updateById(update);
     }

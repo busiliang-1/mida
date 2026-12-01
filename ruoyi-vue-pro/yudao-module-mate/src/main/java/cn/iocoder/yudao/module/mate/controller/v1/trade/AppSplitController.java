@@ -47,7 +47,8 @@ public class AppSplitController {
     public record PerAmountRespVO(BigDecimal perAmount) {
     }
 
-    public record ConfirmReqVO(@NotNull Boolean confirm) {
+    /** payPassword：付款人（非发起人）必填，一点确认就当场扣款；发起人不扣款可不传 */
+    public record ConfirmReqVO(@NotNull Boolean confirm, String payPassword) {
     }
 
     public record ConfirmRespVO(Integer splitStatus) {
@@ -78,6 +79,7 @@ public class AppSplitController {
     public CommonResult<ConfirmRespVO> confirm(@RequestHeader("Idempotency-Key") String idempotencyKey,
                                                @PathVariable("id") Long id,
                                                @Valid @RequestBody ConfirmReqVO reqVO) {
-        return success(new ConfirmRespVO(splitOrderService.confirm(getLoginUserId(), id, reqVO.confirm())));
+        return success(new ConfirmRespVO(splitOrderService.confirm(getLoginUserId(), id,
+                reqVO.confirm(), reqVO.payPassword())));
     }
 }

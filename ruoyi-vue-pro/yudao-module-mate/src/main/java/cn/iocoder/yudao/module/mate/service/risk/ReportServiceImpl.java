@@ -6,6 +6,9 @@ import cn.iocoder.yudao.module.mate.dal.dataobject.risk.RiskBlacklistDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.risk.RiskReportDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.risk.RiskBlacklistMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.risk.RiskReportMapper;
+import cn.iocoder.yudao.module.mate.service.goods.GoodsService;
+import cn.iocoder.yudao.module.mate.service.match.DemandService;
+import cn.iocoder.yudao.module.mate.service.moment.MomentPostService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
@@ -20,10 +23,22 @@ import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.RESOURCE_STA
 @Service
 public class ReportServiceImpl implements ReportService {
 
+    /** 举报对象类型：1用户 2动态 3会话 4转账 5二手 6搭子需求 */
+    private static final int TARGET_USER = 1;
+    private static final int TARGET_POST = 2;
+    private static final int TARGET_GOODS = 5;
+    private static final int TARGET_DEMAND = 6;
+
     @Resource
     private RiskReportMapper reportMapper;
     @Resource
     private RiskBlacklistMapper blacklistMapper;
+    @Resource
+    private DemandService demandService;
+    @Resource
+    private GoodsService goodsService;
+    @Resource
+    private MomentPostService momentPostService;
 
     @Override
     public Long createReport(Long reporterId, Integer targetType, Long targetId, Integer reason, String evidenceRef) {
@@ -50,9 +65,20 @@ public class ReportServiceImpl implements ReportService {
         up.setReportId(reportId);
         up.setStatus(action == 1 ? 2 : 3);
         reportMapper.updateById(up);
-        // 处置且对象为用户 → 拉黑账号
-        if (action == 1 && report.getTargetType() == 1) {
+        if (action != 1) {
+            return; // 驳回不动被举报内容
+        }
+        // 处置联动：查实即让被举报内容在用户端消失
+        String reason = "举报查实，内容已被平台下架（处理人:" + operator + "）";
+        if (report.getTargetType() == TARGET_USER) {
+            // 1 用户 → 拉黑账号
             addBlacklist(report.getTargetId(), 3, "举报查实:" + operator);
+        } else if (report.getTargetType() == TARGET_DEMAND) {
+            demandService.takedownDemand(report.getTargetId(), reason);
+        } else if (report.getTargetType() == TARGET_GOODS) {
+            goodsService.takedown(report.getTargetId(), reason);
+        } else if (report.getTargetType() == TARGET_POST) {
+            momentPostService.takedown(report.getTargetId(), reason);
         }
     }
 

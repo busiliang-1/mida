@@ -1,4 +1,4 @@
-import { get, post, put } from './request'
+import { del, get, post, put } from './request'
 
 export function sendSmsCode(phone) {
   return post('/auth/sms-codes', { phone }, { idempotent: false })
@@ -26,8 +26,14 @@ export function register(payload) {
   })
 }
 
+/** 验证码登录（注册也走这里：先注册再登录） */
 export function login(payload) {
   return post('/auth/sessions', payload)
+}
+
+/** 账号密码登录：手机号 + 登录密码 */
+export function loginByPassword(payload) {
+  return post('/auth/password-sessions', payload)
 }
 
 export function submitVerification(payload) {
@@ -39,6 +45,33 @@ export function submitVerification(payload) {
 
 export function getVerification(recordId) {
   return get(`/auth/verifications/${recordId}`)
+}
+
+/** 我的认证记录（游标，历史一直保留） */
+export function listVerifications({ cursor, size = 10 } = {}) {
+  return get('/auth/verifications', { cursor, size })
+}
+
+export function getPasswordState() {
+  return get('/auth/password')
+}
+
+export function setLoginPassword(payload) {
+  return put('/auth/password', payload, {
+    idempotent: true,
+    idempotencySignature: `password ${payload.oldPassword || ''}`
+  })
+}
+
+export function getPayPasswordState() {
+  return get('/auth/pay-password')
+}
+
+export function setPayPassword(payload) {
+  return post('/auth/pay-password', payload, {
+    idempotent: true,
+    idempotencySignature: `pay-password ${payload.newPayPassword}`
+  })
 }
 
 export function getProfile() {
@@ -58,4 +91,26 @@ export function getUserCard(userId) {
 
 export function getUserHomepage(userId) {
   return get(`/users/${userId}/homepage`)
+}
+
+export function reportLocation(payload) {
+  return post('/users/location', payload)
+}
+
+export function blockUser(userId) {
+  return post('/blacklists', { blockedUserId: userId }, {
+    idempotent: true,
+    idempotencySignature: `blacklist-add ${userId}`
+  })
+}
+
+export function unblockUser(userId) {
+  return del(`/blacklists/${userId}`, {}, {
+    idempotent: true,
+    idempotencySignature: `blacklist-del ${userId}`
+  })
+}
+
+export function listBlacklist() {
+  return get('/blacklists')
 }

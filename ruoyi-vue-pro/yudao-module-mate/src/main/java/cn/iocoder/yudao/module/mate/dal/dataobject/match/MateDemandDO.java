@@ -37,4 +37,6 @@ public class MateDemandDO extends BaseDO {
     private Integer feeMode;
     /** 状态见 DemandStatusEnum */
     private Integer status;
+    /** 0未提醒 1已提醒（到期仍没人拼 / 快到开始时间还没成团），避免定时任务重复推送 */
+    private Integer remindFlag;
 }

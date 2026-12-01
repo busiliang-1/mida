@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """觅搭 M1/M2/M6 端到端验证（统一 /api/v1 路径 + 幂等键版）。"""
-import json, time, uuid, urllib.request, urllib.error, sys, datetime
+import json, time, uuid, random, urllib.request, urllib.error, sys, datetime
 
 BASE = "http://127.0.0.1:48080"
 PASS, FAIL = [], []
@@ -43,23 +43,37 @@ def register_login(phone, nickname):
     assert reg.get("code") == 0, reg
     return reg["data"], tok
 
+# 每次跑都换一批新数据：固定手机号/学籍报告号会让第二次执行撞"已注册/已绑定/已点赞"，
+# 结果就是第一遍能过、第二遍必红，最后没人再信这个脚本。
+RUN = str(int(time.time()))[-6:] + str(random.randint(100, 999))
+PHONE_A = "138" + "".join(random.choice("0123456789") for _ in range(8))
+PHONE_B = "139" + "".join(random.choice("0123456789") for _ in range(8))
+REPORT_NO = "REPORT-%s" % RUN
+# 身份证必须是 18 位（6 位地区 + 8 位生日 + 4 位顺序），否则后端参数校验直接 1001
+def make_id_card(year):
+    return "110101" + "%d%02d%02d" % (year, random.randint(1, 12), random.randint(1, 28)) \
+        + "%04d" % random.randint(0, 9999)
+
+ID_CARD_A = make_id_card(2000)
+ID_CARD_B = make_id_card(2001)
+
 print("=== 等待服务器 ==="); admin_token = wait_server(); print("就绪")
 
 print("\n=== M1 认证 ===")
-uidA, tokA = register_login("13800000001", "甲同学")
-uidB, tokB = register_login("13800000002", "乙同学")
+uidA, tokA = register_login(PHONE_A, "甲同学")
+uidB, tokB = register_login(PHONE_B, "乙同学")
 check("注册+登录两用户", uidA and uidB and tokA and tokB, f"A={uidA} B={uidB}")
-vA = req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "张三", "idCard": "110101200001011234", "materialDigest": "dA"}, tokA, idem=True)
+vA = req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "张三", "idCard": ID_CARD_A, "materialDigest": uuid.uuid4().hex}, tokA, idem=True)
 check("A实名L2自动通过", vA.get("code") == 0, vA)
 profA = req("GET", "/api/v1/auth/profile", token=tokA)
 check("A升L2", profA.get("data", {}).get("authLevel") == 2, profA.get("data"))
-req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "李四", "idCard": "110101200002022345", "materialDigest": "dB"}, tokB, idem=True)
-vS = req("POST", "/api/v1/auth/verifications", {"authType": 2, "reportNo": "REPORT-2026-001", "materialDigest": "sA"}, tokA, idem=True)
+req("POST", "/api/v1/auth/verifications", {"authType": 1, "realName": "李四", "idCard": ID_CARD_B, "materialDigest": uuid.uuid4().hex}, tokB, idem=True)
+vS = req("POST", "/api/v1/auth/verifications", {"authType": 2, "reportNo": REPORT_NO, "materialDigest": "s" + uuid.uuid4().hex}, tokA, idem=True)
 check("A学校认证转人工", vS.get("code") == 0, vS)
 schoolRecordId = vS.get("data")
 prog = req("GET", f"/api/v1/auth/verifications/{schoolRecordId}", token=tokA)
 check("认证进度查询接口", prog.get("code") == 0 and prog.get("data", {}).get("verifyResult") == 3, prog)
-vDup = req("POST", "/api/v1/auth/verifications", {"authType": 2, "reportNo": "REPORT-2026-001", "materialDigest": "x"}, tokB, idem=True)
+vDup = req("POST", "/api/v1/auth/verifications", {"authType": 2, "reportNo": REPORT_NO, "materialDigest": "x" + uuid.uuid4().hex}, tokB, idem=True)
 check("重复报告编号被拒", vDup.get("code") == 2002001, vDup)
 
 print("\n=== M2 需求/报名/成团 ===")

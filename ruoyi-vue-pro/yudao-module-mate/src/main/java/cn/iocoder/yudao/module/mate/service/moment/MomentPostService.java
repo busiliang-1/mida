@@ -57,4 +57,10 @@ public interface MomentPostService {
 
     /** 取某人的发布列表（主页用）；onlyPublished=true 时只给已发布 */
     List<PostItem> listByUser(Long viewerId, Long userId, boolean onlyPublished, int limit);
+
+    /**
+     * 平台强制下架（举报查实）：审核态置"驳回"、发布态置"未发布"，
+     * 信息流/详情/评论全部不再可见。重复调用幂等。
+     */
+    void takedown(Long postId, String reason);
 }

@@ -2,7 +2,10 @@ package cn.iocoder.yudao.module.mate.controller.v1.trade;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
+import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
+import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.trade.MemberOrderService;
+import cn.iocoder.yudao.module.mate.service.trade.PaymentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
@@ -36,6 +40,8 @@ public class AppPaymentController {
 
     @Resource
     private MemberOrderService memberOrderService;
+    @Resource
+    private PaymentService paymentService;
 
     public record CallbackReqVO(@NotBlank String event_id, @NotBlank String order_no,
                                 @NotBlank String trade_no, @NotNull BigDecimal amount,
@@ -76,5 +82,46 @@ public class AppPaymentController {
     @RequireAuthLevel(1)
     public CommonResult<OrderStatusRespVO> getOrderStatus(@PathVariable("no") String no) {
         return success(new OrderStatusRespVO(memberOrderService.getOrderStatus(getLoginUserId(), no)));
+    }
+
+    // ==================== 支付中心 ====================
+
+    public record PayReqVO(@NotBlank String orderNo, @NotBlank String payPassword) {}
+
+    public record PayRespVO(String orderNo, String payNo, BigDecimal amount, Integer orderStatus, String title) {}
+
+    public record PayableRespVO(String orderNo, String title, BigDecimal amount, Integer orderType,
+                                Integer status, LocalDateTime payDeadline) {}
+
+    public record PayRecordVO(String payNo, String orderNo, Integer orderType, String title,
+                             BigDecimal amount, LocalDateTime paidAt) {}
+
+    @PostMapping("/api/v1/payments")
+    @Operation(summary = "支付订单（校验支付密码，成功后立即生效并生成支付记录）")
+    @RequireAuthLevel(1)
+    public CommonResult<PayRespVO> pay(@Valid @RequestBody PayReqVO reqVO) {
+        PaymentService.PayResult r = paymentService.pay(getLoginUserId(), reqVO.orderNo(), reqVO.payPassword());
+        return success(new PayRespVO(r.orderNo(), r.payNo(), r.amount(), r.orderStatus(), r.title()));
+    }
+
+    @GetMapping("/api/v1/payments")
+    @Operation(summary = "我的支付记录（游标分页）")
+    @RequireAuthLevel(1)
+    public CommonResult<CursorResult<PayRecordVO>> records(@RequestParam(required = false) String cursor,
+                                                           @RequestParam(required = false, defaultValue = "20") Integer size) {
+        CursorPage<PaymentService.PayRecord> page = paymentService.listRecords(getLoginUserId(), cursor, size);
+        return success(new CursorResult<>(page.list().stream()
+                .map(r -> new PayRecordVO(r.payNo(), r.orderNo(), r.orderType(), r.title(),
+                        r.amount(), r.paidAt()))
+                .toList(), page.nextCursor(), page.hasMore()));
+    }
+
+    @GetMapping("/api/v1/payments/{orderNo}")
+    @Operation(summary = "支付前查询：金额 / 标题 / 状态 / 剩余支付时间")
+    @RequireAuthLevel(1)
+    public CommonResult<PayableRespVO> payable(@PathVariable("orderNo") String orderNo) {
+        PaymentService.PayableOrder o = paymentService.getPayable(getLoginUserId(), orderNo);
+        return success(new PayableRespVO(o.orderNo(), o.title(), o.amount(), o.orderType(),
+                o.status(), o.payDeadline()));
     }
 }
