@@ -7,6 +7,9 @@ import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.mate.service.im.ImBlacklistService;
 import cn.iocoder.yudao.module.mate.service.match.MatchService;
+import cn.iocoder.yudao.module.mate.service.user.CreditService;
+import cn.iocoder.yudao.module.mate.service.user.UserRelationService;
+import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
@@ -20,7 +23,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.framework.common.pojo.CommonResult.success;
@@ -45,6 +51,10 @@ public class AppUserController {
     private MatchService matchService;
     @Resource
     private ImBlacklistService blacklistService;
+    @Resource
+    private UserRelationService userRelationService;
+    @Resource
+    private CreditService creditService;
 
     public record ProfileVO(Long userId, String nickname, String avatarUrl, Integer authLevel,
                             Integer schoolId, Integer creditScore, Integer gender) {
@@ -57,7 +67,16 @@ public class AppUserController {
     }
 
     public record CardVO(Long userId, String nickname, String avatarUrl, Integer authLevel, Integer schoolId,
-                         Integer creditScore, Integer gender, Boolean blocked) {
+                         Integer creditScore, Integer gender, Boolean blocked,
+                         // 关系状态：我关注他 / 他关注我 / 互关=搭子
+                         Boolean following, Boolean followedBy, Boolean mutual) {
+    }
+
+    public record UserBriefVO(Long userId, String nickname, String avatarUrl, Integer authLevel, Integer gender,
+                              Boolean following, Boolean followedBy, Boolean mutual, Boolean blocked) {
+    }
+
+    public record UserBriefPageVO(List<UserBriefVO> list, String nextCursor, Boolean hasMore) {
     }
 
     @GetMapping("/profile")
@@ -93,9 +112,53 @@ public class AppUserController {
         if (user == null) {
             throw exception(AUTH_USER_NOT_EXISTS);
         }
+        UserRelationService.UserBrief brief = userRelationService.detail(me, id);
         return success(new CardVO(user.getUserId(), user.getNickname(), user.getAvatarUrl(),
                 user.getAuthLevel(), user.getSchoolId(), user.getCreditScore(), user.getGender(),
-                blacklistService.isBlockedBetween(me, id)));
+                blacklistService.isBlockedBetween(me, id),
+                brief.following(), brief.followedBy(), brief.mutual()));
+    }
+
+    @GetMapping("/credit")
+    @Operation(summary = "我的信用分详情（分数/等级/变动明细/规则）")
+    @RequireAuthLevel(1)
+    public CommonResult<CreditService.CreditDetail> credit(
+            @RequestParam(value = "cursor", required = false) String cursor,
+            @RequestParam(value = "size", required = false, defaultValue = "20") Integer size) {
+        return success(creditService.getDetail(getLoginUserId(), cursor, size));
+    }
+
+    @GetMapping("/search")
+    @Operation(summary = "搜索用户（昵称模糊 / 用户ID精确）")
+    @RequireAuthLevel(2)
+    public CommonResult<UserBriefPageVO> search(@RequestParam("keyword") String keyword,
+                                                @RequestParam(value = "cursor", required = false) String cursor,
+                                                @RequestParam(value = "size", required = false, defaultValue = "20") Integer size) {
+        return success(toPage(userRelationService.search(getLoginUserId(), keyword, cursor, size)));
+    }
+
+    @GetMapping("/following")
+    @Operation(summary = "我关注的人")
+    @RequireAuthLevel(2)
+    public CommonResult<UserBriefPageVO> following(@RequestParam(value = "cursor", required = false) String cursor,
+                                                   @RequestParam(value = "size", required = false, defaultValue = "20") Integer size) {
+        return success(toPage(userRelationService.listFollowing(getLoginUserId(), cursor, size)));
+    }
+
+    @GetMapping("/followers")
+    @Operation(summary = "关注我的人")
+    @RequireAuthLevel(2)
+    public CommonResult<UserBriefPageVO> followers(@RequestParam(value = "cursor", required = false) String cursor,
+                                                   @RequestParam(value = "size", required = false, defaultValue = "20") Integer size) {
+        return success(toPage(userRelationService.listFollowers(getLoginUserId(), cursor, size)));
+    }
+
+    private UserBriefPageVO toPage(CursorPage<UserRelationService.UserBrief> page) {
+        List<UserBriefVO> list = page.list().stream()
+                .map(b -> new UserBriefVO(b.userId(), b.nickname(), b.avatarUrl(), b.authLevel(), b.gender(),
+                        b.following(), b.followedBy(), b.mutual(), b.blocked()))
+                .toList();
+        return new UserBriefPageVO(list, page.nextCursor(), page.hasMore());
     }
 
     private SysUserDO requireUser() {

@@ -28,6 +28,24 @@ public interface ImSessionService {
     /** 成团建群，幂等：同一 demandId 只建一个会话 */
     Long createGroupSession(Long demandId, Long ownerId, List<Long> memberIds);
 
+    /** 手动建群（建群者即群主，role=1），群名 2-20 字，至少含建群者之外 1 人 */
+    Long createCustomGroup(Long ownerId, String name, List<Long> memberIds);
+
+    /** 拉人进群：任意群成员都可拉，已在内的人静默跳过；返回实际新增人数 */
+    int addMembers(Long operatorId, Long sessionId, List<Long> userIds);
+
+    /** 踢人出群：仅群主可操作，且不能用它踢自己（退群走 quitSession） */
+    void removeMember(Long operatorId, Long sessionId, Long targetUserId);
+
+    /** 修改群名：仅群主 */
+    void renameGroup(Long operatorId, Long sessionId, String name);
+
+    /** 退群：普通成员直接退出；群主必须先把群解散，避免群主走了没人能管 */
+    void quitGroup(Long userId, Long sessionId);
+
+    /** 解散群：仅群主，解散后会话对所有人不可见 */
+    void dissolveGroup(Long operatorId, Long sessionId);
+
     /** 非会话成员抛 1004 */
     void assertMember(Long userId, Long sessionId);
 
@@ -37,7 +55,11 @@ public interface ImSessionService {
     void markRead(Long userId, Long sessionId, Long seq);
 
     record SessionItem(Long sessionId, Integer type, Long demandId, Long matchId, Integer memberCount,
-                       Long maxSequence, Integer status, LocalDateTime lastActiveTime, Long unreadCount) {
+                       Long maxSequence, Integer status, LocalDateTime lastActiveTime, Long unreadCount,
+                       // 以下为会话列表展示用：单聊的对方信息、最后一条消息摘要、是否陌生人
+                       Long peerUserId, String peerNickname, String peerAvatarUrl, Integer peerAuthLevel,
+                       Long lastSenderId, String lastSenderNickname, String lastContent, Boolean stranger,
+                       String name) {
     }
 
     record MemberItem(Long userId, Integer role, Long lastReadSeq) {

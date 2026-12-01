@@ -92,7 +92,7 @@ import { showSuccessToast, showToast } from 'vant'
 import CityPicker from '@/components/CityPicker.vue'
 import { createDemand, getDemand, updateDemand } from '@/api/demand'
 import { ACTIVITY_TYPES } from '@/constants/enums'
-import { cityNameOf } from '@/constants/cities'
+import { cityNameOf } from '@/constants/regions'
 
 const router = useRouter()
 const route = useRoute()

@@ -125,7 +125,7 @@ import { getWallet } from '@/api/trade'
 import { useUserStore } from '@/stores/user'
 import { AUTH_LEVEL, label as enumLabel } from '@/constants/enums'
 import { SECONDHAND_ITEM_STATUS, categoryTheme } from '@/constants/secondhand'
-import { CITIES } from '@/constants/cities'
+import { ALL_CITIES } from '@/constants/regions'
 
 const route = useRoute()
 const router = useRouter()
@@ -147,7 +147,7 @@ const itemStatusText = computed(() => enumLabel(SECONDHAND_ITEM_STATUS, item.val
 
 function cityText(code) {
   if (!code) return '同城'
-  const city = CITIES.find((item) => item.code === String(code))
+  const city = ALL_CITIES.find((item) => item.code === String(code))
   return city ? city.name : '其他城市'
 }
 

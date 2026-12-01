@@ -27,23 +27,6 @@
       </button>
     </div>
 
-    <div class="plaza__market" @click="router.push('/market')">
-      <div class="plaza__market-icon">
-        <van-icon name="shop-o" />
-      </div>
-      <div class="plaza__market-text">
-        <strong>二手市场</strong>
-        <span>教材、数码、运动装备，同城面交</span>
-      </div>
-      <div class="plaza__market-tags">
-        <span>教材</span>
-        <span>数码</span>
-        <span>运动</span>
-        <span>生活</span>
-      </div>
-      <span class="plaza__market-go">去逛逛 <van-icon name="arrow" /></span>
-    </div>
-
     <div class="plaza__types">
       <button
         type="button"
@@ -64,14 +47,50 @@
         <van-icon :name="typeMeta(type).icon" />
         {{ type }}
       </button>
+      <button
+        type="button"
+        class="plaza__type"
+        :class="{ 'plaza__type--active': isMarket }"
+        @click="toggleMarket"
+      >
+        <van-icon name="shop-o" />
+        二手
+      </button>
     </div>
 
     <div class="plaza__section-head">
-      <span class="plaza__section-title">正在招募</span>
-      <span class="plaza__section-note">同城 · 实时更新</span>
+      <span class="plaza__section-title">{{ isMarket ? '在售闲置' : '正在招募' }}</span>
+      <span class="plaza__section-note">{{ isMarket ? '同城 · 面交更放心' : '同城 · 实时更新' }}</span>
     </div>
 
-    <div class="section plaza__list">
+    <div v-if="isMarket" class="section plaza__list">
+      <CursorList
+        ref="marketListRef"
+        :fetcher="fetchMarketPage"
+        row-key="goodsId"
+        :columns="2"
+        empty-text="这个城市还没有在售的闲置"
+      >
+        <template #item="{ item }">
+          <div class="card goods-card" @click="router.push(`/market/${item.goodsId}`)">
+            <div class="goods-card__cover">
+              <img v-if="item.imageUrl" :src="item.imageUrl" :alt="item.title" />
+              <van-icon v-else name="photo-o" />
+            </div>
+            <div class="goods-card__title">{{ item.title }}</div>
+            <div class="goods-card__foot">
+              <span class="goods-card__price">￥{{ item.price }}</span>
+              <span class="muted">{{ item.category || '闲置' }}</span>
+            </div>
+          </div>
+        </template>
+      </CursorList>
+      <div class="plaza__more" @click="router.push('/market')">
+        进入二手市场，看全部闲置 <van-icon name="arrow" />
+      </div>
+    </div>
+
+    <div v-else class="section plaza__list">
       <CursorList
         ref="listRef"
         :fetcher="fetchPage"
@@ -130,13 +149,14 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { listSecondhandItems } from '@/api/secondhand'
 import { showToast } from 'vant'
 import CursorList from '@/components/CursorList.vue'
 import CityPicker from '@/components/CityPicker.vue'
 import TabBar from '@/components/TabBar.vue'
 import { pageDemands } from '@/api/demand'
 import { useUserStore } from '@/stores/user'
-import { cityNameOf } from '@/constants/cities'
+import { cityNameOf } from '@/constants/regions'
 import {
   ACTIVITY_TYPES,
   AUTH_LEVEL,
@@ -161,6 +181,11 @@ const cityCode = ref('')
 const cityPicker = ref(false)
 const activityType = ref('')
 const listRef = ref(null)
+const marketListRef = ref(null)
+
+// 二手单独占用一个"分类"位：它不属于活动类型，但必须和运动/学习这些同级出现
+const MARKET_TYPE = '二手'
+const isMarket = computed(() => activityType.value === MARKET_TYPE)
 
 const levelText = computed(() => enumLabel(AUTH_LEVEL, userStore.authLevel))
 const cityLabel = computed(() => cityNameOf(cityCode.value))
@@ -168,6 +193,20 @@ const cityLabel = computed(() => cityNameOf(cityCode.value))
 function onSelectCity({ code }) {
   cityCode.value = code
   listRef.value?.refresh()
+  marketListRef.value?.refresh()
+}
+
+function fetchMarketPage({ cursor, size }) {
+  return listSecondhandItems({ cursor, size, cityCode: cityCode.value || undefined })
+}
+
+function toggleMarket() {
+  activityType.value = isMarket.value ? '' : MARKET_TYPE
+  if (isMarket.value) {
+    marketListRef.value?.refresh()
+  } else {
+    listRef.value?.refresh()
+  }
 }
 
 function isMine(item) {
@@ -184,6 +223,7 @@ function fetchPage({ cursor, size }) {
 }
 
 function toggleType(type) {
+  // 从"二手"切回活动类型时，需求列表才有意义
   activityType.value = activityType.value === type ? '' : type
   listRef.value?.refresh()
 }
@@ -736,5 +776,64 @@ function onPublish() {
   .plaza__fab {
     right: 14px;
   }
+}
+.plaza__more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 10px;
+  font-size: 13px;
+  color: var(--mida-primary-deep);
+}
+
+.goods-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+}
+
+.goods-card__cover {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f5f6f8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #c8ccd4;
+  font-size: 26px;
+}
+
+.goods-card__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.goods-card__title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.goods-card__foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.goods-card__price {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--mida-primary-deep);
 }
 </style>

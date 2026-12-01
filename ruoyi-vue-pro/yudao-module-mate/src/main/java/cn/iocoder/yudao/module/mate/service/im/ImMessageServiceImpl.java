@@ -33,6 +33,8 @@ import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.CONTENT_AUDI
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PARAM_INVALID;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.RESOURCE_OWNER_MISMATCH;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.RESOURCE_STATUS_INVALID;
+import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
+import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 
 /**
  * M3 消息实现。并发与幂等设计：
@@ -64,6 +66,8 @@ public class ImMessageServiceImpl implements ImMessageService {
     private ImCardService cardService;
     @Resource
     private SensitiveWordService sensitiveWordService;
+    @Resource
+    private AuthService authService;
     @Resource
     private ImPushService pushService;
     @Resource
@@ -247,6 +251,9 @@ public class ImMessageServiceImpl implements ImMessageService {
         payload.put("messageId", message.getMessageId());
         payload.put("seq", message.getSeq());
         payload.put("senderId", message.getSenderId());
+        SysUserDO senderUser = safeUser(message.getSenderId());
+        payload.put("senderNickname", senderUser == null ? null : senderUser.getNickname());
+        payload.put("senderAvatarUrl", senderUser == null ? null : senderUser.getAvatarUrl());
         payload.put("contentType", message.getContentType());
         payload.put("content", message.getContent());
         payload.put("cardType", message.getCardType());
@@ -291,9 +298,24 @@ public class ImMessageServiceImpl implements ImMessageService {
     }
 
     private MessageItem toItem(ImMessageDO message) {
+        SysUserDO sender = safeUser(message.getSenderId());
         return new MessageItem(message.getMessageId(), message.getSessionId(), message.getSeq(),
                 message.getSenderId(), message.getContentType(), message.getContent(),
-                message.getCardType(), message.getBizNo(), message.getStatus(), message.getCreateTime());
+                message.getCardType(), message.getBizNo(), message.getStatus(), message.getCreateTime(),
+                sender == null ? null : sender.getNickname(),
+                sender == null ? null : sender.getAvatarUrl());
+    }
+
+    /** 发信人信息取不到时不能让整页历史消息失败，昵称留空交给前端兜底 */
+    private SysUserDO safeUser(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        try {
+            return authService.getUser(userId);
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     /** 游标非法（非数字）按"从头"处理；seq 游标语义为"取更早的一页" */

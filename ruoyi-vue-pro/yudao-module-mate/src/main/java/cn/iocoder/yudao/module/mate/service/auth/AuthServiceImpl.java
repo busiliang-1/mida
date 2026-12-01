@@ -25,11 +25,15 @@ import java.util.concurrent.TimeUnit;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.*;
+import java.time.Duration;
+import cn.iocoder.yudao.module.mate.service.user.CreditService;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * M1 用户与认证 Service 实现。
  * 外部核验均为替身：实名要素恒通过（格式校验），学籍转人工审核。业务状态机真实。
  */
+@Slf4j
 @Service
 @Validated
 public class AuthServiceImpl implements AuthService {
@@ -38,6 +42,12 @@ public class AuthServiceImpl implements AuthService {
     private static final String EMAIL_KEY_PREFIX = "mate:email:";
     private static final String EMAIL_SEND_LOCK_PREFIX = "mate:email:send:";
     private static final String MOCK_SMS_CODE = "123456"; // 替身验证码
+    /** 支付密码连续错误计数 / 冻结标记：达到 5 次冻结 1 小时 */
+    private static final String PAY_FAIL_KEY_PREFIX = "mate:pay:pwd:fail:";
+    private static final String PAY_FREEZE_KEY_PREFIX = "mate:pay:pwd:freeze:";
+    private static final int PAY_FAIL_LIMIT = 5;
+    private static final Duration PAY_FAIL_WINDOW = Duration.ofHours(1);
+    private static final Duration PAY_FREEZE_DURATION = Duration.ofHours(1);
     private static final String QQ_EMAIL_PATTERN = "^[A-Za-z0-9._%+-]+@(qq\\.com|foxmail\\.com)$";
     private static final String OAUTH2_CLIENT_ID = "default";
     /**
@@ -64,6 +74,8 @@ public class AuthServiceImpl implements AuthService {
     private MateMailService mateMailService;
     @Resource
     private OAuth2TokenService oauth2TokenService;
+    @Resource
+    private CreditService creditService;
 
     @Override
     public void sendSmsCode(String phone) {
@@ -187,6 +199,10 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void verifyPayPassword(Long userId, String rawPayPassword) {
+        // 冻结期内连密码正确也不放行，否则冻结形同虚设
+        if (getPayFreezeSeconds(userId) > 0) {
+            throw exception(PAY_PASSWORD_FROZEN);
+        }
         SysUserDO user = sysUserMapper.selectById(userId);
         if (user == null) {
             throw exception(AUTH_USER_NOT_EXISTS);
@@ -195,7 +211,66 @@ public class AuthServiceImpl implements AuthService {
             throw exception(PAY_PASSWORD_NOT_SET);
         }
         if (rawPayPassword == null || !hashPayPassword(userId, rawPayPassword).equals(user.getPayPassword())) {
+            int fails = increasePayFail(userId);
+            if (fails >= PAY_FAIL_LIMIT) {
+                // 第 5 次错误立即冻结并要求重新计时，计数清零避免"解冻后一次就再冻"
+                stringRedisTemplate.opsForValue().set(PAY_FREEZE_KEY_PREFIX + userId, "1", PAY_FREEZE_DURATION);
+                stringRedisTemplate.delete(PAY_FAIL_KEY_PREFIX + userId);
+                // 独立事务记账，随后抛异常回滚外层也不影响这条流水
+                creditService.change(userId, -10, CreditService.BIZ_PAY_FROZEN,
+                        "支付密码连续错误 5 次，账号支付功能被冻结 1 小时");
+                throw exception(PAY_PASSWORD_FROZEN);
+            }
             throw exception(PAY_PASSWORD_INVALID);
+        }
+        // 输对一次就清零，避免"前几天错过几次"把今天的正确密码也拖进冻结
+        stringRedisTemplate.delete(PAY_FAIL_KEY_PREFIX + userId);
+    }
+
+    @Override
+    public long getPayFreezeSeconds(Long userId) {
+        if (userId == null) {
+            return 0L;
+        }
+        try {
+            Long seconds = stringRedisTemplate.getExpire(PAY_FREEZE_KEY_PREFIX + userId, TimeUnit.SECONDS);
+            return seconds == null || seconds < 0 ? 0L : seconds;
+        } catch (RuntimeException ex) {
+            // Redis 抖动不能让支付密码校验直接 500，降级成未冻结由密码校验兜底
+            log.warn("[getPayFreezeSeconds][userId({}) Redis 不可用，按未冻结处理]", userId, ex);
+            return 0L;
+        }
+    }
+
+    @Override
+    public int getPayFailCount(Long userId) {
+        if (userId == null) {
+            return 0;
+        }
+        try {
+            String value = stringRedisTemplate.opsForValue().get(PAY_FAIL_KEY_PREFIX + userId);
+            if (StrUtil.isBlank(value)) {
+                return 0;
+            }
+            return Integer.parseInt(value);
+        } catch (RuntimeException ex) {
+            return 0;
+        }
+    }
+
+    /** 首次失败时给计数 key 设窗口期，窗口内累计；返回累计次数 */
+    private int increasePayFail(Long userId) {
+        try {
+            String key = PAY_FAIL_KEY_PREFIX + userId;
+            Long fails = stringRedisTemplate.opsForValue().increment(key);
+            if (fails != null && fails == 1L) {
+                stringRedisTemplate.expire(key, PAY_FAIL_WINDOW);
+            }
+            return fails == null ? 1 : fails.intValue();
+        } catch (RuntimeException ex) {
+            // 计数不可用时按 1 次算：本次仍然判密码错误，只是冻结可能推迟
+            log.warn("[increasePayFail][userId({}) 计数失败]", userId, ex);
+            return 1;
         }
     }
 
@@ -406,7 +481,7 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    /** 等级只升不降；升到 L3 才发信用分（未认证/仅实名默认 0 分） */
+    /** 等级只升不降；实名通过(L2)即建立基础信用 600 分，学校认证(L3)不再重复加 */
     private void upgradeLevel(SysUserDO user, int targetLevel, Integer schoolId) {
         if (user.getAuthLevel() != null && user.getAuthLevel() >= targetLevel) {
             return;
@@ -417,7 +492,10 @@ public class AuthServiceImpl implements AuthService {
         if (schoolId != null) {
             update.setSchoolId(schoolId);
         }
-        if (targetLevel >= AuthEnums.AuthLevel.L3.getLevel()) {
+        // 需求：实名通过后默认 600 分。只在当前仍是 0 分时初始化，
+        // 避免以后补认证把用户已经涨/扣过的分数重置回 600。
+        if (targetLevel >= AuthEnums.AuthLevel.L2.getLevel()
+                && (user.getCreditScore() == null || user.getCreditScore() == 0)) {
             update.setCreditScore(CREDIT_SCORE_STUDENT);
         }
         sysUserMapper.updateById(update);

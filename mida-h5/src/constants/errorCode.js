@@ -24,6 +24,13 @@ export const BIZ_ERRORS = {
   3003: { message: '触发风控拦截，请稍后再试', action: ERROR_ACTIONS.RISK, level: 1 },
   4001: { message: '内容命中敏感词，请修改后重试', action: ERROR_ACTIONS.CONTENT, level: 1 },
   5001: { message: '支付回调验签失败', action: ERROR_ACTIONS.SILENT, level: 2 },
+  // 5003/5006 由支付密码弹窗自己展示（还能提示剩余次数），这里静默避免双重提示
+  5002: { message: '请先设置支付密码', action: ERROR_ACTIONS.SILENT, level: 1 },
+  5003: { message: '支付密码错误', action: ERROR_ACTIONS.SILENT, level: 1 },
+  5004: { message: '订单已超时关闭，请重新下单', action: ERROR_ACTIONS.REFRESH, level: 1 },
+  5005: { message: '订单已支付，请勿重复支付', action: ERROR_ACTIONS.REFRESH, level: 1 },
+  5006: { message: '支付密码连续错误 5 次，支付功能已冻结 1 小时', action: ERROR_ACTIONS.SILENT, level: 2 },
+  5007: { message: '请先完成实名认证后再使用支付功能', action: ERROR_ACTIONS.VERIFY, level: 1 },
   1001001: { message: '用户不存在', action: ERROR_ACTIONS.FIELD, level: 1 },
   1001005: { message: '该QQ邮箱尚未绑定手机号，请先绑定', action: ERROR_ACTIONS.SILENT, level: 1 },
   1001006: { message: '该QQ邮箱已绑定其他账号', action: ERROR_ACTIONS.SILENT, level: 1 },

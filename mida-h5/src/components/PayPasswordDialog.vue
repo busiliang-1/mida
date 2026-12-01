@@ -22,6 +22,20 @@
         </div>
       </template>
 
+      <template v-else-if="frozen">
+        <div class="pay-dialog__frozen">
+          <van-icon name="warning-o" size="22" color="#ee0a24" />
+          <div>
+            <div class="pay-dialog__frozen-title">账号已冻结支付功能</div>
+            <p class="muted">
+              支付密码连续错误 5 次，为保护资金安全已冻结 1 小时，
+              约 {{ freezeMinutes }} 分钟后可再次尝试，期间无法支付与转账。
+            </p>
+          </div>
+        </div>
+        <van-button block round @click="onUpdateShow(false)">我知道了</van-button>
+      </template>
+
       <template v-else>
         <van-password-input
           :value="password"
@@ -51,14 +65,18 @@
             确认支付
           </van-button>
         </div>
-        <p class="muted pay-dialog__foot">支付密码错误会提示重试；忘记密码可在「设置 - 安全中心」重置。</p>
+        <p v-if="errorMsg" class="pay-dialog__error">{{ errorMsg }}</p>
+        <p class="muted pay-dialog__foot">
+          密码以圆点显示，输入过程不留明文。还可尝试 {{ remainAttempts }} 次，
+          连续错误 5 次将冻结支付 1 小时。
+        </p>
       </template>
     </div>
   </van-popup>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getPayPasswordState } from '@/api/auth'
@@ -76,8 +94,13 @@ const password = ref('')
 const keyboardShow = ref(false)
 const submitting = ref(false)
 const payPasswordSet = ref(true)
+const frozenSeconds = ref(0)
+const remainAttempts = ref(5)
+const errorMsg = ref('')
 
 const needSetup = computed(() => payPasswordSet.value === false)
+const frozen = computed(() => frozenSeconds.value > 0)
+const freezeMinutes = computed(() => Math.max(1, Math.ceil(frozenSeconds.value / 60)))
 
 watch(
   () => props.show,
@@ -88,11 +111,18 @@ watch(
     }
     password.value = ''
     submitting.value = false
+    errorMsg.value = ''
     keyboardShow.value = true
-    // 每次打开都问一次后端，避免"刚在别处设置好回来仍提示未设置"
+    // 每次打开都问一次后端：既要避免"刚在别处设置好回来仍提示未设置"，
+    // 也要在已被冻结时直接告知，而不是让用户白输六位再报错。
     try {
       const state = await getPayPasswordState()
       payPasswordSet.value = state?.set !== false
+      frozenSeconds.value = Number(state?.freezeSeconds || 0)
+      remainAttempts.value = Number(state?.remainAttempts ?? 5)
+      if (frozen.value) {
+        keyboardShow.value = false
+      }
     } catch (e) {
       payPasswordSet.value = true
     }
@@ -124,13 +154,52 @@ function onConfirm() {
   emit('confirm', password.value)
 }
 
-/** 供父组件在请求失败时复用弹窗并展示错误 */
-function reset() {
+/** 供父组件在请求失败时复用弹窗并展示错误（密码错、冻结都能给到具体原因） */
+function reset(message) {
   password.value = ''
   submitting.value = false
+  errorMsg.value = message || ''
+  if (frozen.value) {
+    keyboardShow.value = false
+  }
 }
 
-defineExpose({ reset, setSubmitting: (value) => (submitting.value = value) })
+/** 后端返回冻结时，父组件把剩余秒数回填进来，弹窗立刻切成冻结态 */
+function freeze(seconds) {
+  frozenSeconds.value = Number(seconds || 3600)
+  password.value = ''
+  submitting.value = false
+  keyboardShow.value = false
+}
+
+/** 密码错一次，剩余次数就地减一，不用重新打开弹窗才更新 */
+function decreaseAttempt() {
+  remainAttempts.value = Math.max(0, remainAttempts.value - 1)
+}
+
+// 密码错 → 剩余次数 -1 并提示；被冻结 → 直接切成冻结态，不再让用户重复输入
+function onGlobalPayError(event) {
+  const { code, message } = event.detail || {}
+  if (code === 5006) {
+    freeze(3600)
+    errorMsg.value = message || '支付密码连续错误，账号已冻结 1 小时'
+    return
+  }
+  if (code === 5003) {
+    decreaseAttempt()
+    errorMsg.value = message || '支付密码错误，请重新输入'
+  }
+}
+
+onMounted(() => window.addEventListener('mida:pay-error', onGlobalPayError))
+onBeforeUnmount(() => window.removeEventListener('mida:pay-error', onGlobalPayError))
+
+defineExpose({
+  reset,
+  freeze,
+  decreaseAttempt,
+  setSubmitting: (value) => (submitting.value = value)
+})
 </script>
 
 <style scoped>
@@ -182,6 +251,34 @@ defineExpose({ reset, setSubmitting: (value) => (submitting.value = value) })
 
 .pay-dialog__foot {
   margin: 10px 0 0;
+  line-height: 1.6;
+}
+
+.pay-dialog__error {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #ee0a24;
+  line-height: 1.6;
+}
+
+.pay-dialog__frozen {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #fff1f0;
+}
+
+.pay-dialog__frozen-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ee0a24;
+  margin-bottom: 4px;
+}
+
+.pay-dialog__frozen p {
+  margin: 0;
   line-height: 1.6;
 }
 </style>

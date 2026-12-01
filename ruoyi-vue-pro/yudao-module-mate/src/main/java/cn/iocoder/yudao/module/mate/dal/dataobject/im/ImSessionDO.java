@@ -23,6 +23,8 @@ public class ImSessionDO extends BaseDO {
     private Long sessionId;
     /** 1单聊2群聊 */
     private Integer type;
+    /** 群名称（仅群聊，单聊为空） */
+    private String name;
     /** 群聊关联需求单 */
     private Long demandId;
     /** 单聊关联匹配 */

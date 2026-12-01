@@ -132,7 +132,12 @@ public class AppAuthController {
     public record PasswordLoginReqVO(@NotBlank String phone, @NotBlank String password) {}
     public record SetPasswordReqVO(String oldPassword, @NotBlank String newPassword) {}
     public record SetPayPasswordReqVO(String oldPayPassword, @NotBlank String newPayPassword) {}
-    public record PasswordStateRespVO(Boolean set) {}
+    /**
+     * set=是否已设置；支付密码额外返回冻结信息，前端据此直接提示"已冻结，剩余 XX 分钟"
+     * 而不是等用户输完密码才报错。
+     */
+    public record PasswordStateRespVO(Boolean set, Boolean frozen, Long freezeSeconds,
+                                      Integer failCount, Integer remainAttempts) {}
 
     @PostMapping("/password-sessions")
     @Operation(summary = "手机号 + 密码登录（注册仍走短信验证码）")
@@ -155,15 +160,19 @@ public class AppAuthController {
     @RequireAuthLevel(1)
     public CommonResult<PasswordStateRespVO> passwordState() {
         return success(new PasswordStateRespVO(
-                authService.hasPassword(SecurityFrameworkUtils.getLoginUserId())));
+                authService.hasPassword(SecurityFrameworkUtils.getLoginUserId()),
+                false, 0L, 0, 5));
     }
 
     @GetMapping("/pay-password")
     @Operation(summary = "是否已设置支付密码")
     @RequireAuthLevel(1)
     public CommonResult<PasswordStateRespVO> payPasswordState() {
-        return success(new PasswordStateRespVO(
-                authService.hasPayPassword(SecurityFrameworkUtils.getLoginUserId())));
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        long freezeSeconds = authService.getPayFreezeSeconds(userId);
+        int failCount = authService.getPayFailCount(userId);
+        return success(new PasswordStateRespVO(authService.hasPayPassword(userId),
+                freezeSeconds > 0, freezeSeconds, failCount, Math.max(0, 5 - failCount)));
     }
 
     @PostMapping("/pay-password")

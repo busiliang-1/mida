@@ -89,7 +89,7 @@ import UserAvatar from '@/components/UserAvatar.vue'
 import UserCardPopup from '@/components/UserCardPopup.vue'
 import { nearbyUsers, reportLocation, swipe } from '@/api/match'
 import { addFriendRequest } from '@/utils/friendRequests'
-import { cityNameOf } from '@/constants/cities'
+import { cityNameOf } from '@/constants/regions'
 
 const router = useRouter()
 const cityCode = ref('513401')

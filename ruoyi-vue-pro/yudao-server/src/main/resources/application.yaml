@@ -383,6 +383,7 @@ yudao:
       - trade_pay_record
       - wallet_recharge
       - recon_diff
+      - mate_credit_log
       # 后端乙 M5 内容社区（7 张）
       - moment_post
       - moment_attachment

@@ -38,6 +38,12 @@ public interface AuthService {
     /** 校验支付密码，未设置抛 5002、不匹配抛 5003 */
     void verifyPayPassword(Long userId, String rawPayPassword);
 
+    /** 支付密码冻结剩余秒数；0 表示未冻结 */
+    long getPayFreezeSeconds(Long userId);
+
+    /** 当前窗口内已错次数（未冻结时用于提示"还剩 N 次"） */
+    int getPayFailCount(Long userId);
+
     /** 我的认证记录（游标分页，历史一直可查） */
     CursorPage<AuthRecordDO> listVerifications(Long userId, String cursor, int size);
 

@@ -127,9 +127,65 @@
             <van-tag v-if="Number(member.role) === 1" size="mini" plain type="primary">群主</van-tag>
             <van-tag v-if="String(member.userId) === selfId" size="mini" plain>我</van-tag>
           </div>
-          <van-icon name="arrow" />
+          <van-button
+            v-if="isGroupAdmin && String(member.userId) !== selfId"
+            size="mini"
+            plain
+            type="danger"
+            @click.stop="onKick(member)"
+          >
+            踢出
+          </van-button>
+          <van-icon v-else name="arrow" />
+        </div>
+
+        <div v-if="isGroup" class="chat__member-actions">
+          <van-button block round plain icon="plus" @click="openInvite">邀请搭子进群</van-button>
+          <van-button v-if="isGroupAdmin" block round plain icon="edit" @click="onRename">
+            修改群名
+          </van-button>
+          <van-button v-if="isGroupAdmin" block round plain type="danger" @click="onDissolve">
+            解散群聊
+          </van-button>
+          <van-button v-else block round plain @click="onQuit">退出群聊</van-button>
         </div>
         <p class="muted chat__members-tip">点成员进个人主页；要转账请用输入框右侧加号选人。</p>
+      </div>
+    </van-popup>
+
+    <van-popup v-model:show="renameShow" position="bottom" round>
+      <div class="chat__members">
+        <div class="chat__members-title">修改群名</div>
+        <van-field
+          v-model="renameValue"
+          maxlength="20"
+          show-word-limit
+          placeholder="2-20 个字"
+          class="chat__rename-field"
+        />
+        <div class="chat__member-actions">
+          <van-button block round @click="renameShow = false">取消</van-button>
+          <van-button block round type="primary" @click="confirmRename">保存</van-button>
+        </div>
+      </div>
+    </van-popup>
+
+    <van-popup v-model:show="inviteShow" position="bottom" round>
+      <div class="chat__members">
+        <div class="chat__members-title">邀请搭子进群</div>
+        <div
+          v-for="friend in inviteCandidates"
+          :key="friend.userId"
+          class="chat__member chat__member--clickable"
+          @click="onInvite(friend)"
+        >
+          <div class="chat__member-avatar">{{ (friend.nickname || '觅').slice(0, 1) }}</div>
+          <div class="chat__member-name">{{ friend.nickname || friend.userId }}</div>
+          <van-icon name="plus" />
+        </div>
+        <p v-if="!inviteCandidates.length" class="muted chat__members-tip">
+          没有可邀请的搭子。只有互相关注的搭子才能被拉进群，去「我的搭子」加几个吧。
+        </p>
       </div>
     </van-popup>
 
@@ -146,7 +202,19 @@ import ChatBubble from '@/components/ChatBubble.vue'
 import StateView from '@/components/StateView.vue'
 import UserCardPopup from '@/components/UserCardPopup.vue'
 import ReportPopup from '@/components/ReportPopup.vue'
-import { addBlacklist, getSession, listMessages, recallMessage, sendMessage } from '@/api/im'
+import {
+  addBlacklist,
+  addGroupMembers,
+  dissolveGroup,
+  getSession,
+  listMessages,
+  quitGroup,
+  recallMessage,
+  removeGroupMember,
+  renameGroup,
+  sendMessage
+} from '@/api/im'
+import { listFriends } from '@/api/friend'
 import { getUserCard, getUserHomepage } from '@/api/auth'
 import { createChatSocket } from '@/ws/stomp'
 import { useUserStore } from '@/stores/user'
@@ -185,6 +253,10 @@ const sendingCard = ref(false)
 const cardForm = reactive({ cardType: 1, bizNo: '' })
 const members = ref([])
 const membersShow = ref(false)
+const inviteShow = ref(false)
+const inviteCandidates = ref([])
+const renameShow = ref(false)
+const renameValue = ref('')
 const cardShow = ref(false)
 const reportShow = ref(false)
 const peerId = ref('')
@@ -197,6 +269,12 @@ let pollTimer = null
 const pollCursor = ref('')
 
 const isGroup = computed(() => Number(sessionType.value) === 2)
+
+// 群主 = 会话成员里 role=1 的那个人，直接读成员快照，不额外发请求
+const isGroupAdmin = computed(() => {
+  const me = members.value.find((member) => String(member.userId) === selfId.value)
+  return Boolean(me) && Number(me.role) === 1
+})
 
 // 群聊里"对方"是个伪概念：成员 N 个，右上角菜单不能再挂"查看/转账/拉黑某个对方"，
 // 否则点下去永远作用在成员列表第一个人身上。群聊只留"成员/举报/刷新"，
@@ -608,6 +686,114 @@ function pickPayee(member) {
   })
 }
 
+async function onKick(member) {
+  try {
+    await showDialog({
+      title: '踢出成员',
+      message: `确定把 ${member.nickname || member.userId} 移出群聊吗？`,
+      showCancelButton: true
+    })
+  } catch (e) {
+    return
+  }
+  try {
+    await removeGroupMember(sessionId, member.userId)
+    showSuccessToast('已移出')
+    membersShow.value = false
+    await loadSession()
+  } catch (e) {
+    showToast(e.message || '操作失败')
+  }
+}
+
+async function openInvite() {
+  inviteShow.value = true
+  try {
+    const res = await listFriends({ size: 50 })
+    const joined = new Set(members.value.map((member) => String(member.userId)))
+    inviteCandidates.value = (res?.list || [])
+      .map((item) => ({
+        userId: String(item.peerUserId || item.userId || ''),
+        nickname: item.peerNickname || item.nickname || ''
+      }))
+      .filter((item) => item.userId && !joined.has(item.userId))
+  } catch (e) {
+    inviteCandidates.value = []
+  }
+}
+
+async function onInvite(friend) {
+  try {
+    await addGroupMembers(sessionId, [friend.userId])
+    showSuccessToast('已邀请进群')
+    inviteShow.value = false
+    await loadSession()
+  } catch (e) {
+    showToast(e.message || '邀请失败')
+  }
+}
+
+function onRename() {
+  // Vant 的 showDialog 不支持输入框，这里用独立弹层收群名
+  renameValue.value = title.value || ''
+  renameShow.value = true
+}
+
+async function confirmRename() {
+  const name = String(renameValue.value || '').trim()
+  if (name.length < 2 || name.length > 20) {
+    showToast('群名需为 2-20 个字')
+    return
+  }
+  try {
+    await renameGroup(sessionId, name)
+    title.value = name
+    renameShow.value = false
+    showSuccessToast('群名已更新')
+  } catch (e) {
+    showToast(e.message || '修改失败')
+  }
+}
+
+async function onQuit() {
+  try {
+    await showDialog({
+      title: '退出群聊',
+      message: '退出后将不再接收该群消息，确定吗？',
+      showCancelButton: true
+    })
+  } catch (e) {
+    return
+  }
+  try {
+    await quitGroup(sessionId)
+    showSuccessToast('已退出群聊')
+    router.replace('/messages')
+  } catch (e) {
+    showToast(e.message || '退出失败')
+  }
+}
+
+async function onDissolve() {
+  try {
+    await showDialog({
+      title: '解散群聊',
+      message: '解散后所有成员都无法再查看该群，且不可恢复。',
+      showCancelButton: true,
+      confirmButtonText: '解散'
+    })
+  } catch (e) {
+    return
+  }
+  try {
+    await dissolveGroup(sessionId)
+    showSuccessToast('群聊已解散')
+    router.replace('/messages')
+  } catch (e) {
+    showToast(e.message || '解散失败')
+  }
+}
+
 /** 点成员进个人主页（自己的头像不跳，避免原地打转） */
 function openMember(member) {
   const userId = String(member.userId || '')
@@ -803,6 +989,19 @@ onBeforeUnmount(() => {
 
 .chat__member--clickable:active {
   background: rgba(0, 0, 0, 0.03);
+}
+
+.chat__rename-field {
+  margin: 12px 0;
+  border-radius: 10px;
+  background: #f7f8fa;
+}
+
+.chat__member-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
 }
 
 .chat__members-tip {

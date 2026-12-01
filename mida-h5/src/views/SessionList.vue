@@ -16,7 +16,11 @@
             </van-badge>
             <div class="session-item__main">
               <div class="session-item__top">
-                <span class="session-item__name">{{ title(item) }}</span>
+                <span class="session-item__name">
+                  {{ title(item) }}
+                  <!-- 未互关（单向关注或都没关注）标陌生人，避免把陌生人当成搭子 -->
+                  <van-tag v-if="isStranger(item)" size="mini" plain type="warning">陌生人</van-tag>
+                </span>
                 <span class="muted">{{ timeText(item) }}</span>
               </div>
               <div class="session-item__bottom">
@@ -39,8 +43,7 @@ import { useRouter } from 'vue-router'
 import CursorList from '@/components/CursorList.vue'
 import TabBar from '@/components/TabBar.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
-import { getSession, listMessages, listSessions } from '@/api/im'
-import { getUserCard, getUserHomepage } from '@/api/auth'
+import { listSessions } from '@/api/im'
 import { listFriends } from '@/api/friend'
 import { normalizeMatch } from '@/utils/friendList'
 import { ensureLocalThreads, isRealSessionId, listLocalThreads } from '@/utils/localChat'
@@ -52,7 +55,7 @@ const userStore = useUserStore()
 
 async function fetchPage({ cursor, size }) {
   let local = []
-  // 真实会话走后端；搭子因为没有建会话接口，用本地会话补进消息列表。
+  // 搭子没有真正的会话记录，用本地会话补进消息列表（真实会话走接口）
   if (!cursor) {
     try {
       const friends = await listFriends({ size: 50 })
@@ -64,66 +67,21 @@ async function fetchPage({ cursor, size }) {
     local = listLocalThreads()
   }
   const page = await listSessions({ cursor, size })
-  const list = (page?.list || [])
-  // 后端会话列表不带最后一条消息和对方昵称，这里补一次，列表才有内容预览和名字。
-  const enriched = await Promise.all(
-    list.map(async (item) => {
-      let next = item
-      if (!next.lastMessage) {
-        try {
-          const messages = await listMessages({ sessionId: item.sessionId, size: 1 })
-          next = { ...next, lastMessage: messages?.list?.[0] || null }
-        } catch (e) {
-          // 消息拉不到仍展示会话
-        }
-      }
-      if (Number(next.type) === 1 && !next.peerId) {
-        try {
-          const detail = await getSession(next.sessionId)
-          const peer = (detail?.members || []).find(
-            (member) => String(member.userId) !== String(userStore.userId || '')
-          )
-          if (peer?.userId) {
-            let card = null
-            try {
-              const data = await getUserCard(peer.userId)
-              card = data?.card ?? data
-            } catch (e) {
-              card = null
-            }
-            let homepage = null
-            if (!card?.nickname) {
-              try {
-                const data = await getUserHomepage(peer.userId)
-                homepage = data?.homepage ?? data
-              } catch (e) {
-                homepage = null
-              }
-            }
-            next = {
-              ...next,
-              peerId: String(peer.userId),
-              target: {
-                userId: String(peer.userId),
-                nickname: card?.nickname || homepage?.nickname || peer.nickname || `用户 ${peer.userId}`,
-                avatarUrl: card?.avatarUrl || homepage?.avatarUrl || ''
-              }
-            }
-          }
-        } catch (e) {
-          // 非成员或旧会话，按原样展示
-        }
-      }
-      return next
-    })
-  )
-  return { ...page, list: [...local, ...enriched] }
+  // 后端会话列表已带 peerNickname / lastContent / lastSenderId / stranger，
+  // 之前为了补这些字段每个会话要再发 2-3 个请求，现在直接省掉。
+  return { ...page, list: [...local, ...(page?.list || [])] }
 }
 
 function title(item) {
-  const single = Number(item.type) === 1
-  if (single && item.target?.nickname) return item.target.nickname
-  return item.title || item.target?.nickname || (Number(item.type) === 2 ? '搭子群聊' : `会话 ${item.sessionId}`)
+  if (Number(item.type) === 2) {
+    return item.name || item.title || '群聊'
+  }
+  return item.peerNickname || item.target?.nickname || `用户 ${item.peerUserId || item.sessionId}`
+}
+
+function isStranger(item) {
+  // 群聊不判陌生人；单聊看后端算好的互关结果
+  return Number(item.type) === 1 && item.stranger === true
 }
 
 function badge(item) {
@@ -131,19 +89,29 @@ function badge(item) {
   return count > 0 ? count : ''
 }
 
+/** 列表里要能看出最后一句是谁说的：自己发的加"我："，别人发的加对方昵称 */
 function lastText(item) {
-  const last = item.lastMessage || {}
-  if (!last.content && !last.contentType) {
-    return item.local ? '还没聊过，发个消息打个招呼' : '暂无消息'
+  if (item.local) {
+    return '还没聊过，发个消息打个招呼'
   }
-  if (last.contentType === 3 || last.contentType === '3') return '[卡片] 点开查看'
-  if (last.contentType === 2 || last.contentType === '2') return '[图片]'
-  const text = last.content || item.lastMessageText || ''
-  return text || '暂无消息'
+  const content = item.lastContent
+  if (!content && !item.lastSenderId) {
+    return '还没聊过，发个消息打个招呼'
+  }
+  const text = content || '[卡片] 点开查看'
+  if (!item.lastSenderId) {
+    return text
+  }
+  const selfId = String(userStore.userId || '')
+  if (String(item.lastSenderId) === selfId) {
+    return `我：${text}`
+  }
+  const who = item.lastSenderNickname || title(item)
+  return `${who}：${text}`
 }
 
 function timeText(item) {
-  const value = item.lastMessage?.createdAt || item.lastMessageAt || item.updatedAt
+  const value = item.lastActiveTime || item.lastMessage?.createdAt || item.updatedAt
   if (!value) return ''
   return String(value).replace('T', ' ').slice(5, 16)
 }

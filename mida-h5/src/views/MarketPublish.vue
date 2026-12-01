@@ -110,7 +110,7 @@ import { showSuccessToast, showToast } from 'vant'
 import CityPicker from '@/components/CityPicker.vue'
 import { createSecondhandItem } from '@/api/secondhand'
 import { SECONDHAND_CATEGORIES, SECONDHAND_CONDITIONS, categoryTheme } from '@/constants/secondhand'
-import { cityNameOf } from '@/constants/cities'
+import { cityNameOf } from '@/constants/regions'
 
 const router = useRouter()
 const categories = SECONDHAND_CATEGORIES

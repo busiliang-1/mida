@@ -27,6 +27,6 @@ public interface ImMessageService {
 
     record MessageItem(Long messageId, Long sessionId, Long seq, Long senderId, Integer contentType,
                        String content, Integer cardType, String bizNo, Integer status,
-                       LocalDateTime createdTime) {
+                       LocalDateTime createdTime, String senderNickname, String senderAvatarUrl) {
     }
 }

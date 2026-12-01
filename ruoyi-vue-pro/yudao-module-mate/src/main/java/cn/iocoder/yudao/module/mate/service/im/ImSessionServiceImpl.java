@@ -20,8 +20,16 @@ import java.util.List;
 import java.util.Objects;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.IM_GROUP_NAME_INVALID;
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.IM_NOT_GROUP;
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.IM_SESSION_NOT_EXISTS;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PARAM_INVALID;
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.QUOTA_EXCEEDED;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.RESOURCE_OWNER_MISMATCH;
+import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
+import cn.iocoder.yudao.module.mate.dal.mysql.moment.UserFollowMapper;
+import cn.iocoder.yudao.module.mate.service.auth.AuthService;
+import cn.iocoder.yudao.module.mate.dal.dataobject.im.ImMessageDO;
 
 /**
  * M3 会话实现。
@@ -33,6 +41,9 @@ import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.RESOURCE_OWN
 public class ImSessionServiceImpl implements ImSessionService {
 
     private static final int MAX_PAGE_SIZE = 50;
+    private static final int MAX_GROUP_MEMBER = 200;
+    private static final int MAX_GROUP_NAME_LENGTH = 20;
+    private static final int MIN_GROUP_NAME_LENGTH = 2;
     private static final String CURSOR_SEPARATOR = "_";
 
     @Resource
@@ -41,6 +52,10 @@ public class ImSessionServiceImpl implements ImSessionService {
     private ImSessionMemberMapper memberMapper;
     @Resource
     private ImMessageMapper messageMapper;
+    @Resource
+    private AuthService authService;
+    @Resource
+    private UserFollowMapper userFollowMapper;
 
     @Override
     public CursorPage<SessionItem> listSessions(Long userId, String cursor, int size) {
@@ -82,6 +97,10 @@ public class ImSessionServiceImpl implements ImSessionService {
         ImSessionDO session = sessionMapper.selectById(sessionId);
         if (session == null) {
             throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        // 已解散的群成员关系还在，但会话必须对所有成员不可见
+        if (Objects.equals(session.getStatus(), 2)) {
+            throw exception(IM_SESSION_NOT_EXISTS);
         }
         ImSessionMemberDO me = memberMapper.selectBySessionAndUser(sessionId, userId);
         List<MemberItem> members = memberMapper.selectListBySession(sessionId).stream()
@@ -167,6 +186,143 @@ public class ImSessionServiceImpl implements ImSessionService {
     }
 
     @Override
+    public Long createCustomGroup(Long ownerId, String name, List<Long> memberIds) {
+        String groupName = normalizeGroupName(name);
+        List<Long> members = new ArrayList<>();
+        members.add(ownerId);
+        if (memberIds != null) {
+            for (Long memberId : memberIds) {
+                if (memberId != null && !members.contains(memberId)) {
+                    members.add(memberId);
+                }
+            }
+        }
+        if (members.size() < 2) {
+            throw exception(PARAM_INVALID); // 只有自己一个人不算群
+        }
+        if (members.size() > MAX_GROUP_MEMBER) {
+            throw exception(QUOTA_EXCEEDED);
+        }
+        ImSessionDO session = ImSessionDO.builder()
+                .type(ImSessionTypeEnum.GROUP.getType())
+                .name(groupName)
+                .memberCount(members.size())
+                .maxSequence(0L)
+                .status(0)
+                .build();
+        sessionMapper.insert(session);
+        for (Long memberId : members) {
+            insertMember(session.getSessionId(), memberId, memberId.equals(ownerId) ? 1 : 0);
+        }
+        return session.getSessionId();
+    }
+
+    @Override
+    public int addMembers(Long operatorId, Long sessionId, List<Long> userIds) {
+        requireGroupSession(sessionId, IM_NOT_GROUP);
+        assertMember(operatorId, sessionId);
+        if (userIds == null || userIds.isEmpty()) {
+            throw exception(PARAM_INVALID);
+        }
+        int added = 0;
+        for (Long userId : userIds) {
+            if (userId == null || memberMapper.existsMember(sessionId, userId)) {
+                continue;
+            }
+            insertMember(sessionId, userId, 0);
+            added++;
+        }
+        if (added > 0) {
+            refreshMemberCount(sessionId);
+        }
+        return added;
+    }
+
+    @Override
+    public void removeMember(Long operatorId, Long sessionId, Long targetUserId) {
+        requireGroupSession(sessionId, IM_NOT_GROUP);
+        requireGroupAdmin(sessionId, operatorId);
+        if (Objects.equals(operatorId, targetUserId)) {
+            throw exception(PARAM_INVALID); // 踢自己请用退群
+        }
+        if (!memberMapper.existsMember(sessionId, targetUserId)) {
+            throw exception(PARAM_INVALID);
+        }
+        memberMapper.deleteBySessionAndUser(sessionId, targetUserId);
+        refreshMemberCount(sessionId);
+    }
+
+    @Override
+    public void renameGroup(Long operatorId, Long sessionId, String name) {
+        requireGroupSession(sessionId, IM_NOT_GROUP);
+        requireGroupAdmin(sessionId, operatorId);
+        ImSessionDO update = new ImSessionDO();
+        update.setSessionId(sessionId);
+        update.setName(normalizeGroupName(name));
+        sessionMapper.updateById(update);
+    }
+
+    @Override
+    public void quitGroup(Long userId, Long sessionId) {
+        requireGroupSession(sessionId, IM_NOT_GROUP);
+        ImSessionMemberDO member = memberMapper.selectBySessionAndUser(sessionId, userId);
+        if (member == null) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        if (Objects.equals(member.getRole(), 1)) {
+            throw exception(RESOURCE_OWNER_MISMATCH); // 群主需先解散，避免无人可管
+        }
+        memberMapper.deleteBySessionAndUser(sessionId, userId);
+        refreshMemberCount(sessionId);
+    }
+
+    @Override
+    public void dissolveGroup(Long operatorId, Long sessionId) {
+        requireGroupSession(sessionId, IM_NOT_GROUP);
+        requireGroupAdmin(sessionId, operatorId);
+        ImSessionDO update = new ImSessionDO();
+        update.setSessionId(sessionId);
+        update.setStatus(2);
+        sessionMapper.updateById(update);
+    }
+
+    /** 会话必须存在、未解散、且类型是群聊 */
+    private ImSessionDO requireGroupSession(Long sessionId, Object ignored) {
+        ImSessionDO session = sessionId == null ? null : sessionMapper.selectById(sessionId);
+        if (session == null || Objects.equals(session.getStatus(), 2)) {
+            throw exception(IM_SESSION_NOT_EXISTS);
+        }
+        if (!Objects.equals(session.getType(), ImSessionTypeEnum.GROUP.getType())) {
+            throw exception(IM_NOT_GROUP);
+        }
+        return session;
+    }
+
+    private void requireGroupAdmin(Long sessionId, Long userId) {
+        ImSessionMemberDO member = memberMapper.selectBySessionAndUser(sessionId, userId);
+        if (member == null || !Objects.equals(member.getRole(), 1)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+    }
+
+    private void refreshMemberCount(Long sessionId) {
+        int count = memberMapper.selectListBySession(sessionId).size();
+        ImSessionDO update = new ImSessionDO();
+        update.setSessionId(sessionId);
+        update.setMemberCount(count);
+        sessionMapper.updateById(update);
+    }
+
+    private String normalizeGroupName(String name) {
+        String value = StrUtil.trim(name);
+        if (StrUtil.isBlank(value) || value.length() < MIN_GROUP_NAME_LENGTH
+                || value.length() > MAX_GROUP_NAME_LENGTH) {
+            throw exception(IM_GROUP_NAME_INVALID);
+        }
+        return value;
+    }
+
+    @Override
     public void assertMember(Long userId, Long sessionId) {
         if (sessionId == null || !memberMapper.existsMember(sessionId, userId)) {
             throw exception(RESOURCE_OWNER_MISMATCH);
@@ -195,11 +351,57 @@ public class ImSessionServiceImpl implements ImSessionService {
 
     private SessionItem toItem(ImSessionDO session, ImSessionMemberDO membership) {
         Long lastReadSeq = membership == null ? 0L : membership.getLastReadSeq();
+        Long selfId = membership == null ? null : membership.getUserId();
         Long unread = membership == null ? 0L
-                : messageMapper.countUnread(session.getSessionId(), lastReadSeq, membership.getUserId());
+                : messageMapper.countUnread(session.getSessionId(), lastReadSeq, selfId);
+
+        // 单聊才有"对方"：互关=搭子，单向或都不关注=陌生人。群聊不做陌生人标记。
+        Long peerUserId = null;
+        if (Objects.equals(session.getType(), 1) && selfId != null) {
+            for (ImSessionMemberDO member : memberMapper.selectListBySession(session.getSessionId())) {
+                if (!Objects.equals(member.getUserId(), selfId)) {
+                    peerUserId = member.getUserId();
+                    break;
+                }
+            }
+        }
+        SysUserDO peer = safeUser(peerUserId);
+        boolean stranger = false;
+        if (peerUserId != null) {
+            boolean iFollow = userFollowMapper.selectByFollowerAndFollowee(selfId, peerUserId) != null;
+            boolean followMe = userFollowMapper.selectByFollowerAndFollowee(peerUserId, selfId) != null;
+            stranger = !(iFollow && followMe);
+        }
+
+        // 列表要显示"最后一条是谁说的"，取 seq 最大的一条即可
+        ImMessageDO last = messageMapper.selectHistory(session.getSessionId(), null, 1).stream()
+                .findFirst().orElse(null);
+        Long lastSenderId = last == null ? null : last.getSenderId();
+        String lastSenderNickname = null;
+        if (lastSenderId != null && !Objects.equals(lastSenderId, selfId)) {
+            SysUserDO lastSender = safeUser(lastSenderId);
+            lastSenderNickname = lastSender == null ? null : lastSender.getNickname();
+        }
+
         return new SessionItem(session.getSessionId(), session.getType(), session.getDemandId(),
                 session.getMatchId(), session.getMemberCount(), session.getMaxSequence(), session.getStatus(),
-                session.getUpdateTime(), unread);
+                session.getUpdateTime(), unread,
+                peerUserId, peer == null ? null : peer.getNickname(),
+                peer == null ? null : peer.getAvatarUrl(), peer == null ? null : peer.getAuthLevel(),
+                lastSenderId, lastSenderNickname, last == null ? null : last.getContent(), stranger,
+                session.getName());
+    }
+
+    /** 用户注销或数据缺失时不能让整个会话列表挂掉 */
+    private SysUserDO safeUser(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        try {
+            return authService.getUser(userId);
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     private int normalizeSize(int size) {

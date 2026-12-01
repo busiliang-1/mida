@@ -32,6 +32,18 @@ if (USE_MOCK) {
 
 let refreshingPromise = null
 
+/**
+ * 支付密码类错误（5003 密码错 / 5006 已冻结）需要在弹窗内就地反馈，
+ * 这里广播一个全局事件，PayPasswordDialog 监听到就能更新剩余次数或切成冻结态，
+ * 不必让每个调用方各写一遍 catch。
+ */
+function notifyPayError(code, message) {
+  if (typeof window === 'undefined') return
+  if (code === 5003 || code === 5006) {
+    window.dispatchEvent(new CustomEvent('mida:pay-error', { detail: { code, message } }))
+  }
+}
+
 function toastOnce(message) {
   showToast({ message, position: 'middle' })
 }
@@ -112,6 +124,7 @@ http.interceptors.response.use(
       return data
     }
     const resolved = resolveBizError(code, msg)
+    notifyPayError(code, msg)
     const error = new BizError(code, msg || resolved.message, resolved.action)
     if (resolved.action !== ERROR_ACTIONS.SILENT) applyAction(resolved.action, resolved.message)
     return Promise.reject(error)
@@ -136,6 +149,7 @@ http.interceptors.response.use(
 
     if (code && code !== 0) {
       const resolved = resolveBizError(code, msg)
+      notifyPayError(code, msg)
       if (resolved.action !== ERROR_ACTIONS.SILENT) applyAction(resolved.action, resolved.message)
       return Promise.reject(new BizError(code, msg || resolved.message, resolved.action))
     }

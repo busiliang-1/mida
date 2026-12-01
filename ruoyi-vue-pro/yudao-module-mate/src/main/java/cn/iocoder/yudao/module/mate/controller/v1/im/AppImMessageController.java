@@ -55,7 +55,7 @@ public class AppImMessageController {
 
     public record MessageVO(Long messageId, Long sessionId, Long seq, Long senderId, Integer contentType,
                             String content, Integer cardType, String bizNo, Integer status,
-                            LocalDateTime createdTime) {
+                            LocalDateTime createdTime, String senderNickname, String senderAvatarUrl) {
     }
 
     public record RecallRespVO(boolean recalled) {
@@ -80,7 +80,8 @@ public class AppImMessageController {
         CursorPage<ImMessageService.MessageItem> page = messageService.history(requireLogin(), sessionId, cursor, size);
         List<MessageVO> list = page.list().stream()
                 .map(m -> new MessageVO(m.messageId(), m.sessionId(), m.seq(), m.senderId(), m.contentType(),
-                        m.content(), m.cardType(), m.bizNo(), m.status(), m.createdTime()))
+                        m.content(), m.cardType(), m.bizNo(), m.status(), m.createdTime(),
+                        m.senderNickname(), m.senderAvatarUrl()))
                 .toList();
         return success(new CursorResult<>(list, page.nextCursor(), page.hasMore()));
     }

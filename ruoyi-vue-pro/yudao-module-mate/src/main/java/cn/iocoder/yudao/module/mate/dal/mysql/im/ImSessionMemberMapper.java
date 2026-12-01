@@ -27,6 +27,13 @@ public interface ImSessionMemberMapper extends BaseMapperX<ImSessionMemberDO> {
                 .eq(ImSessionMemberDO::getUserId, userId));
     }
 
+    /** 踢人/退群：物理删除，否则重复入群会撞唯一键 */
+    default int deleteBySessionAndUser(Long sessionId, Long userId) {
+        return delete(new LambdaQueryWrapperX<ImSessionMemberDO>()
+                .eq(ImSessionMemberDO::getSessionId, sessionId)
+                .eq(ImSessionMemberDO::getUserId, userId));
+    }
+
     default boolean existsMember(Long sessionId, Long userId) {
         return selectBySessionAndUser(sessionId, userId) != null;
     }

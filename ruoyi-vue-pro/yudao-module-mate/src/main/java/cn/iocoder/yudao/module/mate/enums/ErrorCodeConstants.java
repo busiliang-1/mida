@@ -32,6 +32,8 @@ public interface ErrorCodeConstants {
     ErrorCode PAY_PASSWORD_INVALID = new ErrorCode(5003, "支付密码错误");
     ErrorCode PAY_ORDER_EXPIRED = new ErrorCode(5004, "订单已超时关闭，请重新下单");
     ErrorCode PAY_ORDER_PAID = new ErrorCode(5005, "订单已支付，请勿重复支付");
+    ErrorCode PAY_PASSWORD_FROZEN = new ErrorCode(5006, "支付密码连续错误 5 次，账号已冻结支付功能 1 小时");
+    ErrorCode PAY_AUTH_REQUIRED = new ErrorCode(5007, "请先完成实名认证后再使用支付功能");
 
     // ========== M1 认证 ==========
     ErrorCode AUTH_USER_NOT_EXISTS = new ErrorCode(1001001, "用户不存在");
@@ -55,5 +57,8 @@ public interface ErrorCodeConstants {
     ErrorCode MATCH_QUOTA_EXCEEDED = new ErrorCode(3002001, "今日滑动次数已用尽");
 
     // ========== M6 风控 ==========
+    ErrorCode IM_SESSION_NOT_EXISTS = new ErrorCode(1003001, "会话不存在或已解散");
+    ErrorCode IM_NOT_GROUP = new ErrorCode(2003001, "该会话不是群聊，不支持此操作");
+    ErrorCode IM_GROUP_NAME_INVALID = new ErrorCode(2003002, "群名称需为 2-20 个字");
     ErrorCode REPORT_NOT_EXISTS = new ErrorCode(1006001, "举报工单不存在");
 }

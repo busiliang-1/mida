@@ -11,12 +11,17 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,7 +47,10 @@ public class AppImSessionController {
     private ImSessionService sessionService;
 
     public record SessionVO(Long sessionId, Integer type, Long demandId, Long matchId, Integer memberCount,
-                            Long maxSequence, Integer status, LocalDateTime lastActiveTime, Long unreadCount) {
+                            Long maxSequence, Integer status, LocalDateTime lastActiveTime, Long unreadCount,
+                            Long peerUserId, String peerNickname, String peerAvatarUrl, Integer peerAuthLevel,
+                            Long lastSenderId, String lastSenderNickname, String lastContent, Boolean stranger,
+                            String name) {
     }
 
     public record MemberVO(Long userId, Integer role, Long lastReadSeq) {
@@ -55,6 +63,19 @@ public class AppImSessionController {
     }
 
     public record CreateRespVO(Long sessionId, Integer type) {
+    }
+
+    public record CreateGroupReqVO(@NotBlank @Size(min = 2, max = 20) String name,
+                                   @NotEmpty List<Long> memberIds) {
+    }
+
+    public record AddMembersReqVO(@NotEmpty List<Long> userIds) {
+    }
+
+    public record RenameReqVO(@NotBlank @Size(min = 2, max = 20) String name) {
+    }
+
+    public record MemberChangeRespVO(Long sessionId, Integer memberCount, Integer added) {
     }
 
     @PostMapping
@@ -74,6 +95,59 @@ public class AppImSessionController {
         CursorPage<ImSessionService.SessionItem> page = sessionService.listSessions(userId, cursor, size);
         List<SessionVO> list = page.list().stream().map(AppImSessionController::toVO).toList();
         return success(new CursorResult<>(list, page.nextCursor(), page.hasMore()));
+    }
+
+    @PostMapping("/groups")
+    @Operation(summary = "创建群聊（建群者为群主）")
+    @RequireAuthLevel(2)
+    public CommonResult<CreateRespVO> createGroup(@Valid @RequestBody CreateGroupReqVO reqVO) {
+        Long sessionId = sessionService.createCustomGroup(requireLogin(), reqVO.name(), reqVO.memberIds());
+        return success(new CreateRespVO(sessionId, ImSessionTypeEnum.GROUP.getType()));
+    }
+
+    @PostMapping("/{id}/members")
+    @Operation(summary = "拉人进群（任意成员可拉）")
+    @RequireAuthLevel(2)
+    public CommonResult<MemberChangeRespVO> addMembers(@PathVariable("id") Long id,
+                                                       @Valid @RequestBody AddMembersReqVO reqVO) {
+        int added = sessionService.addMembers(requireLogin(), id, reqVO.userIds());
+        ImSessionService.SessionDetail detail = sessionService.getSessionDetail(requireLogin(), id);
+        return success(new MemberChangeRespVO(id, detail.session().memberCount(), added));
+    }
+
+    @DeleteMapping("/{id}/members/{userId}")
+    @Operation(summary = "踢人出群（仅群主）")
+    @RequireAuthLevel(2)
+    public CommonResult<MemberChangeRespVO> removeMember(@PathVariable("id") Long id,
+                                                         @PathVariable("userId") Long userId) {
+        sessionService.removeMember(requireLogin(), id, userId);
+        ImSessionService.SessionDetail detail = sessionService.getSessionDetail(requireLogin(), id);
+        return success(new MemberChangeRespVO(id, detail.session().memberCount(), null));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "修改群名（仅群主）")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> renameGroup(@PathVariable("id") Long id,
+                                             @Valid @RequestBody RenameReqVO reqVO) {
+        sessionService.renameGroup(requireLogin(), id, reqVO.name());
+        return success(true);
+    }
+
+    @PostMapping("/{id}/quit")
+    @Operation(summary = "退出群聊（群主需先解散）")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> quitGroup(@PathVariable("id") Long id) {
+        sessionService.quitGroup(requireLogin(), id);
+        return success(true);
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "解散群聊（仅群主）")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> dissolveGroup(@PathVariable("id") Long id) {
+        sessionService.dissolveGroup(requireLogin(), id);
+        return success(true);
     }
 
     @GetMapping("/{id}")
@@ -98,6 +172,9 @@ public class AppImSessionController {
 
     private static SessionVO toVO(ImSessionService.SessionItem item) {
         return new SessionVO(item.sessionId(), item.type(), item.demandId(), item.matchId(),
-                item.memberCount(), item.maxSequence(), item.status(), item.lastActiveTime(), item.unreadCount());
+                item.memberCount(), item.maxSequence(), item.status(), item.lastActiveTime(), item.unreadCount(),
+                item.peerUserId(), item.peerNickname(), item.peerAvatarUrl(), item.peerAuthLevel(),
+                item.lastSenderId(), item.lastSenderNickname(), item.lastContent(), item.stranger(),
+                item.name());
     }
 }

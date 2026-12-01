@@ -88,7 +88,7 @@ import { showToast } from 'vant'
 import CursorList from '@/components/CursorList.vue'
 import { listSecondhandItems } from '@/api/secondhand'
 import { SECONDHAND_CATEGORIES, categoryTheme } from '@/constants/secondhand'
-import { CITIES } from '@/constants/cities'
+import { ALL_CITIES } from '@/constants/regions'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
@@ -105,7 +105,7 @@ function themeOf(value) {
 
 function cityText(code) {
   if (!code) return '同城'
-  const city = CITIES.find((item) => item.code === String(code))
+  const city = ALL_CITIES.find((item) => item.code === String(code))
   return city ? city.name : '其他城市'
 }
 
