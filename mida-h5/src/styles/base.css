@@ -1,0 +1,145 @@
+:root {
+  --mida-primary: #ff7a45;
+  --mida-primary-deep: #f4511e;
+  --mida-primary-soft: #fff1e9;
+  --mida-text: #1f2329;
+  --mida-text-weak: #86909c;
+  --mida-bg: #f5f6f8;
+  --mida-card: #ffffff;
+  --mida-border: #e5e6eb;
+  --mida-danger: #f04438;
+  --mida-radius: 14px;
+  --mida-shadow: 0 8px 24px rgba(31, 35, 41, 0.06);
+  --mida-shell-width: 1440px;
+
+  /* Vant 主题色统一成觅搭橙 */
+  --van-primary-color: #ff7a45;
+  --van-success-color: #00b578;
+  --van-warning-color: #ff9f1c;
+  --van-danger-color: #f04438;
+  --van-text-color: #1f2329;
+  --van-text-color-2: #4e5969;
+  --van-text-color-3: #86909c;
+  --van-background: #f5f6f8;
+  --van-background-2: #ffffff;
+  --van-border-color: #ebedf0;
+  --van-active-color: #f2f3f5;
+  --van-nav-bar-background: rgba(255, 255, 255, 0.9);
+  --van-nav-bar-title-font-size: 17px;
+  --van-nav-bar-title-text-color: #1f2329;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #eceef2;
+  color: var(--mida-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.page {
+  min-height: 100vh;
+  padding-bottom: env(safe-area-inset-bottom);
+  background:
+    radial-gradient(120% 38% at 100% 0%, rgba(255, 122, 69, 0.09), transparent 62%),
+    var(--mida-bg);
+}
+
+.section {
+  padding: 12px 16px;
+}
+
+.card {
+  background: var(--mida-card);
+  border-radius: var(--mida-radius);
+  padding: 14px 16px;
+  border: 1px solid rgba(31, 35, 41, 0.035);
+  box-shadow: var(--mida-shadow);
+}
+
+.muted {
+  color: var(--mida-text-weak);
+  font-size: 12px;
+}
+
+/* 部分浏览器/系统下 Vue Transition 的 enter 类不会及时移除，底部弹层会停在屏幕外。
+   这里只兜底打开态，关闭时的 leave 动画不受影响。 */
+.van-popup--bottom.van-popup-slide-bottom-enter-from,
+.van-popup--bottom.van-popup-slide-bottom-enter-active {
+  transform: translateY(0) !important;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.gap {
+  height: 12px;
+}
+
+.bottom-bar {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.94);
+  border-top: 1px solid var(--mida-border);
+}
+
+.van-tabbar--fixed {
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: var(--mida-shell-width);
+  z-index: 20 !important;
+  background: #fff;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -10px 28px rgba(31, 35, 41, 0.08);
+  overflow: hidden;
+}
+.van-tabbar {
+  justify-content: center;
+}
+.van-tabbar-item {
+  max-width: 180px;
+}
+.van-nav-bar--fixed {
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: var(--mida-shell-width);
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-bottom: 1px solid rgba(31, 35, 41, 0.045);
+}
+
+.van-nav-bar__title {
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.van-cell-group--inset {
+  border-radius: var(--mida-radius);
+  overflow: hidden;
+  box-shadow: var(--mida-shadow);
+}
+
+.van-button--primary:not(.van-button--plain) {
+  box-shadow: 0 6px 16px rgba(255, 106, 53, 0.2);
+}
+
+.van-button--small.van-button--primary:not(.van-button--plain) {
+  box-shadow: none;
+}
+
+.van-empty__description {
+  color: var(--mida-text-weak);
+}

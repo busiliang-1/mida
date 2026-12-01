@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
   `nickname`     VARCHAR(32)  NOT NULL COMMENT '昵称',
   `phone_cipher` VARCHAR(128) NOT NULL COMMENT '手机号AES密文',
   `phone_hash`   CHAR(64)     NOT NULL COMMENT '手机号HMAC-SHA256,等值查询',
+  `email_cipher` VARCHAR(128) NULL COMMENT 'QQ邮箱AES密文',
+  `email_hash`   CHAR(64)     NULL COMMENT 'QQ邮箱HMAC-SHA256,等值查询',
   `avatar_url`   VARCHAR(255) NULL COMMENT '头像',
   `gender`       TINYINT      NOT NULL DEFAULT 0 COMMENT '0未知1男2女',
   `school_id`    INT          NULL COMMENT '学校编号,L3后写入',
@@ -21,6 +23,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
   `deleted`      BIT(1)       NOT NULL DEFAULT b'0' COMMENT '逻辑删除',
   PRIMARY KEY (`user_id`),
   UNIQUE KEY `uk_phone_hash` (`phone_hash`),
+  UNIQUE KEY `uk_email_hash` (`email_hash`),
   KEY `idx_status_level` (`status`,`auth_level`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='觅搭C端用户表';
 

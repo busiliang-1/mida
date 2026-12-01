@@ -1,9 +1,7 @@
 package cn.iocoder.yudao.module.mate.service.match;
 
-import cn.iocoder.yudao.framework.common.pojo.PageParam;
-import cn.iocoder.yudao.framework.common.pojo.PageResult;
-import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
 import cn.iocoder.yudao.framework.idempotent.core.annotation.Idempotent;
+import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateDemandDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateSignupDO;
@@ -22,6 +20,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.*;
@@ -41,21 +40,81 @@ public class DemandServiceImpl implements DemandService {
     @Resource
     private ApplicationEventPublisher eventPublisher;
 
+    /** 广场允许暴露的需求状态：招募中/已成团/进行中/已结束（审核中、已关闭、草稿不对外） */
+    private static final Set<Integer> PUBLIC_STATUS = Set.of(
+            DemandStatusEnum.RECRUITING.getStatus(), DemandStatusEnum.FORMED.getStatus(),
+            DemandStatusEnum.ONGOING.getStatus(), DemandStatusEnum.FINISHED.getStatus());
+
     @Override
     @Idempotent(timeout = 10)
     public Long createDemand(Long userId, MateDemandDO demand) {
+        if (demand.getTitle() == null || demand.getTitle().trim().isEmpty()
+                || demand.getTitle().length() > 60) {
+            throw exception(PARAM_INVALID);
+        }
+        if (demand.getActivityType() == null || demand.getActivityType().trim().isEmpty()) {
+            throw exception(PARAM_INVALID);
+        }
+        if (demand.getLocationName() == null || demand.getLocationName().trim().isEmpty()
+                || demand.getLocationName().length() > 120) {
+            throw exception(PARAM_INVALID);
+        }
+        if (demand.getCityCode() == null || !demand.getCityCode().matches("\\d{6}")) {
+            throw exception(PARAM_INVALID);
+        }
+        if (demand.getDescription() != null && demand.getDescription().length() > 1000) {
+            throw exception(PARAM_INVALID);
+        }
         if (demand.getNeedCount() == null || demand.getNeedCount() < 2 || demand.getNeedCount() > 20) {
             throw exception(PARAM_INVALID);
         }
         if (demand.getStartTime() == null || demand.getStartTime().isBefore(LocalDateTime.now().plusMinutes(10))) {
             throw exception(PARAM_INVALID);
         }
+        if (demand.getEndTime() != null && !demand.getEndTime().isAfter(demand.getStartTime())) {
+            throw exception(PARAM_INVALID);
+        }
+        if (demand.getGenderLimit() != null && (demand.getGenderLimit() < 0 || demand.getGenderLimit() > 2)) {
+            throw exception(PARAM_INVALID);
+        }
+        if (demand.getAuthLimit() != null && (demand.getAuthLimit() < 1 || demand.getAuthLimit() > 4)) {
+            throw exception(PARAM_INVALID);
+        }
+        if (demand.getFeeMode() != null && (demand.getFeeMode() < 0 || demand.getFeeMode() > 2)) {
+            throw exception(PARAM_INVALID);
+        }
         demand.setPublisherId(userId);
         demand.setJoinedCount(1);
-        // 一期内容审核(M6)接入后改为 AUDITING→审核通过→RECRUITING；当前先自动通过便于闭环
-        demand.setStatus(DemandStatusEnum.RECRUITING.getStatus());
+        // 发布先进入审核中，A1 后台审核通过后才在广场可见
+        demand.setStatus(DemandStatusEnum.AUDITING.getStatus());
         demandMapper.insert(demand);
         return demand.getDemandId();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void reviewDemand(Long demandId, Integer action) {
+        if (action == null || (action != 1 && action != 2)) {
+            throw exception(PARAM_INVALID);
+        }
+        RLock lock = redissonClient.getLock("lock:demand:review:" + demandId);
+        lock.lock();
+        try {
+            MateDemandDO demand = getDemand(demandId);
+            if (demand.getStatus() == null || demand.getStatus() != DemandStatusEnum.AUDITING.getStatus()) {
+                throw exception(DEMAND_STATUS_INVALID);
+            }
+            DemandStatusEnum target = action == 1 ? DemandStatusEnum.RECRUITING : DemandStatusEnum.CLOSED;
+            if (!DemandStatusEnum.canTransition(demand.getStatus(), target.getStatus())) {
+                throw exception(DEMAND_STATUS_INVALID);
+            }
+            MateDemandDO update = new MateDemandDO();
+            update.setDemandId(demandId);
+            update.setStatus(target.getStatus());
+            demandMapper.updateById(update);
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Override
@@ -68,9 +127,31 @@ public class DemandServiceImpl implements DemandService {
     }
 
     @Override
+    public MateDemandDO getDemandForViewer(Long demandId, Long viewerId) {
+        MateDemandDO demand = getDemand(demandId);
+        if (viewerId != null && viewerId.equals(demand.getPublisherId())) {
+            return demand;
+        }
+        Integer status = demand.getStatus();
+        boolean publiclyVisible = status != null
+                && (status == DemandStatusEnum.RECRUITING.getStatus()
+                || status == DemandStatusEnum.FORMED.getStatus()
+                || status == DemandStatusEnum.ONGOING.getStatus()
+                || status == DemandStatusEnum.FINISHED.getStatus());
+        if (!publiclyVisible) {
+            // 审核中、已关闭、草稿对非发起者统一按“不存在”处理，避免泄露待审内容
+            throw exception(DEMAND_NOT_EXISTS);
+        }
+        return demand;
+    }
+
+    @Override
     public CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType, Integer status) {
         Long beforeId = (cursor == null || cursor.isBlank()) ? null : Long.valueOf(cursor);
-        List<MateDemandDO> rows = demandMapper.selectCursorList(beforeId, size, cityCode, activityType, status);
+        // 只放行公开状态：传审核中/已关闭/草稿一律降级为"仅招募中"，防止调用方绕过审核
+        Integer safeStatus = (status == null || !PUBLIC_STATUS.contains(status))
+                ? DemandStatusEnum.RECRUITING.getStatus() : status;
+        List<MateDemandDO> rows = demandMapper.selectCursorList(beforeId, size, cityCode, activityType, safeStatus);
         boolean hasMore = rows.size() > size;
         if (hasMore) {
             rows = rows.subList(0, size);
@@ -84,6 +165,9 @@ public class DemandServiceImpl implements DemandService {
     @Transactional(rollbackFor = Exception.class)
     public Long signup(Long userId, Long demandId, String message) {
         MateDemandDO demand = getDemand(demandId);
+        if (demand.getPublisherId().equals(userId)) {
+            throw exception(PARAM_INVALID);
+        }
         if (demand.getStatus() != DemandStatusEnum.RECRUITING.getStatus()) {
             throw exception(DEMAND_STATUS_INVALID);
         }
@@ -110,6 +194,9 @@ public class DemandServiceImpl implements DemandService {
 
     @Override
     public void reviewSignup(Long userId, Long demandId, Long signupId, Integer action) {
+        if (action == null || (action != 1 && action != 2)) {
+            throw exception(PARAM_INVALID);
+        }
         MateDemandDO demand = getDemand(demandId);
         if (!demand.getPublisherId().equals(userId)) {
             throw exception(RESOURCE_OWNER_MISMATCH);
@@ -180,6 +267,15 @@ public class DemandServiceImpl implements DemandService {
         } finally {
             lock.unlock();
         }
+    }
+
+    @Override
+    public List<MateSignupDO> listSignupsForOwner(Long userId, Long demandId) {
+        MateDemandDO demand = getDemand(demandId);
+        if (!demand.getPublisherId().equals(userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        return signupMapper.selectListByDemand(demandId);
     }
 
     @Override

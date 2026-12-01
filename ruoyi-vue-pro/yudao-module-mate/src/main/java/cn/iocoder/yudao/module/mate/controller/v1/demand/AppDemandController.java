@@ -74,7 +74,8 @@ public class AppDemandController {
     @GetMapping("/{id}")
     @Operation(summary = "需求详情")
     public CommonResult<MateDemandDO> get(@PathVariable("id") Long id) {
-        return success(demandService.getDemand(id));
+        // 审核中/已关闭的需求只对发起者可见，其他人按"不存在"处理，避免泄露待审内容
+        return success(demandService.getDemandForViewer(id, SecurityFrameworkUtils.getLoginUserId()));
     }
 
     @PostMapping("/{id}/signups")
@@ -106,6 +107,6 @@ public class AppDemandController {
     @Operation(summary = "报名列表")
     @RequireAuthLevel(2)
     public CommonResult<List<MateSignupDO>> signups(@PathVariable("id") Long id) {
-        return success(demandService.listSignups(id));
+        return success(demandService.listSignupsForOwner(SecurityFrameworkUtils.getLoginUserId(), id));
     }
 }

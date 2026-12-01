@@ -12,4 +12,9 @@ public interface SysUserMapper extends BaseMapperX<SysUserDO> {
         return selectOne(new LambdaQueryWrapperX<SysUserDO>()
                 .eq(SysUserDO::getPhoneHash, phoneHash));
     }
+
+    default SysUserDO selectByEmailHash(String emailHash) {
+        return selectOne(new LambdaQueryWrapperX<SysUserDO>()
+                .eq(SysUserDO::getEmailHash, emailHash));
+    }
 }

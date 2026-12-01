@@ -35,6 +35,10 @@ public interface ErrorCodeConstants {
     ErrorCode AUTH_PHONE_REGISTERED = new ErrorCode(1001003, "手机号已注册");
     ErrorCode AUTH_REPORT_NO_BOUND = new ErrorCode(2002001, "该学籍报告编号已绑定其他账号");
     ErrorCode AUTH_RECORD_NOT_EXISTS = new ErrorCode(1001004, "认证记录不存在");
+    ErrorCode AUTH_EMAIL_NOT_BOUND = new ErrorCode(1001005, "该QQ邮箱尚未绑定手机号，请先绑定");
+    ErrorCode AUTH_EMAIL_ALREADY_BOUND = new ErrorCode(1001006, "该QQ邮箱已绑定其他账号");
+    ErrorCode AUTH_EMAIL_SEND_FAILED = new ErrorCode(1001007, "验证码邮件发送失败，请稍后重试");
+    ErrorCode AUTH_MAIL_NOT_CONFIGURED = new ErrorCode(1001008, "邮件服务未配置，请联系管理员");
 
     // ========== M2 匹配 ==========
     ErrorCode DEMAND_NOT_EXISTS = new ErrorCode(1002001, "搭子需求单不存在");

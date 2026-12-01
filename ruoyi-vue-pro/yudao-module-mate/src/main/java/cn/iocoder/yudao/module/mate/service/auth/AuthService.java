@@ -19,6 +19,15 @@ public interface AuthService {
     /** 手机号登录，签发 C 端令牌 */
     OAuth2AccessTokenDO login(String phone, String code);
 
+    /** 发送 QQ 邮箱验证码（真实 SMTP） */
+    void sendEmailCode(String email);
+
+    /** QQ 邮箱登录：仅允许已绑定手机号账号的邮箱 */
+    OAuth2AccessTokenDO loginByEmail(String email, String code);
+
+    /** QQ 邮箱首次登录：同时校验邮箱验证码和手机号验证码，绑定后签发令牌 */
+    OAuth2AccessTokenDO bindEmailAndLogin(String email, String emailCode, String phone, String smsCode);
+
     /** 提交认证：authType=1 实名(L2,替身自动通过) / 2 学校(L3,转人工) */
     Long submitVerification(Long userId, Integer authType, String materialDigest,
                             String reportNo, String realName, String idCard);
@@ -28,6 +37,9 @@ public interface AuthService {
 
     /** 查用户 */
     SysUserDO getUser(Long userId);
+
+    /** 更新本人资料：昵称、头像 */
+    void updateProfile(Long userId, String nickname, String avatarUrl);
 
     /** 查认证等级（供切面/其他模块） */
     Integer getAuthLevel(Long userId);
