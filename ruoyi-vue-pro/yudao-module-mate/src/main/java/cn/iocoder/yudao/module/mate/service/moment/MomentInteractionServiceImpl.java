@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.mate.dal.mysql.moment.MomentCollectMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.MomentLikeMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.UserFollowMapper;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
+import cn.iocoder.yudao.module.mate.service.match.MatchService;
 import jakarta.annotation.Resource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,8 @@ public class MomentInteractionServiceImpl implements MomentInteractionService {
     private MomentCounter momentCounter;
     @Resource
     private AuthService authService;
+    @Resource
+    private MatchService matchService;
 
     @Override
     public LikeResult like(Long userId, Long postId) {
@@ -99,6 +102,10 @@ public class MomentInteractionServiceImpl implements MomentInteractionService {
                     .followerId(followerId).followeeId(followeeId).build());
         } catch (DuplicateKeyException ignored) {
             // 已关注：幂等成功
+        }
+        // 对方也关注了我 → 互关即为搭子，补一条匹配记录，「我的搭子」和建群选人才选得到
+        if (userFollowMapper.selectByFollowerAndFollowee(followeeId, followerId) != null) {
+            matchService.ensureFollowMatch(followerId, followeeId);
         }
         return new FollowResult(true);
     }

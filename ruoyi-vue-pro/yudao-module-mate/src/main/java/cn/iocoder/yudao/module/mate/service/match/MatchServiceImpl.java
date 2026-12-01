@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mate.event.MatchCreatedEvent;
 import cn.hutool.core.util.StrUtil;
 import jakarta.annotation.Resource;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.geo.Circle;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.GeoResults;
@@ -198,5 +199,25 @@ public class MatchServiceImpl implements MatchService {
         matchMapper.insert(match);
         eventPublisher.publishEvent(new MatchCreatedEvent(low, high, 1));
         return match;
+    }
+
+    @Override
+    public void ensureFollowMatch(Long userId, Long targetId) {
+        if (userId == null || targetId == null || userId.equals(targetId)) {
+            return;
+        }
+        long low = Math.min(userId, targetId);
+        long high = Math.max(userId, targetId);
+        if (matchMapper.selectByLowHigh(low, high) != null) {
+            return;
+        }
+        try {
+            // 不发 MatchCreatedEvent：关注只是"成为搭子"，不该顺手开一个空会话把消息列表刷满
+            matchMapper.insert(MateMatchDO.builder()
+                    .userLowId(low).userHighId(high).source(MATCH_SOURCE_FOLLOW).greetingUsed(0)
+                    .build());
+        } catch (DuplicateKeyException ignored) {
+            // 并发下另一条已经写入，幂等成功
+        }
     }
 }

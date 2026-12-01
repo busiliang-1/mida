@@ -127,7 +127,16 @@ function seed() {
       memberCount: 2,
       unreadCount: 2,
       title: '林一',
-      target: { nickname: '林一', avatarUrl: '' },
+      name: '',
+      peerUserId: '2001',
+      peerId: '2001',
+      peerNickname: '林一',
+      peerAuthLevel: 3,
+      target: { userId: '2001', nickname: '林一', avatarUrl: '' },
+      lastSenderId: '2001',
+      lastSenderNickname: '林一',
+      lastContent: '周六那场还缺一个人，你来吗？',
+      stranger: false,
       lastMessage: { contentType: 1, content: '周六那场还缺一个人，你来吗？', createdAt: timeOffset(-8) },
       updatedAt: timeOffset(-8)
     },
@@ -137,6 +146,15 @@ function seed() {
       memberCount: 3,
       unreadCount: 0,
       title: '周五火锅拼单群',
+      name: '周五火锅拼单群',
+      members: [
+        { userId: '2411030055', nickname: '陈秀英', role: 1 },
+        { userId: '2001', nickname: '林一', role: 0 },
+        { userId: '2002', nickname: '周舟', role: 0 }
+      ],
+      lastSenderId: '2002',
+      lastSenderNickname: '周舟',
+      lastContent: '',
       lastMessage: { contentType: 3, content: '', createdAt: timeOffset(-50) },
       updatedAt: timeOffset(-50)
     }
@@ -378,6 +396,14 @@ function seed() {
     },
     membershipOrders: [],
     verification: null,
+    creditLogs: [
+      { id: 'C6', delta: -10, afterScore: 590, bizType: 'PAY_FROZEN', reason: '支付密码连续错误被冻结', createTime: timeOffset(-360) },
+      { id: 'C5', delta: 1, afterScore: 600, bizType: 'PAY_ON_TIME', reason: '按时支付订单', createTime: timeOffset(-1440) },
+      { id: 'C4', delta: 2, afterScore: 599, bizType: 'TRADE_DONE', reason: '完成一笔二手交易', createTime: timeOffset(-2880) },
+      { id: 'C3', delta: 1, afterScore: 597, bizType: 'PAY_ON_TIME', reason: '按时支付订单', createTime: timeOffset(-4320) },
+      { id: 'C2', delta: 2, afterScore: 596, bizType: 'TRADE_DONE', reason: '完成一笔二手交易', createTime: timeOffset(-7200) },
+      { id: 'C1', delta: 600, afterScore: 600, bizType: 'AUTH', reason: '实名认证通过，建立基础信用', createTime: timeOffset(-43200) }
+    ],
     seq: 9102
   }
 }

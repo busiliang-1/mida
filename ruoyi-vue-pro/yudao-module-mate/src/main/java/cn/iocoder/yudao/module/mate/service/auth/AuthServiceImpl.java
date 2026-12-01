@@ -494,9 +494,14 @@ public class AuthServiceImpl implements AuthService {
         }
         // 需求：实名通过后默认 600 分。只在当前仍是 0 分时初始化，
         // 避免以后补认证把用户已经涨/扣过的分数重置回 600。
-        if (targetLevel >= AuthEnums.AuthLevel.L2.getLevel()
-                && (user.getCreditScore() == null || user.getCreditScore() == 0)) {
-            update.setCreditScore(CREDIT_SCORE_STUDENT);
+        boolean initCredit = targetLevel >= AuthEnums.AuthLevel.L2.getLevel()
+                && (user.getCreditScore() == null || user.getCreditScore() == 0);
+        if (initCredit) {
+            // 先记"起点"流水再改等级：change() 是 REQUIRES_NEW 独立事务，
+            // 若放在 updateById 之后，内外两个事务会争抢同一行的行锁。
+            // 顺带解决信用分页只有扣分记录、看不出 600 分来源的问题。
+            creditService.change(user.getUserId(), CREDIT_SCORE_STUDENT, CreditService.BIZ_AUTH,
+                    "实名认证通过，建立基础信用");
         }
         sysUserMapper.updateById(update);
     }

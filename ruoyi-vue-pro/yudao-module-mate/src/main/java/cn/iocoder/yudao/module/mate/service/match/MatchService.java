@@ -39,4 +39,14 @@ public interface MatchService {
 
     /** 滑动：action=1喜欢2跳过。双向喜欢返回匹配关系，否则 null */
     MateMatchDO swipe(Long userId, Long targetId, Integer action);
+
+    /**
+     * 互相关注升级为搭子：关注是 M5 的关系，搭子列表却读 mate_match，
+     * 两边不打通会出现"互关了但我的搭子里没有、建群时也选不到人"。
+     * 这里只补一条匹配记录（幂等），不额外开会话，避免关注动作带来一堆空会话。
+     */
+    void ensureFollowMatch(Long userId, Long targetId);
+
+    /** 匹配来源：1 滑动 2 成团 3 附近 4 关注 */
+    int MATCH_SOURCE_FOLLOW = 4;
 }

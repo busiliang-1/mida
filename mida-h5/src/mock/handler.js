@@ -140,6 +140,34 @@ export function handleMock(config) {
     return ok({ ...state.user, benefits: state.user.benefits || {} })
   }
 
+  // 信用分详情：分数取当前用户，明细走 creditLogs 游标（offset）分页
+  if (method === 'GET' && url === '/users/credit') {
+    const score = Number(state.user.creditScore || 0)
+    const logs = Array.isArray(state.creditLogs) ? state.creditLogs : []
+    const size = Math.max(1, Math.min(Number(params.size) || 20, 50))
+    const start = Number(params.cursor) || 0
+    const page = logs.slice(start, start + size)
+    const hasMore = start + size < logs.length
+    const level = score >= 700 ? '极好' : score >= 650 ? '优秀' : score >= 600 ? '良好' : score >= 500 ? '中等' : '较差'
+    const levelDesc = score >= 700 ? '信用极好，交易与转账不受限制'
+      : score >= 650 ? '信用优秀，可享受优先匹配'
+        : score >= 600 ? '信用良好，保持按时履约可继续涨分'
+          : score >= 500 ? '信用中等，注意按时完成交易'
+            : '信用较差，存在违约记录，请尽快修复'
+    const nextLevelScore = score < 500 ? 500 : score < 600 ? 600 : score < 650 ? 650 : score < 700 ? 700 : null
+    return ok({
+      score,
+      level,
+      levelDesc,
+      nextLevelScore,
+      nextLevelGap: nextLevelScore ? Math.max(0, nextLevelScore - score) : null,
+      logs: page,
+      nextCursor: hasMore ? String(start + size) : null,
+      hasMore,
+      rules: []
+    })
+  }
+
   if (method === 'PUT' && url === '/users/profile') {
     const nickname = body.nickname === undefined ? undefined : String(body.nickname).trim()
     if (nickname !== undefined && !nickname) return fail(1001, '昵称不能为空')
@@ -373,6 +401,81 @@ export function handleMock(config) {
     return ok({ sessionId: session.sessionId })
   }
 
+  const sessionById = (id) => state.sessions.find((item) => String(item.sessionId) === String(id))
+
+  if (method === 'POST' && url === '/sessions/groups') {
+    const gate = needLevel(state, 2)
+    if (gate) return gate
+    const name = String(body.name || '').trim()
+    if (name.length < 2 || name.length > 20) return fail(1001, '群名需为 2-20 个字')
+    const ids = Array.isArray(body.memberIds) ? body.memberIds.map((id) => String(id)) : []
+    if (!ids.length) return fail(1001, '至少选择一位搭子')
+    const sessionId = nextSessionId(state)
+    const members = [
+      { userId: state.user.userId, nickname: state.user.nickname, role: 1 },
+      ...ids.map((id) => {
+        const peer = state.peers.find((item) => String(item.userId) === id)
+        return { userId: id, nickname: peer?.nickname || `用户 ${id}`, role: 0 }
+      })
+    ]
+    state.sessions.unshift({
+      sessionId,
+      type: 2,
+      memberCount: members.length,
+      unreadCount: 0,
+      title: name,
+      name,
+      members,
+      lastMessage: null,
+      updatedAt: timeOffset(0)
+    })
+    state.messages[sessionId] = []
+    commit()
+    return ok({ sessionId, type: 2 })
+  }
+
+  const groupAddMatch = url.match(/^\/sessions\/([^/]+)\/members$/)
+  if (method === 'POST' && groupAddMatch) {
+    const session = sessionById(groupAddMatch[1])
+    if (!session) return fail(1004, '会话不存在')
+    const ids = Array.isArray(body.userIds) ? body.userIds.map((id) => String(id)) : []
+    session.members = Array.isArray(session.members) ? session.members : []
+    let added = 0
+    ids.forEach((id) => {
+      if (session.members.some((item) => String(item.userId) === id)) return
+      const peer = state.peers.find((item) => String(item.userId) === id)
+      session.members.push({ userId: id, nickname: peer?.nickname || `用户 ${id}`, role: 0 })
+      added += 1
+    })
+    session.memberCount = session.members.length
+    commit()
+    return ok({ sessionId: session.sessionId, memberCount: session.memberCount, added })
+  }
+
+  const groupKickMatch = url.match(/^\/sessions\/([^/]+)\/members\/([^/]+)$/)
+  if (method === 'DELETE' && groupKickMatch) {
+    const session = sessionById(groupKickMatch[1])
+    if (!session) return fail(1004, '会话不存在')
+    const me = (session.members || []).find((item) => String(item.userId) === String(state.user.userId))
+    if (!me || Number(me.role) !== 1) return fail(1004, '仅群主可以踢人')
+    session.members = (session.members || []).filter((item) => String(item.userId) !== String(groupKickMatch[2]))
+    session.memberCount = session.members.length
+    commit()
+    return ok({ sessionId: session.sessionId, memberCount: session.memberCount })
+  }
+
+  const groupQuitMatch = url.match(/^\/sessions\/([^/]+)\/quit$/)
+  if (method === 'POST' && groupQuitMatch) {
+    const session = sessionById(groupQuitMatch[1])
+    if (!session) return fail(1004, '会话不存在')
+    session.members = (session.members || []).filter(
+      (item) => String(item.userId) !== String(state.user.userId)
+    )
+    state.sessions = state.sessions.filter((item) => String(item.sessionId) !== String(session.sessionId))
+    commit()
+    return ok({ quited: true })
+  }
+
   const sessionDetailMatch = url.match(/^\/sessions\/([^/]+)$/)
   if (method === 'GET' && sessionDetailMatch) {
     const session = state.sessions.find((item) => String(item.sessionId) === String(sessionDetailMatch[1]))
@@ -382,13 +485,32 @@ export function handleMock(config) {
       : null
     return ok({
       session,
-      members: [
-        { userId: state.user.userId, nickname: state.user.nickname, role: 1 },
-        ...(peer
-          ? [{ userId: peer.userId, nickname: peer.nickname, role: 0 }]
-          : state.peers.slice(0, 2).map((item) => ({ userId: item.userId, nickname: item.nickname, role: 0 })))
-      ]
+      members: Array.isArray(session.members) && session.members.length
+        ? session.members
+        : [
+            { userId: state.user.userId, nickname: state.user.nickname, role: 1 },
+            ...(peer
+              ? [{ userId: peer.userId, nickname: peer.nickname, role: 0 }]
+              : state.peers.slice(0, 2).map((item) => ({ userId: item.userId, nickname: item.nickname, role: 0 })))
+          ]
     })
+  }
+
+  if (method === 'PUT' && sessionDetailMatch) {
+    const session = sessionById(sessionDetailMatch[1])
+    if (!session) return fail(1004, '会话不存在')
+    const name = String(body.name || '').trim()
+    if (name.length < 2 || name.length > 20) return fail(1001, '群名需为 2-20 个字')
+    session.name = name
+    session.title = name
+    commit()
+    return ok({ sessionId: session.sessionId, name })
+  }
+
+  if (method === 'DELETE' && sessionDetailMatch) {
+    state.sessions = state.sessions.filter((item) => String(item.sessionId) !== String(sessionDetailMatch[1]))
+    commit()
+    return ok({ dissolved: true })
   }
 
   if (method === 'GET' && url === '/messages') {

@@ -18,6 +18,7 @@ const routes = [
   { path: '/nearby', name: 'nearby', component: () => import('@/views/Nearby.vue'), meta: { level: 2 } },
   { path: '/swipe', name: 'swipe', component: () => import('@/views/Swipe.vue'), meta: { level: 2 } },
   { path: '/sessions', name: 'sessions', component: () => import('@/views/SessionList.vue'), meta: { level: 1 } },
+  { path: '/sessions/create-group', name: 'createGroup', component: () => import('@/views/CreateGroup.vue'), meta: { level: 2 } },
   { path: '/friends', name: 'friends', component: () => import('@/views/Friends.vue'), meta: { level: 2 } },
   { path: '/friends/add', name: 'friendAdd', component: () => import('@/views/FriendAdd.vue'), meta: { level: 2 } },
   { path: '/chat/:id', name: 'chat', component: () => import('@/views/ChatRoom.vue'), meta: { level: 2 } },
@@ -33,6 +34,7 @@ const routes = [
   { path: '/profile', name: 'profile', component: () => import('@/views/Profile.vue'), meta: { level: 1 } },
   { path: '/profile/edit', name: 'profileEdit', component: () => import('@/views/ProfileEdit.vue'), meta: { level: 1 } },
   { path: '/security', name: 'security', component: () => import('@/views/Security.vue'), meta: { level: 1 } },
+  { path: '/credit', name: 'credit', component: () => import('@/views/CreditReport.vue'), meta: { level: 1 } },
   { path: '/:pathMatch(.*)*', redirect: '/plaza' }
 ]
 

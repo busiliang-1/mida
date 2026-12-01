@@ -28,7 +28,16 @@
             <div class="profile-hero__tags">
               <van-tag v-if="isMember" type="warning" round>觅搭会员</van-tag>
               <van-tag type="primary" plain round>{{ levelText }}</van-tag>
-              <van-tag v-if="profile?.creditScore" type="warning" plain round>信用 {{ profile.creditScore }}</van-tag>
+              <van-tag
+                v-if="profile?.creditScore"
+                type="warning"
+                plain
+                round
+                class="profile-hero__credit-tag"
+                @click.stop="router.push('/credit')"
+              >
+                信用 {{ profile.creditScore }} ›
+              </van-tag>
             </div>
             <div class="profile-hero__signature">
               {{ profile?.signature || '还没有写签名，点铅笔补一句，让搭子先认识你。' }}
@@ -41,9 +50,9 @@
             <strong>{{ levelShort }}</strong>
             <span>认证等级</span>
           </div>
-          <div class="profile-hero__stat">
+          <div class="profile-hero__stat" @click="router.push('/credit')">
             <strong>{{ creditText }}</strong>
-            <span>信用分</span>
+            <span class="profile-hero__stat-label">信用分 <span class="profile-hero__stat-more">详情</span></span>
           </div>
           <div class="profile-hero__stat" @click="router.push('/membership')">
             <strong>{{ memberDaysText }}</strong>
@@ -74,6 +83,13 @@
         <van-cell title="二手交易" value="逛市场" icon="shop-o" is-link to="/market" />
         <van-cell title="我的二手订单" value="买到的 / 卖出的" icon="orders-o" is-link to="/market/orders?tab=buy" />
         <van-cell title="认证中心" :value="levelText" icon="shield-o" is-link to="/auth" />
+        <van-cell
+          title="信用分"
+          :value="`${creditText} 分 · 查看详情`"
+          icon="star-o"
+          is-link
+          to="/credit"
+        />
         <van-cell title="安全中心" value="登录密码 / 支付密码 / 黑名单" icon="lock" is-link to="/security" />
         <van-cell title="我的搭子" value="已互相关注" icon="friends-o" is-link to="/friends" />
         <van-cell title="钱包与转账" value="余额、额度" icon="gold-coin-o" is-link to="/wallet" />
@@ -332,6 +348,16 @@ onMounted(() => {
   margin-top: 2px;
   font-size: 10px;
   color: #a66a4c;
+}
+
+.profile-hero__stat-more {
+  display: inline;
+  color: #d94f1c;
+  opacity: 0.85;
+}
+
+.profile-hero__credit-tag {
+  cursor: pointer;
 }
 
 .profile-quick {

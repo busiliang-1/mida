@@ -6,7 +6,7 @@
       </template>
     </van-nav-bar>
 
-    <div v-if="!localMode && socketState !== 'online'" class="chat__offline">
+    <div v-if="!localMode && !mockMode && socketState !== 'online'" class="chat__offline">
       实时连接不可用，已切换为轮询补齐消息
     </div>
 
@@ -580,7 +580,8 @@ function connectSocket() {
     return
   }
   if (mockMode) {
-    socketState.value = 'offline'
+    // Mock 模式本来没有实时通道，不弹"实时连接不可用"，避免误导
+    socketState.value = 'mock'
     return
   }
   const token = getAccessToken()
