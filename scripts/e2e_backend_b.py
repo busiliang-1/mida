@@ -214,6 +214,13 @@ def main():
              "longitude": 116.40, "latitude": 39.90, "authLimit": 2, "feeMode": 1}, tok1, idem=True)
     assert d.get("code") == 0, d
     demand_id = d["data"]
+    # 需求发布后进入"审核中"，走后端 A1 审核通过才可招募（cxy418 33ddbc7 起的三段式流程）
+    admin_login = req("POST", "/admin-api/system/auth/login",
+                      {"username": "admin", "password": "admin123"})
+    assert admin_login.get("code") == 0, admin_login
+    rv = req("PUT", "/admin-api/mate/demand/review",
+             {"demandId": demand_id, "action": 1}, admin_login["data"]["accessToken"])
+    assert rv.get("code") == 0, rv
     for tok in (tok2, tok3):
         s = req("POST", f"/api/v1/demands/{demand_id}/signups", {"message": "报名"}, tok, idem=True)
         assert s.get("code") == 0, s

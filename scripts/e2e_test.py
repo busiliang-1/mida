@@ -34,11 +34,14 @@ def wait_server():
 def register_login(phone, nickname):
     req("POST", "/api/v1/auth/sms-codes", {"phone": phone})
     reg = req("POST", "/api/v1/auth/registrations", {"phone": phone, "code": "123456", "nickname": nickname}, idem=True)
-    assert reg.get("code") == 0, reg
-    uid = reg["data"]
     login = req("POST", "/api/v1/auth/sessions", {"phone": phone, "code": "123456"})
     assert login.get("code") == 0, login
-    return uid, login["data"]["accessToken"]
+    tok = login["data"]["accessToken"]
+    if reg.get("code") == 1001003:          # 手机号已注册：复用已有账号，脚本可重复执行
+        prof = req("GET", "/api/v1/auth/profile", token=tok)
+        return prof["data"]["userId"], tok
+    assert reg.get("code") == 0, reg
+    return reg["data"], tok
 
 print("=== 等待服务器 ==="); admin_token = wait_server(); print("就绪")
 
@@ -64,6 +67,9 @@ start = (datetime.datetime.now() + datetime.timedelta(hours=2)).strftime("%Y-%m-
 d = req("POST", "/api/v1/demands", {"title": "周五羽毛球缺2人", "activityType": "运动", "startTime": start, "locationName": "校体育馆", "cityCode": "110100", "needCount": 2, "longitude": 116.40, "latitude": 39.90, "authLimit": 2, "feeMode": 1}, tokA, idem=True)
 check("A发需求", d.get("code") == 0, d)
 demandId = d.get("data")
+# 需求发布后进入"审核中"，须 A1 后台审核通过才可在广场招募（cxy418 33ddbc7 起的流程）
+rvA = req("PUT", "/admin-api/mate/demand/review", {"demandId": demandId, "action": 1}, admin_token)
+check("后台审核需求通过", rvA.get("code") == 0, rvA)
 s = req("POST", f"/api/v1/demands/{demandId}/signups", {"message": "我来"}, tokB, idem=True)
 check("B报名", s.get("code") == 0, s)
 signupId = s.get("data")
