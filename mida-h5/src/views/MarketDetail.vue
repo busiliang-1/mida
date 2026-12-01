@@ -126,6 +126,7 @@ import { useUserStore } from '@/stores/user'
 import { AUTH_LEVEL, label as enumLabel } from '@/constants/enums'
 import { SECONDHAND_ITEM_STATUS, categoryTheme } from '@/constants/secondhand'
 import { ALL_CITIES } from '@/constants/regions'
+import { toastPayFailure } from '@/utils/payError'
 
 const route = useRoute()
 const router = useRouter()
@@ -254,7 +255,7 @@ async function onPayConfirm(payPassword) {
     showSuccessToast('支付成功，等待卖家发货')
     router.push('/market/orders?tab=buy')
   } catch (e) {
-    showToast(e.message || '支付失败')
+    toastPayFailure(e, e.message || '支付失败')
   } finally {
     buying.value = false
   }

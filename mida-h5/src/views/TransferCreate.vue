@@ -3,6 +3,18 @@
     <van-nav-bar title="发起转账" left-arrow fixed placeholder @click-left="router.back()" />
 
     <template v-if="!result">
+      <div v-if="payReady === false" class="section">
+        <div class="card transfer__gate">
+          <div class="transfer__gate-title">
+            <van-icon name="warning-o" /> 还没有设置支付密码
+          </div>
+          <p class="muted">
+            转账必须用 6 位数字支付密码确认。请先设置密码，设置完回到本页即可继续转账。
+          </p>
+          <van-button type="primary" block round @click="goSetPayPassword">去设置支付密码</van-button>
+        </div>
+      </div>
+
       <div class="section">
         <div class="card">
           <van-cell title="收款搭子" :value="payeeLabel" is-link @click="openFriendSheet" />
@@ -61,7 +73,16 @@
       </div>
 
       <div class="bottom-bar">
-        <van-button type="primary" block round :loading="submitting" @click="onSubmit">确认转账</van-button>
+        <van-button
+          type="primary"
+          block
+          round
+          :loading="submitting"
+          :disabled="payReady === false"
+          @click="onSubmit"
+        >
+          确认转账
+        </van-button>
         <p class="muted transfer__tip">{{ riskHint }}</p>
       </div>
     </template>
@@ -158,10 +179,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showSuccessToast, showToast } from 'vant'
 import { cancelTransfer, createTransfer, getWallet } from '@/api/trade'
 import { listFriends } from '@/api/friend'
+import { getPayPasswordState } from '@/api/auth'
 import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
 import { filterFriends, normalizeMatch } from '@/utils/friendList'
 import { TRANSFER_SCENE, TRANSFER_STATUS, label as enumLabel } from '@/constants/enums'
 import { useUserStore } from '@/stores/user'
+import { toastPayFailure } from '@/utils/payError'
 
 const route = useRoute()
 const router = useRouter()
@@ -193,6 +216,8 @@ const friendsLoading = ref(false)
 const friendsLoaded = ref(false)
 const quickAmounts = [10, 20, 50, 100, 200]
 const payDialogShow = ref(false)
+// null=还在查；false=没设置，先阻断；true=可以用密码转账
+const payReady = ref(null)
 let timer = null
 
 const payeeLabel = computed(() => {
@@ -316,8 +341,38 @@ async function onSubmit() {
   } catch (e) {
     return
   }
-  // 第二步：支付密码。校验在后端做，这里只负责收集密码
+  // 第二步：支付密码。没设置过密码的人先引导去设置，不能直接进支付弹窗
+  if (payReady.value !== true) {
+    await checkPayPassword()
+  }
+  if (payReady.value === false) {
+    try {
+      await showConfirmDialog({
+        title: '还没有支付密码',
+        message: '转账需要用 6 位数字支付密码确认，先去设置支付密码吗？',
+        confirmButtonText: '去设置'
+      })
+      goSetPayPassword()
+    } catch (e) {
+      // 用户取消
+    }
+    return
+  }
   payDialogShow.value = true
+}
+
+async function checkPayPassword() {
+  try {
+    const state = await getPayPasswordState()
+    payReady.value = state?.set === true
+  } catch (e) {
+    // 查不到状态就放行，后端仍会用 5002 兜底
+    payReady.value = true
+  }
+}
+
+function goSetPayPassword() {
+  router.push({ path: '/security', query: { focus: 'pay' } })
 }
 
 async function onPayConfirm(payPassword) {
@@ -337,7 +392,7 @@ async function onPayConfirm(payPassword) {
     tickCountdown()
   } catch (e) {
     // 5003 支付密码错误时保留弹窗，让用户直接重输
-    showToast(e.message)
+    toastPayFailure(e)
   } finally {
     submitting.value = false
   }
@@ -371,6 +426,7 @@ function resetForm() {
 
 onMounted(async () => {
   await userStore.fetchProfile().catch(() => {})
+  checkPayPassword()
   loadFriends()
   try {
     wallet.value = await getWallet()
@@ -383,6 +439,25 @@ onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <style scoped>
+.transfer__gate {
+  border: 1px solid #ffe0b2;
+  background: #fff9f0;
+}
+
+.transfer__gate-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #b25e00;
+}
+
+.transfer__gate p {
+  margin: 8px 0 12px;
+  line-height: 1.6;
+}
+
 .transfer__payee-tip {
   margin: 0;
   padding: 0 16px 8px;

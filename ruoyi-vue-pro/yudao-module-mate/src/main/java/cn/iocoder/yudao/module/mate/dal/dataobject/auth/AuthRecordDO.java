@@ -29,6 +29,10 @@ public class AuthRecordDO extends BaseDO {
     private Integer authLevel;
     /** 材料摘要 */
     private String materialDigest;
+    /** 脱敏姓名（张*），只用于回显，不存明文 */
+    private String realNameMask;
+    /** 脱敏证件号（110123********1234），只用于回显，不存明文 */
+    private String idCardMask;
     /** 学籍报告编号，全局唯一 */
     private String reportNo;
     /** 核验渠道 MANUAL 人工 */

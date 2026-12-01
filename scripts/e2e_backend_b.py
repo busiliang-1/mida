@@ -76,6 +76,7 @@ EXPECTED = {
     # ---- 本轮补口（前端已接入 / 业务闭环）----
     ("POST", "/sessions"), ("GET", "/blacklists"),
     ("GET", "/users/profile"), ("PUT", "/users/profile"), ("GET", "/users/{id}/card"),
+    ("GET", "/auth/identity"), ("GET", "/auth/verifications"),
     ("POST", "/users/location"), ("GET", "/nearby/users"), ("GET", "/matches/nearby"),
     ("GET", "/matches"), ("POST", "/matches/swipes"),
     ("PUT", "/demands/{id}"), ("DELETE", "/demands/{id}"),
@@ -194,6 +195,17 @@ def main():
         real_name(tok)
     p1 = req("GET", "/api/v1/auth/profile", token=tok1)
     check("三人实名升 L2", p1.get("data", {}).get("authLevel") == 2, p1.get("data"))
+
+    ident = call("GET", "/auth/identity", "/api/v1/auth/identity", token=tok2)
+    ident_data = ident.get("data") or {}
+    check("实名状态回显脱敏要素（姓名/证件号打码）",
+          ident_data.get("verified") is True
+          and str(ident_data.get("realNameMask", "")).endswith("*")
+          and str(ident_data.get("idCardMask", "")).endswith("1234"),
+          ident_data)
+    vlist = call("GET", "/auth/verifications", "/api/v1/auth/verifications?size=5", token=tok2)
+    check("认证记录留痕可查", len((vlist.get("data") or {}).get("list") or []) >= 1,
+          vlist.get("data"))
 
     # 每次转账/支付都要校验支付密码 —— 先给三人统一设置
     for tok in (tok1, tok2, tok3):

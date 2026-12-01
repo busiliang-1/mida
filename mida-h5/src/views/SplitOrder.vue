@@ -171,6 +171,7 @@ import { confirmSplit, fillSplitTotal, getSplitDetail } from '@/api/split'
 import { getUserHomepage } from '@/api/social'
 import { splitStatusColor, splitStatusText } from '@/constants/social'
 import { useUserStore } from '@/stores/user'
+import { toastPayFailure } from '@/utils/payError'
 
 const route = useRoute()
 const router = useRouter()
@@ -341,7 +342,7 @@ async function submitConfirm(confirm, payPassword) {
   } catch (e) {
     // 密码错了留在弹窗里让用户重输，不用重新点一遍
     payDialog.value?.reset?.()
-    showToast(e.message || '操作失败')
+    toastPayFailure(e, e.message || '操作失败')
   } finally {
     confirming.value = false
     payDialog.value?.setSubmitting?.(false)

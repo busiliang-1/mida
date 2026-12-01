@@ -52,6 +52,11 @@ export function listVerifications({ cursor, size = 10 } = {}) {
   return get('/auth/verifications', { cursor, size })
 }
 
+/** 我的实名状态：已认证时给脱敏姓名/证件号，以及是否有变更在审核 */
+export function getIdentityStatus() {
+  return get('/auth/identity')
+}
+
 export function getPasswordState() {
   return get('/auth/password')
 }

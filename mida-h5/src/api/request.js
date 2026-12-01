@@ -39,9 +39,13 @@ let refreshingPromise = null
  */
 function notifyPayError(code, message) {
   if (typeof window === 'undefined') return
-  if (code === 5003 || code === 5006) {
+  // 5002 未设置密码、5003 密码错、5006 已冻结：都交给支付弹窗就地展示，
+  // 比统一 toast 更贴近微信支付"在密码框里报错"的体验。
+  if (code === 5002 || code === 5003 || code === 5006) {
     window.dispatchEvent(new CustomEvent('mida:pay-error', { detail: { code, message } }))
   }
+  // 任何失败都广播一次，支付弹窗据此解锁键盘，避免请求挂了还停在"正在支付"。
+  window.dispatchEvent(new CustomEvent('mida:request-failed', { detail: { code, message } }))
 }
 
 function toastOnce(message) {
@@ -159,6 +163,9 @@ http.interceptors.response.use(
       : error.code === 'ECONNABORTED'
         ? '请求超时，请检查网络'
         : '网络异常，请检查网络连接'
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mida:request-failed', { detail: { code: -1, message: networkMessage } }))
+    }
     toastOnce(networkMessage)
     return Promise.reject(new BizError(status || -1, networkMessage, ERROR_ACTIONS.RETRY))
   }

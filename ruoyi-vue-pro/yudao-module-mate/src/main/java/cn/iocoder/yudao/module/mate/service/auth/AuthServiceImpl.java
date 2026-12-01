@@ -433,8 +433,31 @@ public class AuthServiceImpl implements AuthService {
                 throw exception(PARAM_INVALID);
             }
             record.setAuthLevel(AuthEnums.AuthLevel.L2.getLevel());
+            record.setRealNameMask(maskRealName(realName));
+            record.setIdCardMask(maskIdCard(idCard));
             record.setVerifyChannel("MOCK");
             record.setVerifyResult(AuthEnums.VerifyResult.PASS.getResult());
+
+            // 参照微信实名规则：第一次实名直接通过；已经实名过再提交，
+            // 同证件号视为重复提交（幂等返回原记录），换了证件号则不能自行生效，
+            // 转人工审核、原认证继续有效，避免用户随手一改就把实名换给别人。
+            AuthRecordDO passed = authRecordMapper.selectLatestByResult(userId,
+                    AuthEnums.AuthType.REAL_NAME.getType(), AuthEnums.VerifyResult.PASS.getResult());
+            if (passed != null) {
+                if (StrUtil.equals(passed.getIdCardMask(), record.getIdCardMask())) {
+                    return passed.getRecordId();
+                }
+                AuthRecordDO latest = authRecordMapper.selectLatest(userId,
+                        AuthEnums.AuthType.REAL_NAME.getType());
+                if (latest != null && latest.getVerifyResult() != null
+                        && latest.getVerifyResult() == AuthEnums.VerifyResult.MANUAL.getResult()) {
+                    throw exception(AUTH_IDENTITY_CHANGE_PENDING);
+                }
+                record.setVerifyChannel("MANUAL");
+                record.setVerifyResult(AuthEnums.VerifyResult.MANUAL.getResult());
+                authRecordMapper.insert(record);
+                return record.getRecordId();
+            }
             authRecordMapper.insert(record);
             upgradeLevel(user, AuthEnums.AuthLevel.L2.getLevel(), null);
         } else if (authType == AuthEnums.AuthType.SCHOOL.getType()) {
@@ -534,5 +557,46 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public AuthRecordDO getAuthRecord(Long recordId) {
         return authRecordMapper.selectById(recordId);
+    }
+
+    @Override
+    public IdentityStatus getIdentityStatus(Long userId) {
+        AuthRecordDO passed = authRecordMapper.selectLatestByResult(userId,
+                AuthEnums.AuthType.REAL_NAME.getType(), AuthEnums.VerifyResult.PASS.getResult());
+        AuthRecordDO latest = authRecordMapper.selectLatest(userId, AuthEnums.AuthType.REAL_NAME.getType());
+        boolean pending = latest != null && latest.getVerifyResult() != null
+                && latest.getVerifyResult() == AuthEnums.VerifyResult.MANUAL.getResult();
+        if (passed == null) {
+            return new IdentityStatus(false, null, null, null, null, null,
+                    pending, pending ? latest.getRecordId() : null);
+        }
+        return new IdentityStatus(true, passed.getRealNameMask(), passed.getIdCardMask(),
+                passed.getRecordId(),
+                passed.getUpdateTime() != null ? passed.getUpdateTime() : passed.getCreateTime(),
+                passed.getExpireAt(), pending, pending ? latest.getRecordId() : null);
+    }
+
+    /**
+     * 姓名脱敏：保留首字，其余打码（张三 → 张*，欧阳娜娜 → 欧***）。
+     * 与微信实名一致，能对上号但看不出全名。
+     */
+    private String maskRealName(String realName) {
+        String name = StrUtil.trim(realName);
+        if (StrUtil.isBlank(name)) {
+            return null;
+        }
+        if (name.length() == 1) {
+            return name;
+        }
+        return name.charAt(0) + "*".repeat(name.length() - 1);
+    }
+
+    /** 证件号脱敏：保留前 6 后 4（110123********1234），中间固定打码 */
+    private String maskIdCard(String idCard) {
+        String id = StrUtil.trim(idCard).toUpperCase();
+        if (id.length() <= 10) {
+            return id.charAt(0) + "*".repeat(Math.max(0, id.length() - 1));
+        }
+        return id.substring(0, 6) + "*".repeat(id.length() - 10) + id.substring(id.length() - 4);
     }
 }

@@ -117,23 +117,89 @@ export function handleMock(config) {
     return ok({ accessToken: `mock-access-${Date.now()}` })
   }
 
+  const maskName = (name) => (name ? name[0] + '*'.repeat(Math.max(0, name.length - 1)) : null)
+  const maskId = (id) => {
+    if (!id) return null
+    return id.length <= 10
+      ? id[0] + '*'.repeat(Math.max(0, id.length - 1))
+      : id.slice(0, 6) + '*'.repeat(id.length - 10) + id.slice(-4)
+  }
+  const myVerifications = () => (state.verifications = state.verifications || [])
+
   if (method === 'POST' && url === '/auth/verifications') {
-    const level = Number(body.authType) === 2 ? 3 : 2
-    state.user.authLevel = level
-    state.verification = {
-      recordId: `VR${Date.now()}`,
-      verifyResult: 1,
-      authLevel: level,
-      expireAt: timeOffset(43200)
+    const records = myVerifications()
+    if (Number(body.authType) === 2) {
+      const record = {
+        recordId: `VR${Date.now()}`,
+        authType: 2,
+        authLevel: 3,
+        reportNo: body.reportNo,
+        verifyResult: 3,
+        createTime: timeOffset(0)
+      }
+      records.unshift(record)
+      commit()
+      return ok(record)
     }
+    const passed = records.find((item) => item.authType === 1 && item.verifyResult === 1)
+    const pending = records.find((item) => item.authType === 1 && item.verifyResult === 3)
+    const record = {
+      recordId: `VR${Date.now()}`,
+      authType: 1,
+      authLevel: 2,
+      realNameMask: maskName(body.realName),
+      idCardMask: maskId(body.idCard),
+      verifyResult: 1,
+      createTime: timeOffset(0)
+    }
+    // 已实名后再提交：同证件号幂等返回，换证件号进人工审核（和真实后端一致）
+    if (passed && passed.idCardMask === record.idCardMask) {
+      return ok({ recordId: passed.recordId })
+    }
+    if (passed) {
+      if (pending) return fail(1001011, '实名变更正在审核中，请等待审核结果')
+      record.verifyResult = 3
+      records.unshift(record)
+      commit()
+      return ok(record)
+    }
+    records.unshift(record)
+    state.user.authLevel = 2
+    state.verification = record
     commit()
-    return ok(state.verification)
+    return ok(record)
+  }
+
+  if (method === 'GET' && url === '/auth/verifications') {
+    const records = myVerifications()
+    const size = Math.max(1, Math.min(Number(params.size) || 10, 50))
+    const start = Number(params.cursor) || 0
+    const page = records.slice(start, start + size)
+    const hasMore = start + size < records.length
+    return ok({ list: page, nextCursor: hasMore ? String(start + size) : null, hasMore })
+  }
+
+  if (method === 'GET' && url === '/auth/identity') {
+    const records = myVerifications()
+    const passed = records.find((item) => item.authType === 1 && item.verifyResult === 1)
+    const pending = records.find((item) => item.authType === 1 && item.verifyResult === 3)
+    return ok({
+      verified: Boolean(passed),
+      realNameMask: passed?.realNameMask || null,
+      idCardMask: passed?.idCardMask || null,
+      recordId: passed?.recordId || null,
+      verifiedAt: passed?.createTime || null,
+      expireAt: null,
+      pendingChange: Boolean(pending),
+      pendingRecordId: pending?.recordId || null
+    })
   }
 
   const verificationMatch = url.match(/^\/auth\/verifications\/(.+)$/)
   if (method === 'GET' && verificationMatch) {
-    if (!state.verification) return fail(1004, '认证记录不存在')
-    return ok(state.verification)
+    const record = myVerifications().find((item) => String(item.recordId) === String(verificationMatch[1]))
+    if (!record) return fail(1004, '认证记录不存在')
+    return ok(record)
   }
 
   if (method === 'GET' && url === '/users/profile') {

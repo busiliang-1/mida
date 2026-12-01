@@ -396,6 +396,7 @@ function seed() {
     },
     membershipOrders: [],
     verification: null,
+    verifications: [],
     creditLogs: [
       { id: 'C6', delta: -10, afterScore: 590, bizType: 'PAY_FROZEN', reason: '支付密码连续错误被冻结', createTime: timeOffset(-360) },
       { id: 'C5', delta: 1, afterScore: 600, bizType: 'PAY_ON_TIME', reason: '按时支付订单', createTime: timeOffset(-1440) },

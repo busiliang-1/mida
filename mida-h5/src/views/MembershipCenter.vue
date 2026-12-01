@@ -166,6 +166,7 @@ import {
   daysBetween,
   parseDateTime
 } from '@/constants/membership'
+import { toastPayFailure } from '@/utils/payError'
 
 const router = useRouter()
 
@@ -297,7 +298,7 @@ async function onPayConfirm(payPassword) {
     showSuccessToast(`${plan.name}已开通，权益立即生效`)
     await load()
   } catch (e) {
-    showToast(e.message || '开通失败，请稍后重试')
+    toastPayFailure(e, e.message || '开通失败，请稍后重试')
   } finally {
     submitting.value = false
   }

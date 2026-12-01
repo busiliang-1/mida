@@ -127,6 +127,25 @@ public class AppAuthController {
                 authService.listVerifications(SecurityFrameworkUtils.getLoginUserId(), cursor, size)));
     }
 
+    /**
+     * 已实名时前端要用它渲染"姓名 张* / 证件号 110123********1234"这类只读信息；
+     * 提交认证后表单不能直接改，改要走 pendingChange 的变更审核流程。
+     */
+    public record IdentityRespVO(Boolean verified, String realNameMask, String idCardMask, Long recordId,
+                                 java.time.LocalDateTime verifiedAt, java.time.LocalDateTime expireAt,
+                                 Boolean pendingChange, Long pendingRecordId) {}
+
+    @GetMapping("/identity")
+    @Operation(summary = "我的实名状态")
+    @RequireAuthLevel(1)
+    public CommonResult<IdentityRespVO> identity() {
+        AuthService.IdentityStatus status =
+                authService.getIdentityStatus(SecurityFrameworkUtils.getLoginUserId());
+        return success(new IdentityRespVO(status.verified(), status.realNameMask(), status.idCardMask(),
+                status.recordId(), status.verifiedAt(), status.expireAt(),
+                status.pendingChange(), status.pendingRecordId()));
+    }
+
     // ==================== 密码登录 / 支付密码 ====================
 
     public record PasswordLoginReqVO(@NotBlank String phone, @NotBlank String password) {}

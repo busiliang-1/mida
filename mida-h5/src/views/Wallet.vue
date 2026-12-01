@@ -112,6 +112,8 @@ import StateView from '@/components/StateView.vue'
 import TabBar from '@/components/TabBar.vue'
 import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
 import { getWallet, rechargeWallet } from '@/api/trade'
+import { getPayPasswordState } from '@/api/auth'
+import { toastPayFailure } from '@/utils/payError'
 
 const router = useRouter()
 const wallet = ref(null)
@@ -122,6 +124,8 @@ const rechargeAmount = ref('')
 const rechargePresets = [50, 100, 200, 500]
 const payDialogShow = ref(false)
 const submitting = ref(false)
+// 没设置支付密码时不让进支付弹窗，先去设置页，和转账保持一致
+const payReady = ref(null)
 
 const canRecharge = computed(() => {
   const amount = Number(rechargeAmount.value)
@@ -145,9 +149,27 @@ async function load() {
   }
 }
 
-function onRechargeNext() {
+async function checkPayPassword() {
+  try {
+    const state = await getPayPasswordState()
+    payReady.value = state?.set === true
+  } catch (e) {
+    payReady.value = true
+  }
+}
+
+async function onRechargeNext() {
   if (!canRecharge.value) {
     showToast('充值金额需在 0.01 - 5000 元之间')
+    return
+  }
+  if (payReady.value !== true) {
+    await checkPayPassword()
+  }
+  if (payReady.value === false) {
+    rechargeSheet.value = false
+    router.push({ path: '/security', query: { focus: 'pay' } })
+    showToast('请先设置 6 位支付密码')
     return
   }
   rechargeSheet.value = false
@@ -163,13 +185,16 @@ async function onRechargeConfirm(payPassword) {
     showSuccessToast(`充值成功，余额 ¥${formatAmount(result?.available)}`)
     await load()
   } catch (e) {
-    showToast(e.message)
+    toastPayFailure(e)
   } finally {
     submitting.value = false
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  checkPayPassword()
+})
 </script>
 
 <style scoped>

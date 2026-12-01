@@ -160,6 +160,7 @@ import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
 import { createValueAddedOrder, getOrderStatus } from '@/api/valueAdded'
 import { payOrder } from '@/api/trade'
 import { VALUE_ADDED_TYPES } from '@/constants/social'
+import { toastPayFailure } from '@/utils/payError'
 
 const route = useRoute()
 const router = useRouter()
@@ -217,7 +218,7 @@ async function onPayConfirm(payPassword) {
     orderStatus.value = 2
     showSuccessToast('支付成功，权益已生效')
   } catch (e) {
-    showToast(e.message || '支付失败')
+    toastPayFailure(e, e.message || '支付失败')
   } finally {
     submitting.value = false
   }

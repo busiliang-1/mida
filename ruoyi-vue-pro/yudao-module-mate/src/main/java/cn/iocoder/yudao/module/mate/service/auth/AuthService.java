@@ -47,6 +47,27 @@ public interface AuthService {
     /** 我的认证记录（游标分页，历史一直可查） */
     CursorPage<AuthRecordDO> listVerifications(Long userId, String cursor, int size);
 
+    /**
+     * 我的实名状态（认证中心页用）：已认证时给出脱敏姓名/证件号与有效期，
+     * 同时告诉前端有没有正在审核中的"变更实名"申请，前端据此决定表单是否可编辑。
+     *
+     * @param verified      是否已实名通过（旧结论仍有效）
+     * @param realNameMask  脱敏姓名
+     * @param idCardMask    脱敏证件号
+     * @param recordId      生效中的记录编号
+     * @param verifiedAt    通过时间
+     * @param expireAt      结论有效期，null 表示长期有效
+     * @param pendingChange 是否存在待审核的实名变更
+     * @param pendingRecordId 待审核记录编号
+     */
+    record IdentityStatus(boolean verified, String realNameMask, String idCardMask,
+                          Long recordId, java.time.LocalDateTime verifiedAt,
+                          java.time.LocalDateTime expireAt,
+                          boolean pendingChange, Long pendingRecordId) {}
+
+    /** 查我的实名状态 */
+    IdentityStatus getIdentityStatus(Long userId);
+
     /** 发送 QQ 邮箱验证码（真实 SMTP） */
     void sendEmailCode(String email);
 

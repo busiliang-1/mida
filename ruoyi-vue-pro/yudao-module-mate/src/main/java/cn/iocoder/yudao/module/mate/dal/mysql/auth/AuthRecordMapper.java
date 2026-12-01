@@ -37,4 +37,23 @@ public interface AuthRecordMapper extends BaseMapperX<AuthRecordDO> {
                 .orderByDesc(AuthRecordDO::getRecordId)
                 .last("LIMIT " + (size + 1)));
     }
+
+    /** 某类型最近一条通过的记录：判定"已实名/已学生认证"以及比对是否换了身份要素 */
+    default AuthRecordDO selectLatestByResult(Long userId, Integer authType, Integer verifyResult) {
+        return selectOne(new LambdaQueryWrapperX<AuthRecordDO>()
+                .eq(AuthRecordDO::getUserId, userId)
+                .eq(AuthRecordDO::getAuthType, authType)
+                .eq(AuthRecordDO::getVerifyResult, verifyResult)
+                .orderByDesc(AuthRecordDO::getRecordId)
+                .last("LIMIT 1"));
+    }
+
+    /** 某类型最近一条记录（不限结论）：用来判断有没有正在审核中的变更申请 */
+    default AuthRecordDO selectLatest(Long userId, Integer authType) {
+        return selectOne(new LambdaQueryWrapperX<AuthRecordDO>()
+                .eq(AuthRecordDO::getUserId, userId)
+                .eq(AuthRecordDO::getAuthType, authType)
+                .orderByDesc(AuthRecordDO::getRecordId)
+                .last("LIMIT 1"));
+    }
 }
