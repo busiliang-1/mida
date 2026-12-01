@@ -200,6 +200,65 @@ class DemandServiceImplTest {
         verify(signupMapper).selectListByDemand(10L);
     }
 
+    @Test
+    void mySignupStatusReturnsAuditStatus() {
+        when(signupMapper.selectByDemandAndUser(10L, 2L)).thenReturn(
+                MateSignupDO.builder().signupId(20L).demandId(10L).userId(2L).auditStatus(1).build());
+
+        assertEquals(1, demandService.mySignupStatus(2L, 10L));
+    }
+
+    @Test
+    void mySignupStatusReturnsNullWhenNotSignedUp() {
+        when(signupMapper.selectByDemandAndUser(10L, 2L)).thenReturn(null);
+
+        assertEquals(null, demandService.mySignupStatus(2L, 10L));
+    }
+
+    @Test
+    void quitFormedDemandAutoFillsEarliestPendingSignup() {
+        MateDemandDO formed = MateDemandDO.builder().demandId(10L).publisherId(1L)
+                .status(FORMED.getStatus()).needCount(2).feeMode(1).build();
+        when(demandMapper.selectById(10L)).thenReturn(formed, formed);
+        when(signupMapper.selectByDemandAndUser(10L, 2L)).thenReturn(
+                MateSignupDO.builder().signupId(20L).demandId(10L).userId(2L).auditStatus(1).build());
+        when(signupMapper.selectPassedCount(10L)).thenReturn(0L, 1L);
+        when(signupMapper.selectFirstPending(10L)).thenReturn(
+                MateSignupDO.builder().signupId(30L).demandId(10L).userId(3L).auditStatus(0).build());
+
+        demandService.quitDemand(2L, 10L);
+
+        ArgumentCaptor<MateSignupDO> signupUpdate = ArgumentCaptor.forClass(MateSignupDO.class);
+        verify(signupMapper, org.mockito.Mockito.times(2)).updateById(signupUpdate.capture());
+        assertEquals(3, signupUpdate.getAllValues().get(0).getAuditStatus()); // 退出者
+        assertEquals(1, signupUpdate.getAllValues().get(1).getAuditStatus()); // 候补转正
+        assertEquals(30L, signupUpdate.getAllValues().get(1).getSignupId());
+        ArgumentCaptor<MateDemandDO> demandUpdate = ArgumentCaptor.forClass(MateDemandDO.class);
+        verify(demandMapper).updateById(demandUpdate.capture());
+        assertEquals(FORMED.getStatus(), demandUpdate.getValue().getStatus());
+        assertEquals(2, demandUpdate.getValue().getJoinedCount());
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, org.mockito.Mockito.times(2)).publishEvent(events.capture());
+        assertEquals(DemandMemberExitedEvent.class, events.getAllValues().get(0).getClass());
+        assertEquals(cn.iocoder.yudao.module.mate.event.DemandFormedEvent.class, events.getAllValues().get(1).getClass());
+    }
+
+    @Test
+    void quitFormedDemandWithoutPendingReturnsToRecruiting() {
+        when(demandMapper.selectById(10L)).thenReturn(
+                demand(10L, 1L, FORMED.getStatus()), demand(10L, 1L, FORMED.getStatus()));
+        when(signupMapper.selectByDemandAndUser(10L, 2L)).thenReturn(
+                MateSignupDO.builder().signupId(20L).demandId(10L).userId(2L).auditStatus(1).build());
+        when(signupMapper.selectPassedCount(10L)).thenReturn(0L);
+        when(signupMapper.selectFirstPending(10L)).thenReturn(null);
+
+        demandService.quitDemand(2L, 10L);
+
+        ArgumentCaptor<MateDemandDO> update = ArgumentCaptor.forClass(MateDemandDO.class);
+        verify(demandMapper).updateById(update.capture());
+        assertEquals(RECRUITING.getStatus(), update.getValue().getStatus());
+    }
+
     private MateDemandDO demand(Long id, Long publisherId, Integer status) {
         return MateDemandDO.builder().demandId(id).publisherId(publisherId).status(status).needCount(3).build();
     }

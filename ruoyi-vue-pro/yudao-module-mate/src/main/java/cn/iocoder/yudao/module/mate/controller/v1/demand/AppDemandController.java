@@ -71,10 +71,13 @@ public class AppDemandController {
         return success(CursorResult.of(page));
     }
 
+    public record DemandDetailRespVO(MateDemandDO demand, Integer signupStatus) {}
+
     @GetMapping("/{id}")
-    @Operation(summary = "需求详情")
-    public CommonResult<MateDemandDO> get(@PathVariable("id") Long id) {
-        return success(demandService.getDemand(id));
+    @Operation(summary = "需求详情(含当前用户报名状态)")
+    public CommonResult<DemandDetailRespVO> get(@PathVariable("id") Long id) {
+        return success(new DemandDetailRespVO(demandService.getDemand(id),
+                demandService.mySignupStatus(SecurityFrameworkUtils.getLoginUserId(), id)));
     }
 
     @PostMapping("/{id}/signups")

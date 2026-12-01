@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
   `phone_cipher` VARCHAR(128) NOT NULL COMMENT '手机号AES密文',
   `phone_hash`   CHAR(64)     NOT NULL COMMENT '手机号HMAC-SHA256,等值查询',
   `avatar_url`   VARCHAR(255) NULL COMMENT '头像',
+  `signature`    VARCHAR(100) NULL COMMENT '个性签名',
   `gender`       TINYINT      NOT NULL DEFAULT 0 COMMENT '0未知1男2女',
   `school_id`    INT          NULL COMMENT '学校编号,L3后写入',
   `grade`        SMALLINT     NULL COMMENT '年级',

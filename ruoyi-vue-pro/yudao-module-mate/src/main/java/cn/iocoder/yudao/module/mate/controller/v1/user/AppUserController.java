@@ -27,21 +27,26 @@ public class AppUserController {
 
     @Resource
     private AuthService authService;
+    @Resource
+    private cn.iocoder.yudao.module.mate.service.match.MatchService matchService;
 
     public record ProfileRespVO(Long userId, String nickname, Integer authLevel, Integer schoolId,
-                                Integer creditScore, Integer gender, String avatarUrl) {}
-    public record UpdateProfileReqVO(String nickname, String avatarUrl, Integer gender) {}
+                                Integer creditScore, Integer gender, String avatarUrl, String signature,
+                                java.util.List<AuthService.BenefitItem> benefits) {}
+    public record UpdateProfileReqVO(String nickname, String avatarUrl, Integer gender, String signature) {}
     /** 他人公开名片：脱敏，不含手机号/信用分 */
     public record CardRespVO(Long userId, String nickname, Integer authLevel, Integer schoolId,
-                             Integer gender, String avatarUrl) {}
+                             Integer gender, String avatarUrl, String distance) {}
 
     @GetMapping("/profile")
     @Operation(summary = "本人资料与等级")
     @RequireAuthLevel(1)
     public CommonResult<ProfileRespVO> profile() {
-        SysUserDO user = authService.getUser(SecurityFrameworkUtils.getLoginUserId());
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        SysUserDO user = authService.getUser(userId);
         return success(new ProfileRespVO(user.getUserId(), user.getNickname(), user.getAuthLevel(),
-                user.getSchoolId(), user.getCreditScore(), user.getGender(), user.getAvatarUrl()));
+                user.getSchoolId(), user.getCreditScore(), user.getGender(), user.getAvatarUrl(), user.getSignature(),
+                authService.listActiveBenefits(userId)));
     }
 
     @PutMapping("/profile")
@@ -49,7 +54,7 @@ public class AppUserController {
     @RequireAuthLevel(1)
     public CommonResult<Boolean> updateProfile(@Valid @RequestBody UpdateProfileReqVO reqVO) {
         authService.updateProfile(SecurityFrameworkUtils.getLoginUserId(),
-                reqVO.nickname(), reqVO.avatarUrl(), reqVO.gender());
+                reqVO.nickname(), reqVO.avatarUrl(), reqVO.gender(), reqVO.signature());
         return success(true);
     }
 
@@ -62,6 +67,7 @@ public class AppUserController {
             throw exception(AUTH_USER_NOT_EXISTS);
         }
         return success(new CardRespVO(user.getUserId(), user.getNickname(), user.getAuthLevel(),
-                user.getSchoolId(), user.getGender(), user.getAvatarUrl()));
+                user.getSchoolId(), user.getGender(), user.getAvatarUrl(),
+                matchService.fuzzyDistance(SecurityFrameworkUtils.getLoginUserId(), id)));
     }
 }

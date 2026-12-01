@@ -46,6 +46,8 @@ public class AuthServiceImpl implements AuthService {
     private StringRedisTemplate stringRedisTemplate;
     @Resource
     private OAuth2TokenService oauth2TokenService;
+    @Resource
+    private cn.iocoder.yudao.module.mate.dal.mysql.trade.MemberBenefitMapper memberBenefitMapper;
 
     @Override
     public void sendSmsCode(String phone) {
@@ -110,7 +112,10 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    public void updateProfile(Long userId, String nickname, String avatarUrl, Integer gender) {
+    public void updateProfile(Long userId, String nickname, String avatarUrl, Integer gender, String signature) {
+        if (signature != null && signature.length() > 100) {
+            throw exception(PARAM_INVALID);
+        }
         SysUserDO user = sysUserMapper.selectById(userId);
         if (user == null) {
             throw exception(AUTH_USER_NOT_EXISTS);
@@ -125,6 +130,9 @@ public class AuthServiceImpl implements AuthService {
         }
         if (gender != null) {
             update.setGender(gender);
+        }
+        if (signature != null) {
+            update.setSignature(signature);
         }
         sysUserMapper.updateById(update);
     }
@@ -230,5 +238,14 @@ public class AuthServiceImpl implements AuthService {
             throw exception(RESOURCE_OWNER_MISMATCH);
         }
         return record;
+    }
+
+    @Override
+    public java.util.List<BenefitItem> listActiveBenefits(Long userId) {
+        LocalDateTime now = LocalDateTime.now();
+        return memberBenefitMapper.selectListActive(userId).stream()
+                .filter(b -> b.getExpireAt() == null || b.getExpireAt().isAfter(now))
+                .map(b -> new BenefitItem(b.getBenefitKey(), b.getBenefitValue(), b.getExpireAt()))
+                .toList();
     }
 }

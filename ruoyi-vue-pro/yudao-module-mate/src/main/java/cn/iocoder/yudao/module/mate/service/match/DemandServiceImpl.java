@@ -69,6 +69,15 @@ public class DemandServiceImpl implements DemandService {
     }
 
     @Override
+    public Integer mySignupStatus(Long userId, Long demandId) {
+        if (userId == null) {
+            return null;
+        }
+        MateSignupDO signup = signupMapper.selectByDemandAndUser(demandId, userId);
+        return signup == null ? null : signup.getAuditStatus();
+    }
+
+    @Override
     public CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType, Integer status) {
         if (size <= 0) {
             throw exception(PARAM_INVALID);
@@ -232,9 +241,27 @@ public class DemandServiceImpl implements DemandService {
             MateDemandDO dup = new MateDemandDO();
             dup.setDemandId(demandId);
             dup.setJoinedCount((int) passed + 1);
-            // 已成团有人退出 → 回招募中补员
+            // 已成团有人退出 → 候补自动补位；无候补则回招募中
             MateDemandDO fresh = demandMapper.selectById(demandId);
             if (Integer.valueOf(DemandStatusEnum.FORMED.getStatus()).equals(fresh.getStatus())) {
+                MateSignupDO pending = signupMapper.selectFirstPending(demandId);
+                if (pending != null) {
+                    MateSignupDO approve = new MateSignupDO();
+                    approve.setSignupId(pending.getSignupId());
+                    approve.setAuditStatus(1);
+                    signupMapper.updateById(approve);
+                    int newJoined = signupMapper.selectPassedCount(demandId).intValue() + 1;
+                    dup.setJoinedCount(newJoined);
+                    if (newJoined >= fresh.getNeedCount()) {
+                        // 候补补满：保持已成团。先发退出事件再发成团事件，M3 先移人再加人
+                        dup.setStatus(DemandStatusEnum.FORMED.getStatus());
+                        demandMapper.updateById(dup);
+                        eventPublisher.publishEvent(new DemandMemberExitedEvent(demandId, userId, newJoined));
+                        eventPublisher.publishEvent(new DemandFormedEvent(demandId, fresh.getPublisherId(),
+                                fresh.getNeedCount(), newJoined, fresh.getFeeMode()));
+                        return;
+                    }
+                }
                 if (!DemandStatusEnum.canTransition(fresh.getStatus(), DemandStatusEnum.RECRUITING.getStatus())) {
                     throw exception(DEMAND_STATUS_INVALID);
                 }

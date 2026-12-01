@@ -26,14 +26,19 @@ public class AppMatchController {
     @Resource
     private MatchService matchService;
 
+    public record MatchPageRespVO(java.util.List<MateMatchDO> list, String nextCursor, boolean hasMore, Integer remainQuota) {}
+
     @GetMapping
-    @Operation(summary = "我的匹配列表(游标)")
+    @Operation(summary = "我的匹配列表(游标+剩余滑动次数)")
     @RequireAuthLevel(2)
-    public CommonResult<cn.iocoder.yudao.module.mate.framework.web.CursorResult<cn.iocoder.yudao.module.mate.dal.dataobject.match.MateMatchDO>> matches(
+    public CommonResult<MatchPageRespVO> matches(
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "10") Integer size) {
-        return success(cn.iocoder.yudao.module.mate.framework.web.CursorResult.of(
-                matchService.matchPage(SecurityFrameworkUtils.getLoginUserId(), cursor, size)));
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        cn.iocoder.yudao.module.mate.framework.web.CursorPage<MateMatchDO> page =
+                matchService.matchPage(userId, cursor, size);
+        return success(new MatchPageRespVO(page.list(), page.nextCursor(), page.hasMore(),
+                matchService.remainQuota(userId)));
     }
 
     public record LocationReqVO(@NotNull Double longitude, @NotNull Double latitude, @NotNull String cityCode) {}

@@ -55,6 +55,10 @@ public class MatchServiceImpl implements MatchService {
     @Override
     public void reportLocation(Long userId, Double longitude, Double latitude, String cityCode) {
         stringRedisTemplate.opsForGeo().add(geoKey(cityCode), new Point(longitude, latitude), userId.toString());
+        String locationKey = "mate:location:" + userId;
+        stringRedisTemplate.opsForHash().putAll(locationKey, java.util.Map.of(
+                "lng", String.valueOf(longitude), "lat", String.valueOf(latitude)));
+        stringRedisTemplate.expire(locationKey, 30, TimeUnit.DAYS);
     }
 
     @Override
@@ -149,5 +153,53 @@ public class MatchServiceImpl implements MatchService {
         }
         String nextCursor = hasMore ? String.valueOf(rows.get(rows.size() - 1).getMatchId()) : null;
         return new cn.iocoder.yudao.module.mate.framework.web.CursorPage<>(rows, nextCursor, hasMore);
+    }
+
+    @Override
+    public int remainQuota(Long userId) {
+        String quotaKey = "swipe:quota:" + userId + ":" + LocalDate.now();
+        String used = stringRedisTemplate.opsForValue().get(quotaKey);
+        int usedCount = used == null ? 0 : Integer.parseInt(used);
+        return Math.max(0, FREE_SWIPE_DAILY_LIMIT - usedCount);
+    }
+
+    @Override
+    public String fuzzyDistance(Long viewerId, Long targetId) {
+        double[] viewer = readLocation(viewerId);
+        double[] target = readLocation(targetId);
+        if (viewer == null || target == null) {
+            return null;
+        }
+        double km = haversineKm(viewer[1], viewer[0], target[1], target[0]);
+        if (km <= 1) {
+            return "1km内";
+        }
+        if (km <= 3) {
+            return "3km内";
+        }
+        if (km <= 10) {
+            return "10km内";
+        }
+        return "10km以上";
+    }
+
+    private double[] readLocation(Long userId) {
+        java.util.Map<Object, Object> entries = stringRedisTemplate.opsForHash().entries("mate:location:" + userId);
+        Object lng = entries.get("lng");
+        Object lat = entries.get("lat");
+        if (lng == null || lat == null) {
+            return null;
+        }
+        return new double[]{Double.parseDouble(lng.toString()), Double.parseDouble(lat.toString())};
+    }
+
+    private static double haversineKm(double lat1, double lng1, double lat2, double lng2) {
+        double r = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * r * Math.asin(Math.sqrt(a));
     }
 }

@@ -15,6 +15,9 @@ public interface DemandService {
 
     MateDemandDO getDemand(Long demandId);
 
+    /** 当前用户对该需求的报名状态 auditStatus；未报名返回 null */
+    Integer mySignupStatus(Long userId, Long demandId);
+
     CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType, Integer status);
 
     Long signup(Long userId, Long demandId, String message);

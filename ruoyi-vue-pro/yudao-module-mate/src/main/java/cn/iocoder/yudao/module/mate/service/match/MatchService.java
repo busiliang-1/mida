@@ -24,4 +24,10 @@ public interface MatchService {
 
     /** 我的匹配列表（游标） */
     CursorPage<MateMatchDO> matchPage(Long userId, String cursor, int size);
+
+    /** 今日剩余滑动次数（免费 50 次/日） */
+    int remainQuota(Long userId);
+
+    /** 双方最近定位的模糊距离档位；任一方无定位返回 null */
+    String fuzzyDistance(Long viewerId, Long targetId);
 }

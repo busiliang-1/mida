@@ -28,6 +28,8 @@ public class SysUserDO extends BaseDO {
     private String phoneHash;
     /** 头像 */
     private String avatarUrl;
+    /** 个性签名 ≤100 */
+    private String signature;
     /** 性别 0未知1男2女 */
     private Integer gender;
     /** 学校编号，L3 后写入 */

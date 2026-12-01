@@ -23,7 +23,7 @@ public interface AuthService {
     OAuth2AccessTokenDO refreshToken(String refreshToken);
 
     /** 修改本人资料（昵称/头像/性别） */
-    void updateProfile(Long userId, String nickname, String avatarUrl, Integer gender);
+    void updateProfile(Long userId, String nickname, String avatarUrl, Integer gender, String signature);
 
     /** 提交认证：authType=1 实名(L2,替身自动通过) / 2 学校(L3,转人工) */
     Long submitVerification(Long userId, Integer authType, String materialDigest,
@@ -40,4 +40,9 @@ public interface AuthService {
 
     /** 查本人认证记录；越权或不存在时拒绝 */
     AuthRecordDO getAuthRecord(Long userId, Long recordId);
+
+    /** 本人当前生效的会员权益（只读乙 M4 member_benefit，过滤已过期） */
+    java.util.List<BenefitItem> listActiveBenefits(Long userId);
+
+    record BenefitItem(String benefitKey, String benefitValue, java.time.LocalDateTime expireAt) {}
 }
