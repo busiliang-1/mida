@@ -72,31 +72,31 @@
             </ul>
           </div>
         </div>
-
-        <div class="bottom-bar detail-actions">
-          <div class="detail-actions__price">
-            <span class="muted">到手价</span>
-            <strong>¥{{ item.price }}</strong>
-          </div>
-          <template v-if="isMine">
-            <van-button round plain type="primary" @click="goMine">管理我的闲置</van-button>
-            <van-button round plain icon="upgrade" @click="goBoost">曝光</van-button>
-          </template>
-          <template v-else>
-            <van-button round plain icon="chat-o" @click="onChat">聊一聊</van-button>
-            <van-button
-              round
-              type="primary"
-              :disabled="Number(item.status) !== 1"
-              :loading="buying"
-              @click="onBuy"
-            >
-              {{ Number(item.status) === 1 ? '立即购买' : itemStatusText }}
-            </van-button>
-          </template>
-        </div>
       </template>
     </StateView>
+
+    <div v-if="item" class="bottom-bar detail-actions">
+      <div class="detail-actions__price">
+        <span class="muted">到手价</span>
+        <strong>¥{{ item.price }}</strong>
+      </div>
+      <template v-if="isMine">
+        <van-button round plain type="primary" @click="goMine">管理我的闲置</van-button>
+        <van-button round plain icon="upgrade" @click="goBoost">曝光</van-button>
+      </template>
+      <template v-else>
+        <van-button round plain icon="chat-o" @click="onChat">聊一聊</van-button>
+        <van-button
+          round
+          type="primary"
+          :disabled="Number(item.status) !== 1"
+          :loading="buying"
+          @click="onBuy"
+        >
+          {{ Number(item.status) === 1 ? '立即购买' : itemStatusText }}
+        </van-button>
+      </template>
+    </div>
 
     <PayPasswordDialog
       v-model:show="payDialogShow"
@@ -431,5 +431,71 @@ onMounted(load)
 .detail-actions :deep(.van-button) {
   padding-left: 14px;
   padding-right: 14px;
+}
+
+/* 桌面端：左图右信息，信息区自上而下排列 */
+@media (min-width: 1024px) {
+  .market-detail {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  .market-detail :deep(.state-view) {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    grid-template-areas:
+      'cover info'
+      'cover seller'
+      'cover rules';
+    gap: 16px 20px;
+    padding: 22px 28px 40px;
+    align-items: start;
+  }
+
+  .market-detail :deep(.state-view) > .section {
+    padding: 0;
+  }
+
+  .market-detail :deep(.state-view) > .section:nth-child(1) {
+    grid-area: cover;
+    align-self: stretch;
+  }
+
+  .market-detail :deep(.state-view) > .section:nth-child(2) {
+    grid-area: info;
+  }
+
+  .market-detail :deep(.state-view) > .section:nth-child(3) {
+    grid-area: seller;
+  }
+
+  .market-detail :deep(.state-view) > .section:nth-child(4) {
+    grid-area: rules;
+  }
+
+  .detail-cover-wrap {
+    height: 100%;
+    min-height: 440px;
+    border-radius: 18px;
+  }
+
+  .detail-cover__icon {
+    font-size: 120px;
+  }
+
+  .detail-title {
+    font-size: 20px;
+  }
+
+  .detail-price strong {
+    font-size: 30px;
+  }
+
+  .detail-actions {
+    margin-top: auto;
+    padding: 14px 28px calc(14px + env(safe-area-inset-bottom));
+  }
 }
 </style>

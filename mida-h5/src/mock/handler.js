@@ -52,6 +52,112 @@ function nextSessionId(state) {
   return String(max + 1)
 }
 
+// ---------------- 主页 / 动态 ----------------
+// 契约里 HomepageVO 只有基础字段，这里额外带几个前端会用到的扩展字段，
+// 真实后端没有时前端一律 v-if 降级，不会报错。
+const SCHOOL_NAMES = { 10623: '西昌学院', 10626: '四川大学' }
+
+function findUser(state, userId) {
+  if (String(userId) === String(state.user.userId)) return state.user
+  return (state.peers || []).find((item) => String(item.userId) === String(userId)) || null
+}
+
+function schoolNameOf(user) {
+  return SCHOOL_NAMES[Number(user?.schoolId)] || '西昌学院'
+}
+
+function followingList(state, userId) {
+  return (state.follows || []).filter((item) => String(item.userId) === String(userId))
+}
+
+function followerList(state, userId) {
+  return (state.follows || []).filter((item) => String(item.targetId) === String(userId))
+}
+
+function isFollowing(state, fromId, toId) {
+  return (state.follows || []).some(
+    (item) => String(item.userId) === String(fromId) && String(item.targetId) === String(toId)
+  )
+}
+
+/** 动态补上作者信息，前端 PostCard 直接吃 nickname/avatarUrl */
+function postVO(state, post) {
+  const author = findUser(state, post.userId) || {}
+  return {
+    ...post,
+    nickname: post.nickname || author.nickname || `用户 ${post.userId}`,
+    avatarUrl: post.avatarUrl || author.avatarUrl || '',
+    authLevel: Number(author.authLevel || 1)
+  }
+}
+
+function postsOf(state, userId) {
+  return (state.posts || [])
+    .filter((item) => String(item.userId) === String(userId))
+    .slice()
+    .sort((a, b) => String(b.createTime).localeCompare(String(a.createTime)))
+    .map((item) => postVO(state, item))
+}
+
+function homepageVO(state, userId) {
+  const user = findUser(state, userId)
+  if (!user) return null
+  const config = (state.homepageConfigs || {})[String(userId)] || {}
+  const posts = postsOf(state, userId)
+  const goods = (state.secondhandItems || [])
+    .filter((item) => String(item.sellerId) === String(userId))
+    .slice()
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+  const followers = followerList(state, userId).length
+  const likesReceived = posts.reduce((sum, item) => sum + Number(item.likeCount || 0), 0)
+  // 常出没的活动类型，按动态 + 需求统计出来，比让用户手填标签更真实
+  const activityTags = {}
+  posts.forEach((item) => {
+    if (item.topic) activityTags[item.topic] = (activityTags[item.topic] || 0) + 1
+  })
+  ;(state.demands || [])
+    .filter((item) => String(item.publisherId) === String(userId))
+    .forEach((item) => {
+      if (item.activityType) activityTags[item.activityType] = (activityTags[item.activityType] || 0) + 1
+    })
+  const tags = Array.isArray(config.tags) && config.tags.length
+    ? config.tags
+    : Object.keys(activityTags).sort((a, b) => activityTags[b] - activityTags[a]).slice(0, 4)
+
+  return {
+    userId: user.userId,
+    nickname: user.nickname,
+    avatarUrl: user.avatarUrl || '',
+    authLevel: Number(user.authLevel || 1),
+    schoolId: Number(user.schoolId || 10623),
+    schoolName: schoolNameOf(user),
+    creditScore: Number(user.creditScore || 600),
+    signature: config.signature ?? user.signature ?? '',
+    followingCount: followingList(state, userId).length,
+    followerCount: followers,
+    following: isFollowing(state, state.user.userId, userId),
+    // 搭子 = 互相关注：从「关注了 TA」的人里挑出「TA 也关注回去」的
+    friendCount: (state.follows || []).filter(
+      (row) => String(row.targetId) === String(userId)
+        && isFollowing(state, userId, row.userId)
+    ).length,
+    likesReceived,
+    visitCount: 12 + posts.length * 3 + goods.length * 2,
+    joinedAt: user.joinedAt || '',
+    lastActiveAt: posts[0]?.createTime || timeOffset(-120),
+    tags,
+    config: {
+      coverKey: config.coverKey || 'theme:sunset',
+      signature: config.signature ?? user.signature ?? '',
+      modulesJson: config.modulesJson || { modules: ['posts', 'goods'], order: ['posts', 'goods'] },
+      tags
+    },
+    posts,
+    goods
+  }
+}
+
+
 const FALLBACK_MATCHES = [
   { matchId: '8001', userId: '2001', nickname: '林一', sessionId: '3001', createdAt: timeOffset(-43200) },
   { matchId: '8002', userId: '2002', nickname: '周舟', sessionId: '', createdAt: timeOffset(-1800) }
@@ -66,6 +172,45 @@ function paginate(items, params = {}) {
     list,
     nextCursor: end < items.length ? String(end) : '',
     hasMore: end < items.length
+  }
+}
+
+// 前端二手接口已改成后端定义的 /goods，页面只认这套结构；
+// mock 内部仍沿用 /secondhand/* 的种子与状态机，在这里做一次字段翻译。
+const GOODS_STATUS = { 1: 0, 2: 1, 3: 3 }
+const ORDER_TO_BACKEND = { 1: 0, 2: 1, 3: 5, 4: 2, 5: 3 }
+
+function toGoodsVO(item) {
+  return {
+    goodsId: item.itemId,
+    sellerId: item.sellerId,
+    title: item.title,
+    category: item.category,
+    price: Number(item.price || 0),
+    originalPrice: Number(item.originalPrice || 0) || null,
+    condition: item.condition,
+    cityCode: item.cityCode || '',
+    description: item.description || '',
+    images: item.imageUrl ? [item.imageUrl] : [],
+    status: GOODS_STATUS[Number(item.status)] ?? 0,
+    viewCount: Number(item.viewCount || 0),
+    createTime: item.createdAt
+  }
+}
+
+function toOrderVO(order) {
+  return {
+    orderId: order.orderNo,
+    orderNo: order.orderNo,
+    goodsId: order.itemId,
+    itemTitle: order.itemTitle,
+    buyerId: order.buyerId,
+    sellerId: order.sellerId,
+    amount: Number(order.amount || 0),
+    status: ORDER_TO_BACKEND[Number(order.status)] ?? 0,
+    payDeadline: '',
+    paidAt: order.paidAt || '',
+    createTime: order.createdAt
   }
 }
 
@@ -347,9 +492,176 @@ export function handleMock(config) {
     return ok({
       nickname: peer.nickname,
       authLevel: peer.authLevel,
-      schoolName: peer.userId === '2001' ? '西昌学院' : '四川大学',
+      schoolName: schoolNameOf(peer),
       distance: '约 1.2km'
     })
+  }
+
+  // 个人主页：配置 + 动态 + 闲置一次给全，页面不再二次请求
+  const homepageMatch = url.match(/^\/users\/([^/]+)\/homepage$/)
+  if (method === 'GET' && homepageMatch) {
+    const data = homepageVO(state, homepageMatch[1])
+    if (!data) return fail(1004, '用户不存在')
+    return ok(data)
+  }
+
+  const followMatch = url.match(/^\/users\/([^/]+)\/follows$/)
+  if (followMatch && (method === 'POST' || method === 'DELETE')) {
+    const targetId = String(followMatch[1])
+    if (!findUser(state, targetId)) return fail(1004, '用户不存在')
+    if (targetId === String(state.user.userId)) return fail(1001, '不能关注自己')
+    const exists = isFollowing(state, state.user.userId, targetId)
+    if (method === 'POST') {
+      if (!exists) {
+        state.follows.push({ userId: state.user.userId, targetId, createdAt: timeOffset(0) })
+        commit()
+      }
+      return ok({ followed: true })
+    }
+    if (exists) {
+      state.follows = state.follows.filter(
+        (item) => !(String(item.userId) === String(state.user.userId) && String(item.targetId) === targetId)
+      )
+      commit()
+    }
+    return ok({ followed: false })
+  }
+
+  if (method === 'PUT' && url === '/homepages/config') {
+    const key = String(state.user.userId)
+    const current = state.homepageConfigs[key] || {}
+    const next = {
+      ...current,
+      coverKey: body.coverKey || current.coverKey || 'theme:sunset',
+      signature: body.signature === undefined ? current.signature : String(body.signature || '').slice(0, 100),
+      modulesJson: body.modulesJson || current.modulesJson,
+      tags: Array.isArray(body.tags) ? body.tags.slice(0, 6) : current.tags
+    }
+    state.homepageConfigs[key] = next
+    // 签名同时写回用户资料，资料页与主页保持一份
+    if (next.signature !== undefined) state.user.signature = next.signature
+    commit()
+    return ok(next)
+  }
+
+  // 信息流：recommend 全量、follow 只看关注、school 只看同校（mock 用同城近似）
+  if (method === 'GET' && url === '/feeds') {
+    const type = String(params.type || 'recommend')
+    let rows = (state.posts || []).slice()
+    if (type === 'follow') {
+      const myFollows = new Set(followingList(state, state.user.userId).map((item) => String(item.targetId)))
+      rows = rows.filter(
+        (item) => myFollows.has(String(item.userId)) || String(item.userId) === String(state.user.userId)
+      )
+    } else if (type === 'school') {
+      const myCity = String(state.user.cityCode || '513401')
+      rows = rows.filter((item) => String(item.cityCode || myCity) === myCity)
+    }
+    rows.sort((a, b) => String(b.createTime).localeCompare(String(a.createTime)))
+    return ok(paginate(rows.map((item) => postVO(state, item)), params))
+  }
+
+  if (method === 'POST' && url === '/posts') {
+    const content = String(body.content || '').trim()
+    if (!content) return fail(1001, '动态内容不能为空')
+    const post = {
+      postId: `P${Date.now()}`,
+      userId: state.user.userId,
+      content: content.slice(0, 500),
+      images: Array.isArray(body.images) ? body.images.slice(0, 9) : [],
+      topic: body.topic || '',
+      cityCode: state.user.cityCode || '513401',
+      likeCount: 0,
+      commentCount: 0,
+      liked: false,
+      collected: false,
+      auditStatus: 1,
+      createTime: timeOffset(0)
+    }
+    state.posts.unshift(post)
+    commit()
+    return ok(postVO(state, post))
+  }
+
+  const postActionMatch = url.match(/^\/posts\/([^/]+)\/(likes|collects)$/)
+  if (postActionMatch && (method === 'POST' || method === 'DELETE')) {
+    const post = (state.posts || []).find((item) => String(item.postId) === String(postActionMatch[1]))
+    if (!post) return fail(1004, '动态不存在')
+    const isLike = postActionMatch[2] === 'likes'
+    const field = isLike ? 'liked' : 'collected'
+    const countField = isLike ? 'likeCount' : 'collectCount'
+    post[field] = method === 'POST'
+    post[countField] = Math.max(0, Number(post[countField] || 0) + (method === 'POST' ? 1 : -1))
+    commit()
+    return ok({ [field]: post[field], [countField]: post[countField] })
+  }
+
+  const postCommentsMatch = url.match(/^\/posts\/([^/]+)\/comments$/)
+  if (postCommentsMatch && method === 'GET') {
+    const postId = String(postCommentsMatch[1])
+    const rows = (state.postComments?.[postId] || [])
+      .slice()
+      .sort((a, b) => String(a.createTime).localeCompare(String(b.createTime)))
+      .map((item) => {
+        const author = findUser(state, item.userId) || {}
+        return {
+          ...item,
+          nickname: author.nickname || `用户 ${item.userId}`,
+          avatarUrl: author.avatarUrl || '',
+          auditStatus: 1
+        }
+      })
+    return ok(paginate(rows, params))
+  }
+
+  if (postCommentsMatch && method === 'POST') {
+    const postId = String(postCommentsMatch[1])
+    const post = (state.posts || []).find((item) => String(item.postId) === postId)
+    if (!post) return fail(1004, '动态不存在')
+    const content = String(body.content || '').trim()
+    if (!content) return fail(1001, '评论不能为空')
+    state.postComments = state.postComments || {}
+    const comment = {
+      commentId: `C${Date.now()}`,
+      postId,
+      userId: state.user.userId,
+      parentId: body.parentId || null,
+      content: content.slice(0, 200),
+      createTime: timeOffset(0)
+    }
+    state.postComments[postId] = [...(state.postComments[postId] || []), comment]
+    post.commentCount = Number(post.commentCount || 0) + 1
+    commit()
+    const author = findUser(state, state.user.userId) || {}
+    return ok({
+      ...comment,
+      nickname: author.nickname || '我',
+      avatarUrl: author.avatarUrl || '',
+      auditStatus: 1
+    })
+  }
+
+  const postDetailMatch = url.match(/^\/posts\/([^/]+)$/)
+  if (method === 'GET' && postDetailMatch) {
+    const post = (state.posts || []).find((item) => String(item.postId) === String(postDetailMatch[1]))
+    if (!post) return fail(1004, '动态不存在')
+    return ok(postVO(state, post))
+  }
+
+  // 删除搭子：契约里还没有删除关系接口，mock 先按"移除匹配记录"处理
+  const removeFriendMatch = url.match(/^\/matches\/([^/]+)$/)
+  if (method === 'DELETE' && removeFriendMatch) {
+    const targetId = String(removeFriendMatch[1])
+    const before = state.matches.length
+    state.matches = state.matches.filter((item) => String(item.userId) !== targetId)
+    state.follows = (state.follows || []).filter(
+      (item) => !(
+        (String(item.userId) === String(state.user.userId) && String(item.targetId) === targetId)
+        || (String(item.userId) === targetId && String(item.targetId) === String(state.user.userId))
+      )
+    )
+    commit()
+    return ok({ removed: state.matches.length !== before })
   }
 
   if (method === 'POST' && url === '/demands') {
@@ -723,6 +1035,10 @@ export function handleMock(config) {
     return ok({ blocked: true })
   }
 
+  if (method === 'DELETE' && /^\/blacklists\/[^/]+$/.test(url)) {
+    return ok({ blocked: false })
+  }
+
   if (method === 'GET' && url === '/wallet') {
     return ok(state.wallet)
   }
@@ -1003,6 +1319,87 @@ export function handleMock(config) {
     const transfer = state.transfers.find((item) => String(item.transferNo) === String(transferDetailMatch[1]))
     if (!transfer) return fail(1004, '转账单不存在')
     return ok({ transfer })
+  }
+
+  // —— 二手（/goods 新接口）转发到本地 /secondhand/* 种子，保证纯 mock 下页面不空 ——
+  if (url === '/goods' && method === 'GET') {
+    const page = handleMock({ method: 'GET', url: '/secondhand/items', params })
+    if (page.code !== 0) return page
+    return ok({
+      list: page.data.list.map(toGoodsVO),
+      nextCursor: page.data.nextCursor,
+      hasMore: page.data.hasMore
+    })
+  }
+
+  if (url === '/goods' && method === 'POST') {
+    const created = handleMock({
+      method: 'POST',
+      url: '/secondhand/items',
+      data: {
+        title: body.title,
+        price: body.price,
+        originalPrice: body.originalPrice,
+        category: body.category,
+        condition: body.condition,
+        cityCode: body.cityCode,
+        description: body.description,
+        imageUrl: Array.isArray(body.images) ? body.images[0] : ''
+      }
+    })
+    if (created.code !== 0) return created
+    return ok({ goodsId: created.data.item.itemId })
+  }
+
+  const goodsDetailMatch = url.match(/^\/goods\/([^/]+)$/)
+  if (goodsDetailMatch && method === 'GET') {
+    const detail = handleMock({ method: 'GET', url: `/secondhand/items/${goodsDetailMatch[1]}` })
+    if (detail.code !== 0) return detail
+    return ok({ goods: toGoodsVO(detail.data.item), seller: detail.data.seller })
+  }
+
+  const goodsOrderCreateMatch = url.match(/^\/goods\/([^/]+)\/orders$/)
+  if (goodsOrderCreateMatch && method === 'POST') {
+    const created = handleMock({
+      method: 'POST',
+      url: '/secondhand/orders',
+      data: { itemId: goodsOrderCreateMatch[1] }
+    })
+    if (created.code !== 0) return created
+    return ok({ orderNo: created.data.order.orderNo })
+  }
+
+  if (url === '/goods-orders' && method === 'GET') {
+    const page = handleMock({ method: 'GET', url: '/secondhand/orders', params })
+    if (page.code !== 0) return page
+    return ok({
+      list: page.data.list.map(toOrderVO),
+      nextCursor: page.data.nextCursor,
+      hasMore: page.data.hasMore
+    })
+  }
+
+  // 支付：页面走 /payments {orderNo, payPassword}，复用二手订单的支付状态机；
+  // 会员/增值等其它订单号没有对应二手单，保持原先的"直接成功"行为
+  if (url === '/payments' && method === 'POST') {
+    const order = (state.secondhandOrders || []).find(
+      (row) => String(row.orderNo) === String(body.orderNo)
+    )
+    if (!order) return ok({ orderNo: body.orderNo, status: 2 })
+    const paid = handleMock({ method: 'POST', url: `/secondhand/orders/${body.orderNo}/payment` })
+    if (paid.code !== 0) return paid
+    return ok({ orderNo: body.orderNo, status: 2 })
+  }
+
+  const goodsOrderActionMatch = url.match(/^\/goods-orders\/([^/]+)\/(shipping|receipt|cancellation)$/)
+  if (goodsOrderActionMatch && method === 'POST') {
+    const result = handleMock({
+      method: 'POST',
+      url: `/secondhand/orders/${goodsOrderActionMatch[1]}/${goodsOrderActionMatch[2]}`,
+      data: body
+    })
+    if (result.code !== 0) return result
+    return ok(result.data)
   }
 
   const orderMatch = url.match(/^\/orders\/([^/]+)$/)

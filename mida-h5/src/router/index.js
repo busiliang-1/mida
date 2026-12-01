@@ -7,6 +7,9 @@ const routes = [
   { path: '/', redirect: '/plaza' },
   { path: '/login', name: 'login', component: () => import('@/views/Login.vue'), meta: { public: true } },
   { path: '/plaza', name: 'plaza', component: () => import('@/views/Plaza.vue'), meta: { level: 1 } },
+  // 交友中心：附近的人 / 心动滑卡 / 我的搭子 三个入口聚合在一页
+  // 与 /nearby、/friends 一致需要 L2（看名片/加搭子受实名等级约束）
+  { path: '/social', name: 'social', component: () => import('@/views/Social.vue'), meta: { level: 2 } },
   { path: '/feed', name: 'feed', component: () => import('@/views/Feed.vue'), meta: { level: 1 } },
   { path: '/post/publish', name: 'postPublish', component: () => import('@/views/PostPublish.vue'), meta: { level: 2 } },
   { path: '/post/:id', name: 'postDetail', component: () => import('@/views/PostDetail.vue'), meta: { level: 1 } },

@@ -220,6 +220,13 @@ function goPublish() {
   }
 }
 
+/* 桌面端顶部已有"发动态"入口，去掉悬浮按钮避免与侧栏发布重复 */
+@media (min-width: 1024px) {
+  .feed__fab {
+    display: none;
+  }
+}
+
 @media (max-width: 520px) {
   .feed__head {
     flex-direction: column;

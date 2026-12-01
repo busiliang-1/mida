@@ -2,7 +2,7 @@
   <div class="page chat">
     <van-nav-bar :title="title" left-arrow fixed placeholder @click-left="router.back()">
       <template #right>
-        <van-icon name="ellipsis" size="20" @click="actionSheet = true" />
+        <van-icon name="ellipsis" size="20" @click="menuShow = true" />
       </template>
     </van-nav-bar>
 
@@ -105,11 +105,20 @@
       </div>
     </van-popup>
 
-    <van-action-sheet
-      v-model:show="actionSheet"
-      :actions="actions"
-      cancel-text="取消"
-      @select="onActionSelect"
+    <!-- 右上角三个点：QQ 风格会话菜单（置顶/免打扰/屏蔽/文件/清空/删除/举报） -->
+    <ChatMenuPanel
+      v-model:show="menuShow"
+      :title="title"
+      :avatar="peerAvatar"
+      :is-group="isGroupChat"
+      :is-admin="isGroupAdmin"
+      :member-count="members.length"
+      :pinned="prefs.pinned"
+      :muted="prefs.muted"
+      :blocked="blocked"
+      @toggle="onTogglePref"
+      @block="onToggleBlock"
+      @action="onMenuAction"
     />
 
     <van-popup v-model:show="membersShow" position="bottom" round>
@@ -139,7 +148,7 @@
           <van-icon v-else name="arrow" />
         </div>
 
-        <div v-if="isGroup" class="chat__member-actions">
+        <div v-if="isGroupChat" class="chat__member-actions">
           <van-button block round plain icon="plus" @click="openInvite">邀请搭子进群</van-button>
           <van-button v-if="isGroupAdmin" block round plain icon="edit" @click="onRename">
             修改群名
@@ -189,7 +198,6 @@
       </div>
     </van-popup>
 
-    <UserCardPopup v-model:show="cardShow" :user-id="peerId" />
     <ReportPopup v-model:show="reportShow" :target-type="3" :target-id="sessionId" />
   </div>
 </template>
@@ -197,10 +205,10 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showDialog, showToast, showSuccessToast } from 'vant'
+import { showConfirmDialog, showDialog, showToast, showSuccessToast } from 'vant'
 import ChatBubble from '@/components/ChatBubble.vue'
+import ChatMenuPanel from '@/components/ChatMenuPanel.vue'
 import StateView from '@/components/StateView.vue'
-import UserCardPopup from '@/components/UserCardPopup.vue'
 import ReportPopup from '@/components/ReportPopup.vue'
 import {
   addBlacklist,
@@ -210,16 +218,18 @@ import {
   listMessages,
   quitGroup,
   recallMessage,
+  removeBlacklist,
   removeGroupMember,
   renameGroup,
   sendMessage
 } from '@/api/im'
-import { listFriends } from '@/api/friend'
+import { deleteFriend, listFriends } from '@/api/friend'
 import { getUserCard, getUserHomepage } from '@/api/auth'
 import { createChatSocket } from '@/ws/stomp'
 import { useUserStore } from '@/stores/user'
 import { getAccessToken } from '@/utils/token'
 import { HYBRID_MODE } from '@/api/hybrid'
+import { clearHistory, getPrefs, isClearedOut, setPrefs } from '@/utils/chatPrefs'
 import {
   appendLocalMessage,
   getLocalThread,
@@ -247,7 +257,7 @@ const draft = ref('')
 const sending = ref(false)
 const socketState = ref('idle')
 const bodyRef = ref(null)
-const actionSheet = ref(false)
+const menuShow = ref(false)
 const cardPopup = ref(false)
 const sendingCard = ref(false)
 const cardForm = reactive({ cardType: 1, bizNo: '' })
@@ -257,47 +267,27 @@ const inviteShow = ref(false)
 const inviteCandidates = ref([])
 const renameShow = ref(false)
 const renameValue = ref('')
-const cardShow = ref(false)
 const reportShow = ref(false)
 const peerId = ref('')
-const sessionType = ref(1)
+const peerAvatar = ref('')
+const sessionType = ref(Number(localThread?.type) || 1)
 const moreShow = ref(false)
 const transferPickShow = ref(false)
+const prefs = ref(getPrefs(sessionId))
+const blocked = ref(false)
 
 let socket = null
 let pollTimer = null
 const pollCursor = ref('')
 
-const isGroup = computed(() => Number(sessionType.value) === 2)
+// 群聊要同时照顾真实会话（type=2）和本地搭子会话（thread.type=2）。
+// 之前本地会话一律当成群聊，导致单聊点头像右侧的三个点也弹「群成员」。
+const isGroupChat = computed(() => Number(sessionType.value) === 2)
 
 // 群主 = 会话成员里 role=1 的那个人，直接读成员快照，不额外发请求
 const isGroupAdmin = computed(() => {
   const me = members.value.find((member) => String(member.userId) === selfId.value)
   return Boolean(me) && Number(me.role) === 1
-})
-
-// 群聊里"对方"是个伪概念：成员 N 个，右上角菜单不能再挂"查看/转账/拉黑某个对方"，
-// 否则点下去永远作用在成员列表第一个人身上。群聊只留"成员/举报/刷新"，
-// 单聊才出现"看资料/转账/拉黑"。
-const actions = computed(() => {
-  const refresh = { name: socketState.value === 'online' ? '检查连接状态' : '手动刷新消息', value: 'refresh' }
-  if (localMode) {
-    return [{ name: '群成员', value: 'members' }, refresh]
-  }
-  if (isGroup.value) {
-    return [
-      { name: '群成员', value: 'members' },
-      { name: '举报当前会话', value: 'report', color: '#ff7d00' },
-      refresh
-    ]
-  }
-  return [
-    { name: '查看对方资料', value: 'card', disabled: !peerId.value },
-    { name: '转账给对方', value: 'transfer', disabled: !peerId.value },
-    { name: '拉黑对方', value: 'blacklist', color: '#f53f3f', disabled: !peerId.value },
-    { name: '举报当前会话', value: 'report', color: '#ff7d00' },
-    refresh
-  ]
 })
 
 const transferCandidates = computed(() =>
@@ -347,22 +337,27 @@ async function loadLatest() {
   error.value = null
   try {
     if (localMode) {
-      messages.value = listLocalMessages(sessionId).map((row) => ({
-        ...row,
-        status: Number(row.status ?? 1),
-        createdAt: normalizeTime(row.createdAt)
-      }))
+      messages.value = listLocalMessages(sessionId)
+        .map((row) => ({
+          ...row,
+          status: Number(row.status ?? 1),
+          createdAt: normalizeTime(row.createdAt)
+        }))
+        // 本地"删除聊天记录"只记时间点，这里把更早的消息挡掉
+        .filter((row) => !isClearedOut(sessionId, row.createdAt))
       nextCursor.value = ''
       hasOlder.value = false
       await scrollToBottom()
       return
     }
     const data = await listMessages({ sessionId, size: 20 })
-    messages.value = sortMessages((data?.list || []).map((row) => ({
-      ...row,
-      status: Number(row.status ?? 1),
-      createdAt: normalizeTime(row.createdAt || row.sentAt)
-    })))
+    messages.value = sortMessages((data?.list || [])
+      .map((row) => ({
+        ...row,
+        status: Number(row.status ?? 1),
+        createdAt: normalizeTime(row.createdAt || row.sentAt)
+      }))
+      .filter((row) => !isClearedOut(sessionId, row.createdAt)))
     nextCursor.value = data?.nextCursor || ''
     hasOlder.value = Boolean(data?.nextCursor)
     pollCursor.value = messages.value.length ? String(messages.value[messages.value.length - 1].seq || '') : ''
@@ -598,67 +593,127 @@ function connectSocket() {
   })
 }
 
-async function onActionSelect(action) {
-  actionSheet.value = false
-  if (action.value === 'refresh') {
+/** 置顶 / 免打扰：没有后端接口，直接落本地，消息列表会读这两个标记 */
+function onTogglePref({ key, value }) {
+  prefs.value = setPrefs(sessionId, { [key]: value })
+  if (key === 'pinned') showToast(value ? '已置顶该会话' : '已取消置顶')
+  else showToast(value ? '已开启消息免打扰' : '已关闭消息免打扰')
+}
+
+async function onToggleBlock(value) {
+  const targetId = peerId.value
+  if (!targetId) {
+    showToast('还没拿到对方信息，稍后再试')
+    return
+  }
+  if (!value) {
+    try {
+      await removeBlacklist(targetId)
+      blocked.value = false
+      showToast('已取消屏蔽')
+    } catch (e) {
+      showToast(e.message || '取消屏蔽失败')
+    }
+    return
+  }
+  try {
+    await showConfirmDialog({
+      title: '屏蔽此人',
+      message: '屏蔽后不再接收对方消息，可在「安全中心 - 黑名单」解除。',
+      confirmButtonText: '屏蔽'
+    })
+  } catch (e) {
+    return
+  }
+  try {
+    await addBlacklist(targetId)
+    blocked.value = true
+    showSuccessToast('已屏蔽')
+  } catch (e) {
+    showToast(e.message || '屏蔽失败')
+  }
+}
+
+async function onMenuAction(kind) {
+  menuShow.value = false
+  if (kind === 'refresh') {
     await loadLatest()
     showSuccessToast('已刷新')
     return
   }
-  if (action.value === 'card') {
+  if (kind === 'profile') {
     if (!peerId.value) {
-      showToast('单聊才能查看对方资料')
+      showToast('还没拿到对方资料')
       return
     }
-    cardShow.value = true
+    // QQ 的做法：点资料直接进个人主页，不再弹一张脱敏名片
+    router.push(`/user/${peerId.value}`)
     return
   }
-  if (action.value === 'members') {
+  if (kind === 'members') {
     membersShow.value = true
     return
   }
-  if (action.value === 'transfer') {
+  if (kind === 'transfer') {
     if (!peerId.value) {
       showToast('暂无可转账的对方')
       return
     }
     router.push({
       path: '/transfer',
-      query: {
-        payeeId: peerId.value,
-        payeeName: title.value,
-        sessionId,
-        scene: 1
-      }
+      query: { payeeId: peerId.value, payeeName: title.value, sessionId, scene: 1 }
     })
     return
   }
-  if (action.value === 'report') {
+  if (kind === 'report') {
     reportShow.value = true
     return
   }
-  if (action.value === 'blacklist') {
-    const targetId = peerId.value
-    if (!targetId) {
-      showToast('暂无可拉黑的对方')
+  if (kind === 'clear') {
+    try {
+      await showConfirmDialog({
+        title: '删除聊天记录',
+        message: '只清空本机记录，对方那边仍保留。确认删除？',
+        confirmButtonText: '删除'
+      })
+    } catch (e) {
+      return
+    }
+    clearHistory(sessionId)
+    messages.value = []
+    showSuccessToast('聊天记录已清空')
+    return
+  }
+  if (kind === 'deleteFriend') {
+    if (!peerId.value) {
+      showToast('还没拿到对方信息')
       return
     }
     try {
-      await showDialog({
-        title: '拉黑对方',
-        message: '拉黑会双向阻断会话，确认继续？',
-        showCancelButton: true
+      await showConfirmDialog({
+        title: '删除搭子',
+        message: '删除后双方不再是搭子，聊天记录也会一起清空。',
+        confirmButtonText: '删除'
       })
     } catch (e) {
       return
     }
     try {
-      await addBlacklist(targetId)
-      showSuccessToast('已拉黑')
+      await deleteFriend(peerId.value)
+      clearHistory(sessionId)
+      showSuccessToast('已删除搭子')
       router.replace('/sessions')
     } catch (e) {
-      showToast(e.message)
+      showToast(e.message || '删除失败')
     }
+    return
+  }
+  if (kind === 'quit') {
+    await onQuit()
+    return
+  }
+  if (kind === 'dissolve') {
+    await onDissolve()
   }
 }
 
@@ -813,6 +868,8 @@ async function loadSession() {
     if (thread) {
       title.value = thread.title || thread.target?.nickname || '搭子'
       peerId.value = String(thread.peerId || thread.target?.userId || '')
+      peerAvatar.value = String(thread.target?.avatarUrl || '')
+      sessionType.value = Number(thread.type) || 1
     }
     members.value = [
       { userId: selfId.value, nickname: userStore.nickname || '我', role: 1 },
@@ -831,10 +888,12 @@ async function loadSession() {
       (Number(session.type) === 2 ? '搭子群聊' : '会话')
     sessionType.value = Number(session.type) || 1
     members.value = detail?.members || []
+    peerAvatar.value = String(session.peerAvatarUrl || session.avatarUrl || '')
     if (members.value.length) {
       const others = members.value.filter((member) => String(member.userId) !== selfId.value)
       // 群聊没有"对方"，peerId 留空，避免菜单/名片作用到随机一个成员
-      peerId.value = isGroup.value ? '' : String(others[0]?.userId || '')
+      peerId.value = isGroupChat.value ? '' : String(others[0]?.userId || '')
+      if (!peerAvatar.value) peerAvatar.value = String(others[0]?.avatarUrl || '')
       if (Number(session.type) === 1 && peerId.value) {
         try {
           const data = await getUserCard(peerId.value)
@@ -867,6 +926,12 @@ function resolvePeerFromMessages() {
 }
 
 onMounted(async () => {
+  // 本地会话只存在于本机存储：链接失效时回消息列表，别停在空会话上
+  if (localMode && !getLocalThread(sessionId)) {
+    showToast('会话不存在，已返回消息列表')
+    router.replace('/sessions')
+    return
+  }
   await userStore.fetchProfile().catch(() => {})
   await loadLatest()
   resolvePeerFromMessages()
@@ -1009,4 +1074,5 @@ onBeforeUnmount(() => {
   margin: 10px 0 0;
   line-height: 1.6;
 }
+
 </style>

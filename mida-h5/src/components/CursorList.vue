@@ -7,7 +7,10 @@
       @load="onLoad"
     >
       <template v-if="visibleList.length">
-        <div :class="['cursor-list__items', { 'cursor-list__items--grid': columns === 2 }]">
+        <div
+          :class="['cursor-list__items', { 'cursor-list__items--grid': columns > 1 }]"
+          :style="columns > 1 ? { '--cursor-cols': columns } : null"
+        >
           <div v-for="(item, index) in visibleList" :key="keyOf(item, index)" class="cursor-list__item">
             <slot name="item" :item="item" :index="index" />
           </div>
@@ -90,8 +93,16 @@ defineExpose({ refresh, patchItem })
 
 .cursor-list__items--grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--cursor-cols, 2), minmax(0, 1fr));
   gap: 12px;
+}
+
+/* 窄屏一律回到两列，保证卡片里有足够宽度放标题/价格 */
+@media (max-width: 640px) {
+  .cursor-list__items--grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
 }
 
 .cursor-list__items--grid .cursor-list__item {

@@ -23,7 +23,7 @@
         <p class="muted user-card__tip">名片只展示脱敏信息，距离为模糊化结果。</p>
       </template>
       <div class="user-card__actions">
-        <van-button size="small" plain round type="primary" @click="emit('update:show', false)">知道了</van-button>
+        <van-button size="small" plain round type="primary" @click="openHomepage">查看主页</van-button>
         <van-button
           v-if="card"
           size="small"
@@ -40,6 +40,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { getUserCard } from '@/api/auth'
 
 const props = defineProps({
@@ -48,9 +49,17 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:show', 'swipe'])
 
+const router = useRouter()
 const card = ref(null)
 const loading = ref(false)
 const error = ref('')
+
+/** 名片只是脱敏摘要，想看完整主页就按 QQ 的做法直接进主页 */
+function openHomepage() {
+  if (!props.userId) return
+  emit('update:show', false)
+  router.push(`/user/${props.userId}`)
+}
 
 const initial = computed(() => (card.value?.nickname || '觅').slice(0, 1))
 

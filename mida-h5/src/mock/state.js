@@ -39,6 +39,17 @@ function seed() {
   ]
   peers.push(...EXTRA_PEERS.map((item) => ({ ...item })))
 
+  // 主页要展示「加入时间 / 常出没城市」，种子数据补上，避免页面出现空行
+  // timeOffset 的单位是分钟：96 天 = 96 * 1440 分钟，别按秒写
+  me.joinedAt = me.joinedAt || timeOffset(-1440 * 96)
+  me.cityCode = me.cityCode || '513401'
+  me.schoolId = me.schoolId || 10623
+  peers.forEach((peer, index) => {
+    peer.joinedAt = peer.joinedAt || timeOffset(-1440 * (60 - index * 7))
+    peer.cityCode = peer.cityCode || '513401'
+    peer.schoolId = peer.schoolId || (index % 2 === 0 ? 10623 : 10626)
+  })
+
   const demands = [
     {
       demandId: '1001',
@@ -379,9 +390,140 @@ function seed() {
     }
   ]
 
+  // 动态：主页「动态」tab 与 /feed 共用一份数据。
+  // 没有真实图片资源，images 一律留空，卡片会走纯文字版式，不会出现裂图。
+  const posts = [
+    {
+      postId: 'P1001',
+      userId: '2001',
+      content: '周六的羽毛球还差 2 个人，室内馆 2 小时，AA 场地费。新手也欢迎，我带头热身。',
+      images: [],
+      topic: '运动',
+      cityCode: '513401',
+      likeCount: 12,
+      commentCount: 3,
+      liked: false,
+      collected: false,
+      auditStatus: 1,
+      createTime: timeOffset(-46)
+    },
+    {
+      postId: 'P1002',
+      userId: '2002',
+      content: '图书馆四楼的自习位最近很空，19:00 之后基本没人抢。安静搭子可以约起来。',
+      images: [],
+      topic: '学习',
+      cityCode: '513401',
+      likeCount: 8,
+      commentCount: 1,
+      liked: false,
+      collected: false,
+      auditStatus: 1,
+      createTime: timeOffset(-150)
+    },
+    {
+      postId: 'P1003',
+      userId: '2003',
+      content: '今天骑了 32 公里，从学校到邛海边再回来，风有点大但很爽。周末想一起的举手。',
+      images: [],
+      topic: '运动',
+      cityCode: '513401',
+      likeCount: 21,
+      commentCount: 5,
+      liked: true,
+      collected: false,
+      auditStatus: 1,
+      createTime: timeOffset(-320)
+    },
+    {
+      postId: 'P1004',
+      userId: me.userId,
+      content: '专业课的笔记整理完了，计科的学弟学妹要的话我发电子版，别客气。',
+      images: [],
+      topic: '学习',
+      cityCode: '513401',
+      likeCount: 6,
+      commentCount: 2,
+      liked: false,
+      collected: false,
+      auditStatus: 1,
+      createTime: timeOffset(-600)
+    },
+    {
+      postId: 'P1005',
+      userId: '2004',
+      content: '这周拍了三卷胶卷，西昌的光真的绝。有空一起扫街，我带了备用相机。',
+      images: [],
+      topic: '摄影',
+      cityCode: '513401',
+      likeCount: 17,
+      commentCount: 4,
+      liked: false,
+      collected: true,
+      auditStatus: 1,
+      createTime: timeOffset(-1200)
+    },
+    {
+      postId: 'P1006',
+      userId: '2005',
+      content: '夜跑打卡第 14 天，5 公里配速 6 分 10。想跑步但怕坚持不下来的，可以跟我一起。',
+      images: [],
+      topic: '运动',
+      cityCode: '513401',
+      likeCount: 9,
+      commentCount: 0,
+      liked: false,
+      collected: false,
+      auditStatus: 1,
+      createTime: timeOffset(-1800)
+    },
+    {
+      postId: 'P1007',
+      userId: '2001',
+      content: '把闲置的球拍挂到二手集市了，88 元，同校可以当面验货。',
+      images: [],
+      topic: '二手',
+      cityCode: '513401',
+      likeCount: 4,
+      commentCount: 1,
+      liked: false,
+      collected: false,
+      auditStatus: 1,
+      createTime: timeOffset(-2600)
+    }
+  ]
+
+  // 关注关系：userId 关注 targetId。粉丝数/关注数都由它算，避免两处对不上。
+  const follows = [
+    { userId: me.userId, targetId: '2001', createdAt: timeOffset(-4320) },
+    { userId: me.userId, targetId: '2003', createdAt: timeOffset(-2880) },
+    { userId: '2001', targetId: me.userId, createdAt: timeOffset(-4000) },
+    { userId: '2002', targetId: me.userId, createdAt: timeOffset(-2200) },
+    { userId: '2003', targetId: me.userId, createdAt: timeOffset(-1500) },
+    { userId: '2004', targetId: me.userId, createdAt: timeOffset(-900) },
+    { userId: '2004', targetId: '2001', createdAt: timeOffset(-800) },
+    { userId: '2005', targetId: '2003', createdAt: timeOffset(-700) }
+  ]
+
+  const postComments = {
+    P1001: [
+      { commentId: 'C1001', postId: 'P1001', userId: '2003', content: '算我一个，我带球。', createTime: timeOffset(-40) },
+      { commentId: 'C1002', postId: 'P1001', userId: me.userId, content: '几点开始？我下午有空。', createTime: timeOffset(-35) }
+    ],
+    P1003: [
+      { commentId: 'C1003', postId: 'P1003', userId: '2005', content: '周末算我，配速别太快。', createTime: timeOffset(-300) }
+    ]
+  }
+
   return {
     user: me,
     peers,
+    posts,
+    follows,
+    postComments,
+    // 主页配置按 userId 存：签名/封面/模块顺序/兴趣标签
+    homepageConfigs: {},
+  
     demands,
     signups: {},
     matches: [
@@ -477,6 +619,34 @@ function migrate(state) {
   }
   if (typeof state.user.payFreezeUntil !== 'number') {
     state.user.payFreezeUntil = 0
+    changed = true
+  }
+  // 动态/关注/主页配置是后加的：老缓存里没有，直接补一份种子，
+  // 否则个人主页和动态流在老缓存下永远是空的。
+  if (!Array.isArray(state.posts) || !state.posts.length) {
+    state.posts = seed().posts
+    changed = true
+  }
+  // 早期版本的 joinedAt 按「分钟」写成 -86400*96，算出来是 2011 年，这里纠正一次
+  const fixJoined = (user, minutes) => {
+    if (!user) return
+    if (!user.joinedAt || String(user.joinedAt).slice(0, 4) < '2020') {
+      user.joinedAt = timeOffset(minutes)
+      changed = true
+    }
+  }
+  fixJoined(state.user, -1440 * 96)
+  ;(state.peers || []).forEach((peer, index) => fixJoined(peer, -1440 * (60 - index * 7)))
+  if (!Array.isArray(state.follows)) {
+    state.follows = seed().follows
+    changed = true
+  }
+  if (!state.postComments || typeof state.postComments !== 'object') {
+    state.postComments = seed().postComments
+    changed = true
+  }
+  if (!state.homepageConfigs || typeof state.homepageConfigs !== 'object') {
+    state.homepageConfigs = {}
     changed = true
   }
   if (changed) saveState(state)

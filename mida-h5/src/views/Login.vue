@@ -205,7 +205,12 @@ const userStore = useUserStore()
 const mode = ref('login')
 const loginMethod = ref('phone')
 const mockMode = String(import.meta.env.VITE_MOCK).toLowerCase() === 'true'
-const form = reactive({ phone: '', code: '', nickname: '' })
+// Mock 模式下预填体验账号，本地打开页面直接点登录即可，不用手输手机号和验证码
+const form = reactive({
+  phone: mockMode ? '13800000000' : '',
+  code: mockMode ? '123456' : '',
+  nickname: ''
+})
 const emailForm = reactive({ email: '', code: '', phone: '', smsCode: '' })
 const passwordForm = reactive({ phone: '', password: '' })
 const sending = ref(false)

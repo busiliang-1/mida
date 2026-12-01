@@ -1,0 +1,134 @@
+/**
+ * 桌面端（≥1024px）版式适配。
+ * 移动端仍走各页面原有的单列布局，这里只做「放大容器 + 导航换位 + 栅格加密」，
+ * 不改任何业务逻辑，避免影响 H5 端。
+ */
+
+@media (min-width: 1024px) {
+  html,
+  body {
+    background: #eceef2;
+  }
+
+  /* 手机底部 TabBar 在桌面端让位给左侧导航 */
+  .van-tabbar--fixed {
+    display: none !important;
+  }
+
+  /* 固定导航栏改为正文区顶部的粘性页头，标题左对齐、高度更大 */
+  .van-nav-bar--fixed {
+    position: static;
+    left: auto;
+    right: auto;
+    transform: none;
+    width: auto;
+    max-width: none;
+    height: 62px;
+    padding: 0 28px;
+    background: rgba(255, 255, 255, 0.88) !important;
+    border-bottom: 1px solid rgba(31, 35, 41, 0.055);
+    backdrop-filter: saturate(180%) blur(12px);
+    z-index: 30;
+  }
+
+  .van-nav-bar--fixed .van-nav-bar__content {
+    height: 62px;
+  }
+
+  /* 占位块是固定导航的父容器：让它承担粘性定位，内部导航回归静态流，避免双倍高度 */
+  .van-nav-bar__placeholder {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    height: auto !important;
+  }
+
+  /* 左右插槽原本是绝对定位，桌面端改回普通流式布局，标题才能紧跟在返回键后面且不重叠 */
+  .van-nav-bar__left {
+    position: static;
+  }
+
+  .van-nav-bar__right {
+    position: static;
+    margin-left: auto;
+  }
+
+  .van-nav-bar__title {
+    margin: 0 14px;
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: 0.2px;
+  }
+
+  .van-nav-bar__left,
+  .van-nav-bar__right {
+    padding: 0;
+  }
+
+  .section {
+    padding: 18px 28px;
+  }
+
+  .card {
+    border-radius: 16px;
+  }
+
+  .page {
+    min-height: 100vh;
+  }
+
+  /* 桌面端滚动条收窄，避免抢视觉 */
+  .page::-webkit-scrollbar,
+  .side::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .page::-webkit-scrollbar-thumb,
+  .side::-webkit-scrollbar-thumb {
+    background: #d6d9de;
+    border-radius: 8px;
+  }
+
+  /* 桌面端底部操作条收进正文宽度 */
+  .bottom-bar {
+    border-radius: 14px 14px 0 0;
+  }
+}
+
+/* 桌面端弹层不铺满整屏，避免下拉选择器过于空旷 */
+@media (min-width: 1024px) {
+  .van-popup--bottom {
+    width: 520px !important;
+    left: 50% !important;
+    right: auto !important;
+    margin-left: -260px;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 20px 60px rgba(31, 35, 41, 0.18);
+  }
+}
+
+/* 窄屏（手机）保持原有间距不变 */
+@media (max-width: 1023px) {
+  .desktop-only {
+    display: none !important;
+  }
+}
+
+/* 旧版单列页面（附近/滑卡/搭子）在桌面端收窄居中，避免内容被拉成超长行 */
+@media (min-width: 1024px) {
+  .nearby > .section,
+  .swipe > .section,
+  .friends > .section {
+    max-width: 880px;
+    margin-left: auto;
+    margin-right: auto;
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .mobile-only {
+    display: none !important;
+  }
+}

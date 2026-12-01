@@ -10,7 +10,11 @@
     <div class="section">
       <CursorList ref="listRef" :fetcher="fetchPage" row-key="sessionId" empty-text="还没有会话，先从需求或匹配里开聊">
         <template #item="{ item }">
-          <div class="card session-item" @click="router.push(`/chat/${item.sessionId}`)">
+          <div
+            class="card session-item"
+            :class="{ 'is-pinned': isPinned(item) }"
+            @click="router.push(`/chat/${item.sessionId}`)"
+          >
             <van-badge :content="badge(item)" :max="99">
               <UserAvatar
                 :src="item.target?.avatarUrl || item.avatarUrl || ''"
@@ -22,9 +26,10 @@
             <div class="session-item__main">
               <div class="session-item__top">
                 <span class="session-item__name">
-                  {{ title(item) }}
+                  <van-icon v-if="isPinned(item)" name="back-top" class="session-item__pin" />{{ title(item) }}
                   <!-- 未互关（单向关注或都没关注）标陌生人，避免把陌生人当成搭子 -->
                   <van-tag v-if="isStranger(item)" size="mini" plain type="warning">陌生人</van-tag>
+                  <van-tag v-if="isMuted(item)" size="mini" plain class="session-item__mute">免打扰</van-tag>
                 </span>
                 <span class="muted">{{ timeText(item) }}</span>
               </div>
@@ -58,6 +63,7 @@ import UserAvatar from '@/components/UserAvatar.vue'
 import { listSessions } from '@/api/im'
 import { listFriends } from '@/api/friend'
 import { normalizeMatch } from '@/utils/friendList'
+import { clearedAtOf, isMuted as mutedOf, isPinned as pinnedOf } from '@/utils/chatPrefs'
 import { ensureLocalThreads, isRealSessionId, listLocalThreads } from '@/utils/localChat'
 import { shortTimeText } from '@/utils/time'
 import { useUserStore } from '@/stores/user'
@@ -111,7 +117,18 @@ async function fetchPage({ cursor, size }) {
     const peer = String(item.peerId || item.target?.userId || '')
     return !peer || !realPeers.has(peer)
   })
-  return { ...page, list: [...merged, ...rows] }
+  const list = [...merged, ...rows]
+  // 置顶会话排前面；sort 是稳定排序，同组内仍保持后端给的时间顺序
+  list.sort((a, b) => Number(pinnedOf(b.sessionId)) - Number(pinnedOf(a.sessionId)))
+  return { ...page, list }
+}
+
+function isPinned(item) {
+  return pinnedOf(item.sessionId)
+}
+
+function isMuted(item) {
+  return mutedOf(item.sessionId)
 }
 
 function title(item) {
@@ -146,6 +163,14 @@ function lastText(item) {
     return '还没聊过，发个消息打个招呼'
   }
   const text = content || '[卡片] 点开查看'
+  // 本地清空过聊天记录，且最后一条早于清空时间，就显示空态而不是旧内容
+  const clearedAt = clearedAtOf(item.sessionId)
+  const lastTime = String(item.lastActiveTime || item.lastMessage?.createdAt || item.updatedAt || '')
+  // lastActiveTime 在真实后端是毫秒时间戳，只有字符串时间才直接比大小
+  const comparable = lastTime.includes('-') ? lastTime : ''
+  if (clearedAt && (!comparable || comparable < clearedAt)) {
+    return '聊天记录已清空'
+  }
   if (!senderId) {
     return text
   }
@@ -174,6 +199,31 @@ function timeText(item) {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+/* 置顶会话给一条左侧色条，比小图标更容易一眼扫到 */
+.session-item.is-pinned {
+  box-shadow: inset 3px 0 0 var(--mida-primary), var(--mida-shadow);
+}
+
+/* 桌面端：会话列表收窄居中，行高放大成邮件列表观感 */
+@media (min-width: 1024px) {
+  .sessions .section {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 20px 0 40px;
+  }
+
+  .session-item {
+    padding: 15px 18px;
+  }
+
+  .session-item:hover {
+    transform: translateY(-1px);
+    border-color: rgba(255, 122, 69, 0.2);
+    box-shadow: 0 12px 26px rgba(31, 35, 41, 0.09);
+  }
 }
 
 .session-item__main {
@@ -195,6 +245,18 @@ function timeText(item) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.session-item__pin {
+  margin-right: 3px;
+  font-size: 12px;
+  color: var(--mida-primary);
+  vertical-align: -1px;
+}
+
+.session-item__mute {
+  margin-left: 4px;
+  flex: none;
 }
 
 .session-item__bottom {
