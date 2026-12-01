@@ -52,7 +52,7 @@ class ImCardServiceImplTest {
     void rejectCardTypeWithoutValidator() {
         ReflectionTestUtils.setField(cardService, "validators", List.of(transferStub));
 
-        // 二手卡(3)在 M7 未接入前不允许发送，避免未校验的单据进会话
+        // 合法 cardType 但桩里没注册对应校验器（模拟该域尚未接入）：宁可拒绝，也不许未校验的卡片进会话
         ServiceException ex = assertThrows(ServiceException.class,
                 () -> cardService.validateOrThrow(3, "G-1", 1L));
 

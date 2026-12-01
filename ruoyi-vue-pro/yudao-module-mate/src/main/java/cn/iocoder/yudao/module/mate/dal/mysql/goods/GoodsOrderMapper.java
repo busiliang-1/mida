@@ -24,6 +24,13 @@ public interface GoodsOrderMapper extends BaseMapperX<GoodsOrderDO> {
                 .eq(GoodsOrderDO::getStatus, 0));
     }
 
+    /** 该买家对该商品是否有过订单（二手卡片归属校验：买家可发卡） */
+    default Long countByGoodsAndBuyer(Long goodsId, Long buyerId) {
+        return selectCount(new LambdaQueryWrapperX<GoodsOrderDO>()
+                .eq(GoodsOrderDO::getGoodsId, goodsId)
+                .eq(GoodsOrderDO::getBuyerId, buyerId));
+    }
+
     /** role=1 买入（buyer），2 卖出（seller） */
     default List<GoodsOrderDO> selectMyOrders(Long userId, Integer role, Long beforeId, int limit) {
         LambdaQueryWrapperX<GoodsOrderDO> wrapper = new LambdaQueryWrapperX<>();
