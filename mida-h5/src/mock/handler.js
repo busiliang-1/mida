@@ -73,6 +73,55 @@ function needLevel(state, level) {
   return Number(state.user.authLevel) >= level ? null : fail(1003, '认证等级不足')
 }
 
+/* ---------------- 支付密码：与后端 AuthServiceImpl 的冻结策略保持一致 ---------------- */
+const PAY_FAIL_LIMIT = 5
+const PAY_FREEZE_MS = 60 * 60 * 1000
+const PAY_PASSWORD_PATTERN = /^\d{6}$/
+
+function payFreezeSeconds(state) {
+  const until = Number(state.user.payFreezeUntil || 0)
+  if (!until || until <= Date.now()) return 0
+  return Math.ceil((until - Date.now()) / 1000)
+}
+
+function payPasswordState(state) {
+  const failCount = Number(state.user.payFailCount || 0)
+  const freezeSeconds = payFreezeSeconds(state)
+  return {
+    set: Boolean(state.user.payPassword),
+    frozen: freezeSeconds > 0,
+    freezeSeconds,
+    failCount,
+    remainAttempts: Math.max(0, PAY_FAIL_LIMIT - failCount)
+  }
+}
+
+/**
+ * 校验支付密码。通过返回 null，不通过返回错误信封（调用方直接 return）。
+ * 顺序与后端一致：先看冻结，再看是否设置过，最后比对密码。
+ */
+function verifyPayPassword(state, raw) {
+  const freezeSeconds = payFreezeSeconds(state)
+  const stored = String(state.user.payPassword || '')
+  if (freezeSeconds > 0) return fail(5006, '支付密码连续错误 5 次，支付功能已冻结 1 小时')
+  if (!stored) return fail(5002, '请先设置支付密码')
+  if (String(raw || '') !== stored) {
+    const fails = Number(state.user.payFailCount || 0) + 1
+    if (fails >= PAY_FAIL_LIMIT) {
+      state.user.payFailCount = 0
+      state.user.payFreezeUntil = Date.now() + PAY_FREEZE_MS
+      saveState(state)
+      return fail(5006, '支付密码连续错误 5 次，支付功能已冻结 1 小时')
+    }
+    state.user.payFailCount = fails
+    saveState(state)
+    return fail(5003, `支付密码不正确，还可以重试 ${PAY_FAIL_LIMIT - fails} 次`)
+  }
+  // 输对一次即清零，避免"前几天错几次"把今天的正确密码也拖进冻结
+  state.user.payFailCount = 0
+  return null
+}
+
 function currentSignup(state, demandId) {
   const rows = state.signups[demandId] || []
   return rows.find((item) => String(item.userId) === String(state.user.userId)) || null
@@ -193,6 +242,48 @@ export function handleMock(config) {
       pendingChange: Boolean(pending),
       pendingRecordId: pending?.recordId || null
     })
+  }
+
+  // 登录密码状态：Mock 里同样要"设置完能查到已设置"
+  if (method === 'GET' && url === '/auth/password') {
+    return ok({
+      set: Boolean(state.user.password),
+      frozen: false,
+      freezeSeconds: 0,
+      failCount: 0,
+      remainAttempts: 5
+    })
+  }
+
+  if (method === 'PUT' && url === '/auth/password') {
+    const next = String(body.newPassword || '')
+    if (next.length < 6 || next.length > 32) return fail(1001, '登录密码长度需为 6-32 位')
+    if (/^\d+$/.test(next)) return fail(1001, '登录密码不能是纯数字')
+    if (state.user.password && String(body.oldPassword || '') !== state.user.password) {
+      return fail(1001009, '原登录密码不正确')
+    }
+    state.user.password = next
+    commit()
+    return ok(true)
+  }
+
+  // 支付密码：转账/充值等入口的前置 gate 依赖这里的 set 字段
+  if (method === 'GET' && url === '/auth/pay-password') {
+    return ok(payPasswordState(state))
+  }
+
+  if (method === 'POST' && url === '/auth/pay-password') {
+    const next = String(body.newPayPassword || '')
+    if (!PAY_PASSWORD_PATTERN.test(next)) return fail(1001, '支付密码必须是 6 位数字')
+    if (state.user.payPassword && String(body.oldPayPassword || '') !== state.user.payPassword) {
+      return fail(5003, '原支付密码不正确')
+    }
+    state.user.payPassword = next
+    state.user.payPasswordUpdatedAt = timeOffset(0)
+    state.user.payFailCount = 0
+    state.user.payFreezeUntil = 0
+    commit()
+    return ok(true)
   }
 
   const verificationMatch = url.match(/^\/auth\/verifications\/(.+)$/)
@@ -846,6 +937,9 @@ export function handleMock(config) {
   if (method === 'POST' && url === '/transfers') {
     const gate = needLevel(state, 2)
     if (gate) return gate
+    // 与后端一致：没设密码/密码错/冻结都不允许出账，前端补了 gate 也不能只靠前端
+    const payGate = verifyPayPassword(state, body.payPassword)
+    if (payGate) return payGate
     const amount = Number(body.amount || 0)
     if (amount <= 0) return fail(1001, '金额不合法')
     if (amount > Number(state.wallet.available)) return fail(3001, '余额不足')

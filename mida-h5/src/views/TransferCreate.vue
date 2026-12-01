@@ -364,7 +364,9 @@ async function onSubmit() {
 async function checkPayPassword() {
   try {
     const state = await getPayPasswordState()
-    payReady.value = state?.set === true
+    // 只有明确返回 set=false 才拦人；字段缺失（接口降级/老版本）时放行，由后端 5002 兜底，
+    // 避免"明明设过密码却被挡在设置页"。
+    payReady.value = typeof state?.set === 'boolean' ? state.set : true
   } catch (e) {
     // 查不到状态就放行，后端仍会用 5002 兜底
     payReady.value = true

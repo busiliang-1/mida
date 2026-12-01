@@ -44,12 +44,78 @@ describe('mock api', () => {
 
   it('returns delayed status for medium risk transfer', () => {
     call('POST', '/auth/verifications', { authType: 1 })
-    const transfer = call('POST', '/transfers', { payeeId: '2001', amount: 260, scene: 1 })
+    call('POST', '/auth/pay-password', { newPayPassword: '246810' })
+    const transfer = call('POST', '/transfers', { payeeId: '2001', amount: 260, scene: 1, payPassword: '246810' })
     expect(transfer.data.status).toBe(1)
     expect(transfer.data.delayUntil).not.toBe('')
 
-    const small = call('POST', '/transfers', { payeeId: '2001', amount: 20, scene: 1 })
+    const small = call('POST', '/transfers', { payeeId: '2001', amount: 20, scene: 1, payPassword: '246810' })
     expect(small.data.status).toBe(2)
+  })
+
+  it('keeps pay password state after setting it', () => {
+    expect(call('GET', '/auth/pay-password').data.set).toBe(false)
+
+    const set = call('POST', '/auth/pay-password', { newPayPassword: '246810' })
+    expect(set.code).toBe(0)
+
+    // 回归：设置完必须读回 set=true，否则转账页会再次把用户推去"设置支付密码"
+    const state = call('GET', '/auth/pay-password')
+    expect(state.data.set).toBe(true)
+    expect(state.data.remainAttempts).toBe(5)
+  })
+
+  it('rejects pay password that is not 6 digits', () => {
+    expect(call('POST', '/auth/pay-password', { newPayPassword: '123' }).code).toBe(1001)
+    expect(call('POST', '/auth/pay-password', { newPayPassword: 'abcdef' }).code).toBe(1001)
+    expect(call('GET', '/auth/pay-password').data.set).toBe(false)
+  })
+
+  it('requires old pay password when changing', () => {
+    call('POST', '/auth/pay-password', { newPayPassword: '246810' })
+    expect(call('POST', '/auth/pay-password', { newPayPassword: '111111' }).code).toBe(5003)
+    expect(call('POST', '/auth/pay-password', { oldPayPassword: '000000', newPayPassword: '111111' }).code).toBe(5003)
+
+    const changed = call('POST', '/auth/pay-password', { oldPayPassword: '246810', newPayPassword: '111111' })
+    expect(changed.code).toBe(0)
+  })
+
+  it('blocks transfer without pay password and on wrong password', () => {
+    call('POST', '/auth/verifications', { authType: 1 })
+
+    const noPassword = call('POST', '/transfers', { payeeId: '2001', amount: 10, scene: 1 })
+    expect(noPassword.code).toBe(5002)
+
+    call('POST', '/auth/pay-password', { newPayPassword: '246810' })
+    const wrong = call('POST', '/transfers', { payeeId: '2001', amount: 10, scene: 1, payPassword: '000000' })
+    expect(wrong.code).toBe(5003)
+    expect(call('GET', '/auth/pay-password').data.remainAttempts).toBe(4)
+  })
+
+  it('freezes payment after 5 wrong pay passwords', () => {
+    call('POST', '/auth/verifications', { authType: 1 })
+    call('POST', '/auth/pay-password', { newPayPassword: '246810' })
+
+    for (let i = 0; i < 4; i += 1) {
+      expect(call('POST', '/transfers', { payeeId: '2001', amount: 10, scene: 1, payPassword: '000000' }).code).toBe(5003)
+    }
+    const fifth = call('POST', '/transfers', { payeeId: '2001', amount: 10, scene: 1, payPassword: '000000' })
+    expect(fifth.code).toBe(5006)
+
+    const state = call('GET', '/auth/pay-password')
+    expect(state.data.frozen).toBe(true)
+    expect(state.data.freezeSeconds).toBeGreaterThan(0)
+
+    // 冻结期内即使密码正确也不放行
+    expect(call('POST', '/transfers', { payeeId: '2001', amount: 10, scene: 1, payPassword: '246810' }).code).toBe(5006)
+  })
+
+  it('tracks login password state in mock', () => {
+    expect(call('GET', '/auth/password').data.set).toBe(false)
+    expect(call('PUT', '/auth/password', { newPassword: '12345678' }).code).toBe(1001)
+    expect(call('PUT', '/auth/password', { newPassword: 'mida2026' }).code).toBe(0)
+    expect(call('GET', '/auth/password').data.set).toBe(true)
+    expect(call('PUT', '/auth/password', { newPassword: 'mida2027' }).code).toBe(1001009)
   })
 
   it('returns empty card payload for unknown bizNo', () => {

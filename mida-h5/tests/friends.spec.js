@@ -97,8 +97,11 @@ describe('mock friend endpoints', () => {
     const state = loadState()
     state.user.authLevel = 2
     saveState(state)
+    call('POST', '/auth/pay-password', { newPayPassword: '246810' })
 
-    const result = call('POST', '/transfers', { payeeId: '2001', amount: 10, scene: 1, remark: '羽毛球场地' })
+    const result = call('POST', '/transfers', {
+      payeeId: '2001', amount: 10, scene: 1, remark: '羽毛球场地', payPassword: '246810'
+    })
     expect(result.code).toBe(0)
     expect(result.data.transferNo).toBeTruthy()
 

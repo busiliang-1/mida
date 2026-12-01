@@ -152,7 +152,8 @@ async function load() {
 async function checkPayPassword() {
   try {
     const state = await getPayPasswordState()
-    payReady.value = state?.set === true
+    // 只有明确 set=false 才算"没设过"，字段缺失时放行交给后端 5002 兜底
+    payReady.value = typeof state?.set === 'boolean' ? state.set : true
   } catch (e) {
     payReady.value = true
   }

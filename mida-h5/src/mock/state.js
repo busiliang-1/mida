@@ -22,7 +22,14 @@ function seed() {
     creditScore: 600,
     schoolId: 10623,
     signature: '西昌学院 计科 2024 级',
-    benefits: {}
+    benefits: {},
+    // 登录密码 / 支付密码在 Mock 里直接存明文：只用于本地演示，不涉及真实账户安全。
+    // payFreezeUntil 存毫秒时间戳，与后端 Redis 冻结键语义一致（连续错 5 次冻 1 小时）。
+    password: '',
+    payPassword: '',
+    payPasswordUpdatedAt: null,
+    payFailCount: 0,
+    payFreezeUntil: 0
   }
 
   const peers = [
@@ -449,6 +456,27 @@ function migrate(state) {
       buyerName: String(order.buyerId) === String(me.userId) ? me.nickname : order.buyerName,
       sellerName: String(order.sellerId) === String(me.userId) ? me.nickname : order.sellerName
     }))
+    changed = true
+  }
+  if (!state.user || typeof state.user !== 'object') {
+    state.user = seed().user
+    changed = true
+  }
+  // 老缓存没有密码字段，补齐成"未设置"，否则设置完密码再读还是 undefined
+  if (typeof state.user.password !== 'string') {
+    state.user.password = ''
+    changed = true
+  }
+  if (typeof state.user.payPassword !== 'string') {
+    state.user.payPassword = ''
+    changed = true
+  }
+  if (typeof state.user.payFailCount !== 'number') {
+    state.user.payFailCount = 0
+    changed = true
+  }
+  if (typeof state.user.payFreezeUntil !== 'number') {
+    state.user.payFreezeUntil = 0
     changed = true
   }
   if (changed) saveState(state)

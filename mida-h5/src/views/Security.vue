@@ -35,7 +35,7 @@
       </p>
     </div>
 
-    <div class="security__section">
+    <div ref="paySection" class="security__section">
       <van-cell-group inset title="支付密码">
         <van-cell title="支付密码" :value="payPasswordSet ? '已设置' : '未设置'" icon="shield-o" />
         <van-field
@@ -90,7 +90,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showSuccessToast, showToast } from 'vant'
 import {
@@ -110,6 +110,7 @@ const payPasswordSet = ref(false)
 const loginSaving = ref(false)
 const paySaving = ref(false)
 const blockedUsers = ref([])
+const paySection = ref(null)
 
 const loginForm = reactive({ oldPassword: '', newPassword: '', confirm: '' })
 const payForm = reactive({ oldPayPassword: '', newPayPassword: '', confirm: '' })
@@ -209,8 +210,11 @@ async function onUnblock(item) {
 onMounted(() => {
   load()
   if (route.query.focus === 'pay') {
-    // 从支付弹窗跳过来时把输入焦点引导到支付密码区域
+    // 从转账/支付弹窗跳过来时直接滚到支付密码区域，用户不用自己往下找
     payForm.newPayPassword = ''
+    nextTick(() => {
+      paySection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
   }
 })
 </script>
