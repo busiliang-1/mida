@@ -6,6 +6,7 @@
   "description": "觅搭用户端 H5（Vue3 + Vite + Vant4）—— 前端乙负责 A2 内容页 + A3 Capacitor 壳",
   "scripts": {
     "dev": "vite",
+    "dev:hybrid": "vite --mode hybrid --port 5174",
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
     "preview": "vite preview",
