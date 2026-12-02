@@ -6,11 +6,15 @@
       </template>
     </van-nav-bar>
 
-    <van-swipe :autoplay="3000" class="goods-swipe">
+    <van-swipe v-if="images.length" :autoplay="3000" class="goods-swipe">
       <van-swipe-item v-for="(img, i) in images" :key="i">
         <van-image :src="img" fit="cover" class="goods-swipe__img" />
       </van-swipe-item>
     </van-swipe>
+    <div v-else class="goods-placeholder">
+      <van-icon name="photo-o" size="44" />
+      <span>卖家暂未上传实拍图</span>
+    </div>
 
     <div class="detail-body">
       <div class="price-row">
@@ -175,6 +179,17 @@ async function onReport(action: { name: string; value?: number }) {
 .goods-swipe__img {
   width: 100%;
   height: 300px;
+}
+.goods-placeholder {
+  height: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(135deg, #fff1e8, #ffe0cd);
+  color: var(--mida-primary);
+  font-size: 13px;
 }
 .detail-body {
   padding: 12px;

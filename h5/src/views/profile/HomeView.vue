@@ -3,7 +3,7 @@
     <van-nav-bar title="个人主页" left-arrow fixed placeholder @click-left="$router.back()">
       <template #right>
         <van-icon
-          v-if="isSelf"
+          v-if="isSelf && showBridgeCheck"
           name="setting-o"
           size="18"
           @click="$router.push('/bridge-check')"
@@ -109,6 +109,8 @@ const userStore = useUserStore()
 
 const routeId = String(route.params.id ?? '')
 const isSelf = computed(() => routeId === 'me')
+// 自检页仅 dev/test 可见，与 router 的环境判断保持一致
+const showBridgeCheck = import.meta.env.DEV || import.meta.env.MODE === 'test'
 
 const active = ref('posts')
 const followed = ref(false)

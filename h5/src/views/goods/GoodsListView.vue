@@ -6,8 +6,13 @@
       <van-tab v-for="c in categories" :key="c.value" :title="c.label" :name="c.value" />
     </van-tabs>
 
-    <div class="feed-columns">
+    <div v-if="list.length" class="feed-columns">
       <GoodsCard v-for="item in list" :key="item.goodsId" :item="item" @open="openDetail" />
+    </div>
+
+    <!-- 首屏骨架：避免 Mock/接口返回前出现空白页 -->
+    <div v-if="loading && !list.length && !error" class="goods-skeleton">
+      <van-skeleton v-for="n in 4" :key="n" title :row="2" class="goods-skeleton__item" />
     </div>
 
     <div v-if="error" class="load-error" @click="onRetry">加载失败，点击重试</div>
@@ -103,5 +108,14 @@ async function onPublish() {
   right: 16px;
   bottom: 80px;
   box-shadow: 0 4px 12px rgba(255, 107, 53, 0.4);
+}
+.goods-skeleton {
+  padding: 10px 12px;
+}
+.goods-skeleton__item {
+  margin-bottom: 10px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 12px;
 }
 </style>

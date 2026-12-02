@@ -1,28 +1,18 @@
 <template>
-    <van-tabbar :model-value="active" @change="onChange" fixed>
-    <van-tabbar-item v-for="t in tabs" :key="t.to" :name="t.name" :icon="t.icon">
-      {{ t.label }}
-    </van-tabbar-item>
+  <!-- 与前端甲 main 分支 mida-h5/src/components/TabBar.vue 保持同一套 5 tab 口径；
+       route 模式由当前路径自动高亮，不再由前端乙自己维护 active 状态。 -->
+  <van-tabbar
+    route
+    fixed
+    placeholder
+    safe-area-inset-bottom
+    active-color="#ff7a45"
+    inactive-color="#86909c"
+  >
+    <van-tabbar-item replace to="/plaza" icon="wap-home-o">广场</van-tabbar-item>
+    <van-tabbar-item replace to="/social" icon="friends-o">交友</van-tabbar-item>
+    <van-tabbar-item replace to="/market" icon="shop-o">二手</van-tabbar-item>
+    <van-tabbar-item replace to="/sessions" icon="chat-o">消息</van-tabbar-item>
+    <van-tabbar-item replace to="/profile" icon="user-o">我的</van-tabbar-item>
   </van-tabbar>
 </template>
-
-<script setup lang="ts">
-import { useRouter } from 'vue-router'
-
-// 底部导航（内容页子集，供前端乙页面内跳转；核心页 Tab 由前端甲接入后合并）
-// 页面容器 .page 已预留 64px 底部内边距，故此处不再使用 placeholder 占位。
-defineProps<{ active: string }>()
-const router = useRouter()
-
-const tabs = [
-  { name: 'feed', label: '动态', icon: 'newspaper-o', to: '/feed' },
-  { name: 'goods', label: '二手', icon: 'shop-o', to: '/goods' },
-  { name: 'member', label: '会员', icon: 'diamond-o', to: '/member' },
-  { name: 'home', label: '主页', icon: 'user-o', to: '/user/me' },
-]
-
-function onChange(name: string | number) {
-  const t = tabs.find((x) => x.name === name)
-  if (t) router.push(t.to)
-}
-</script>
