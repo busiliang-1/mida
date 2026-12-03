@@ -12,14 +12,23 @@
 
     <div class="toolbar">
       <div class="toolbar-left">
-        <el-select v-model="statusFilter" style="width: 150px" @change="onFilterChange">
+        <el-select v-model="statusFilter" style="width: 140px" @change="onFilterChange">
           <el-option label="待受理" value="0" />
           <el-option label="处理中" value="1" />
           <el-option label="已处置" value="2" />
           <el-option label="已驳回" value="3" />
           <el-option label="全部工单" value="all" />
         </el-select>
-        <span class="muted">共 {{ total }} 条</span>
+        <el-select v-model="targetFilter" style="width: 150px" @change="onFilterChange">
+          <el-option label="全部举报对象" value="all" />
+          <el-option label="用户" value="1" />
+          <el-option label="动态" value="2" />
+          <el-option label="会话" value="3" />
+          <el-option label="转账" value="4" />
+          <el-option label="二手商品" value="5" />
+          <el-option label="搭子需求" value="6" />
+        </el-select>
+        <span class="muted">已加载 {{ rows.length }} 条<template v-if="hasMore">（还有更多）</template></span>
       </div>
       <div class="toolbar-right">
         <el-tag effect="plain" type="warning">举报查实 → 自动拉黑用户</el-tag>
@@ -32,13 +41,23 @@
       <el-table-column label="工单 ID" min-width="190">
         <template #default="{ row }"><span class="mono">{{ row.reportId }}</span></template>
       </el-table-column>
-      <el-table-column label="举报人" min-width="180">
-        <template #default="{ row }"><span class="mono">{{ row.reporterId }}</span></template>
-      </el-table-column>
-      <el-table-column label="举报对象" min-width="130">
+      <el-table-column label="举报人" min-width="150">
         <template #default="{ row }">
-          {{ targetTypeText(row.targetType) }}
-          <div class="mono muted">#{{ row.targetId }}</div>
+          <div class="nick">{{ row.reporterNickname || '未知用户' }}</div>
+          <div class="mono muted">{{ row.reporterId }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="举报对象与内容" min-width="300">
+        <template #default="{ row }">
+          <div class="target-line">
+            <el-tag size="small" effect="plain">{{ targetTypeText(row.targetType) }}</el-tag>
+            <span class="mono muted">#{{ row.targetId }}</span>
+          </div>
+          <div class="content-preview">{{ row.targetSummary || '—' }}</div>
+          <div v-if="row.targetOwnerNickname" class="owner-line">
+            被举报人：{{ row.targetOwnerNickname }}
+            <span class="mono muted">{{ row.targetOwnerId }}</span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="理由" min-width="170">
@@ -75,17 +94,9 @@
       </template>
     </el-table>
 
-    <div class="pagination">
-      <el-pagination
-        v-model:current-page="pageNo"
-        v-model:page-size="pageSize"
-        :total="total"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        background
-        @current-change="load"
-        @size-change="onSizeChange"
-      />
+    <div class="load-more">
+      <el-button v-if="hasMore" :loading="loadingMore" plain @click="loadMore">加载更多</el-button>
+      <span v-else-if="rows.length" class="muted">没有更多了</span>
     </div>
 
   </section>
@@ -105,8 +116,21 @@
           <template v-if="selected">
             <el-descriptions :column="1" border>
               <el-descriptions-item label="工单 ID"><span class="mono">{{ selected.reportId }}</span></el-descriptions-item>
-              <el-descriptions-item label="举报人"><span class="mono">{{ selected.reporterId }}</span></el-descriptions-item>
+              <el-descriptions-item label="举报人">
+                <span class="nick">{{ selected.reporterNickname || '未知用户' }}</span>
+                <span class="mono muted">（{{ selected.reporterId }}）</span>
+              </el-descriptions-item>
               <el-descriptions-item label="举报对象">{{ targetTypeText(selected.targetType) }}</el-descriptions-item>
+              <el-descriptions-item label="被举报人">
+                <template v-if="selected.targetOwnerNickname">
+                  <span class="nick">{{ selected.targetOwnerNickname }}</span>
+                  <span class="mono muted">（{{ selected.targetOwnerId }}）</span>
+                </template>
+                <span v-else class="muted">—</span>
+              </el-descriptions-item>
+              <el-descriptions-item label="举报内容">
+                <div class="content-box">{{ selected.targetSummary || '—' }}</div>
+              </el-descriptions-item>
               <el-descriptions-item label="对象 ID"><span class="mono">{{ selected.targetId }}</span></el-descriptions-item>
               <el-descriptions-item label="举报理由">{{ reasonText(selected.targetType, selected.reason) }}</el-descriptions-item>
               <el-descriptions-item label="证据引用">{{ selected.evidenceRef || '—' }}</el-descriptions-item>
@@ -146,26 +170,40 @@ import { pageReports, reviewReport } from '@/api/admin'
 import { formatDateTime } from '@/utils/format'
 
 const loading = ref(false)
+const loadingMore = ref(false)
 const error = ref('')
 const rows = ref([])
-const total = ref(0)
-const pageNo = ref(1)
-const pageSize = ref(10)
+const cursor = ref(null)
+const hasMore = ref(false)
+const pageSize = ref(20)
 const statusFilter = ref('0')
+const targetFilter = ref('all')
 const drawerVisible = ref(false)
 const selected = ref(null)
 const reviewing = ref(0)
 
 function targetTypeText(type) {
-  return { 1: '用户', 2: '需求/动态', 3: '会话', 4: '转账', 5: '二手商品' }[type] || '其他'
+  return {
+    1: '用户',
+    2: '动态',
+    3: '会话',
+    4: '转账',
+    5: '二手商品',
+    6: '搭子需求'
+  }[type] || '其他'
+}
+
+const REASON_MAP = {
+  1: ['骚扰、辱骂或威胁', '虚假身份或冒充他人', '诱导私下交易、诈骗', '其他违规行为'],
+  2: ['虚假信息或造谣', '内容低俗或违规', '广告、引流或诱导交易', '其他违规内容'],
+  3: ['发送骚扰或广告信息', '欺诈、诱导转账', '泄露他人隐私', '其他违规行为'],
+  4: ['收款方欺诈', '金额或用途不符', '被诱导转账', '其他问题'],
+  5: ['虚假商品信息', '违禁品或假冒商品', '诱导私下交易、诈骗', '其他违规内容'],
+  6: ['虚假活动信息', '内容低俗或违规', '诱导线下交易', '其他违规内容']
 }
 
 function reasonText(type, reason) {
-  const maps = {
-    1: ['骚扰、辱骂或威胁', '虚假身份或冒充他人', '诱导私下交易、诈骗', '其他违规行为'],
-    2: ['虚假活动信息', '内容低俗或违规', '诱导线下交易', '其他违规内容']
-  }
-  return maps[type]?.[reason - 1] || `理由 #${reason}`
+  return REASON_MAP[type]?.[reason - 1] || `理由 #${reason}`
 }
 
 function reportTag(status) {
@@ -183,31 +221,46 @@ function isOverdue(row) {
   return !Number.isNaN(date.getTime()) && date.getTime() < Date.now()
 }
 
+async function fetchPage(reset) {
+  const params = { size: pageSize.value }
+  if (statusFilter.value !== 'all') params.status = Number(statusFilter.value)
+  if (targetFilter.value !== 'all') params.targetType = Number(targetFilter.value)
+  if (!reset && cursor.value) params.cursor = cursor.value
+  const data = await pageReports(params)
+  const list = data?.list || []
+  rows.value = reset ? list : [...rows.value, ...list]
+  cursor.value = data?.nextCursor || null
+  hasMore.value = Boolean(data?.hasMore)
+}
+
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const params = { pageNo: pageNo.value, pageSize: pageSize.value }
-    if (statusFilter.value !== 'all') params.status = Number(statusFilter.value)
-    const data = await pageReports(params)
-    rows.value = data.list || []
-    total.value = data.total || 0
+    await fetchPage(true)
   } catch (e) {
     rows.value = []
-    total.value = 0
+    cursor.value = null
+    hasMore.value = false
     error.value = e?.status === 403 ? '当前账号没有举报工单权限（mate:risk:query）' : e?.message
   } finally {
     loading.value = false
   }
 }
 
-function onFilterChange() {
-  pageNo.value = 1
-  load()
+async function loadMore() {
+  if (!hasMore.value || loadingMore.value) return
+  loadingMore.value = true
+  try {
+    await fetchPage(false)
+  } catch (e) {
+    ElMessage.error(e?.message || '加载更多失败')
+  } finally {
+    loadingMore.value = false
+  }
 }
 
-function onSizeChange() {
-  pageNo.value = 1
+function onFilterChange() {
   load()
 }
 
@@ -244,9 +297,51 @@ onMounted(load)
 </script>
 
 <style scoped>
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .overdue {
   color: var(--danger);
   font-weight: 600;
+}
+
+.nick {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.target-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.content-preview {
+  margin-top: 6px;
+  color: var(--text);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.owner-line {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.content-box {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.7;
+  color: var(--text);
 }
 
 .drawer-actions {

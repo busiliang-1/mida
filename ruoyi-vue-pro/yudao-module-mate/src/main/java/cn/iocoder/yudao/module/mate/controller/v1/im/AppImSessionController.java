@@ -45,6 +45,8 @@ public class AppImSessionController {
 
     @Resource
     private ImSessionService sessionService;
+    @Resource
+    private cn.iocoder.yudao.module.mate.service.auth.AuthService authService;
 
     public record SessionVO(Long sessionId, Integer type, Long demandId, Long matchId, Integer memberCount,
                             Long maxSequence, Integer status, LocalDateTime lastActiveTime, Long unreadCount,
@@ -53,7 +55,8 @@ public class AppImSessionController {
                             String name) {
     }
 
-    public record MemberVO(Long userId, Integer role, Long lastReadSeq) {
+    public record MemberVO(Long userId, Integer role, Long lastReadSeq,
+                           String nickname, String avatarUrl, Integer authLevel) {
     }
 
     public record SessionDetailVO(SessionVO session, List<MemberVO> members) {
@@ -155,8 +158,22 @@ public class AppImSessionController {
     @RequireAuthLevel(2)
     public CommonResult<SessionDetailVO> getSession(@PathVariable("id") Long id) {
         ImSessionService.SessionDetail detail = sessionService.getSessionDetail(requireLogin(), id);
+        // 成员列表要显示"谁是谁"，这里批量补昵称/头像/认证等级，避免前端只拿到一串 userId
+        List<Long> userIds = detail.members().stream().map(ImSessionService.MemberItem::userId)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        java.util.Map<Long, cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO> users =
+                userIds.isEmpty() ? java.util.Map.of()
+                        : authService.getUsers(userIds).stream().collect(java.util.stream.Collectors.toMap(
+                                cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO::getUserId, u -> u,
+                                (a, b) -> a));
         List<MemberVO> members = detail.members().stream()
-                .map(m -> new MemberVO(m.userId(), m.role(), m.lastReadSeq()))
+                .map(m -> {
+                    var user = users.get(m.userId());
+                    return new MemberVO(m.userId(), m.role(), m.lastReadSeq(),
+                            user == null ? null : user.getNickname(),
+                            user == null ? null : user.getAvatarUrl(),
+                            authService.getAuthLevel(m.userId()));
+                })
                 .toList();
         return success(new SessionDetailVO(toVO(detail.session()), members));
     }

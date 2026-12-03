@@ -15,7 +15,8 @@ public enum ImCardTypeEnum {
 
     DEMAND(1, "需求"),
     TRANSFER(2, "转账"),
-    GOODS(3, "二手");
+    GOODS(3, "二手"),
+    TRANSFER_RECEIPT(4, "收款");
 
     private final Integer type;
     private final String name;

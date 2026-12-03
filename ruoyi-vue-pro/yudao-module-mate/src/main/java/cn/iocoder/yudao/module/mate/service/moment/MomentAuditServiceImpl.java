@@ -1,8 +1,10 @@
 package cn.iocoder.yudao.module.mate.service.moment;
 
 import cn.hutool.core.util.StrUtil;
+import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.moment.MomentCommentDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.moment.MomentPostDO;
+import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.AuditQueueRow;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.MomentAuditMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.MomentCommentMapper;
@@ -43,6 +45,8 @@ public class MomentAuditServiceImpl implements MomentAuditService {
     private MomentPostMapper momentPostMapper;
     @Resource
     private MomentCommentMapper momentCommentMapper;
+    @Resource
+    private SysUserMapper sysUserMapper;
 
     @Override
     public CursorPage<AuditItem> queue(Integer status, String cursor, int size) {
@@ -56,8 +60,12 @@ public class MomentAuditServiceImpl implements MomentAuditService {
         }
         String nextCursor = hasMore ? String.valueOf(rows.get(rows.size() - 1).getBizId()) : null;
         List<AuditItem> items = rows.stream()
-                .map(r -> new AuditItem(r.getBizType(), r.getBizId(), r.getUserId(), r.getContent(),
-                        r.getAuditStatus(), r.getCreateTime()))
+                .map(r -> {
+                    SysUserDO user = r.getUserId() == null ? null : sysUserMapper.selectById(r.getUserId());
+                    return new AuditItem(r.getBizType(), r.getBizId(), r.getUserId(),
+                            user == null ? null : user.getNickname(), r.getContent(),
+                            r.getAuditStatus(), r.getCreateTime());
+                })
                 .toList();
         return new CursorPage<>(items, nextCursor, hasMore);
     }

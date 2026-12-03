@@ -3,7 +3,7 @@
 // 所以存储结构和 localChat 保持一致：localStorage + JSON，读失败一律回默认值。
 const KEY = 'mida:chat-prefs:v1'
 
-const DEFAULTS = { pinned: false, muted: false, clearedAt: '' }
+const DEFAULTS = { pinned: false, muted: false, clearedAt: '', hiddenAt: 0 }
 
 function readAll() {
   try {
@@ -68,6 +68,23 @@ export function clearHistory(sessionId) {
 
 export function clearedAtOf(sessionId) {
   return getPrefs(sessionId).clearedAt || ''
+}
+
+/** 从消息列表删除：只记一个本地的删除时间点，不动会话和聊天记录。 */
+export function hideSession(sessionId) {
+  return setPrefs(sessionId, { hiddenAt: Date.now() })
+}
+
+export function hiddenAtOf(sessionId) {
+  return Number(getPrefs(sessionId).hiddenAt) || 0
+}
+
+export function isHiddenSession(sessionId, lastActiveAt) {
+  const hiddenAt = hiddenAtOf(sessionId)
+  if (!hiddenAt) return false
+  const activeAt = Number(lastActiveAt) || 0
+  // 删除后又有新消息，时间晚于删除点，就让会话重新出现
+  return activeAt <= hiddenAt
 }
 
 /** 消息是否被本地清空挡掉（createdAt 早于清空时间点） */

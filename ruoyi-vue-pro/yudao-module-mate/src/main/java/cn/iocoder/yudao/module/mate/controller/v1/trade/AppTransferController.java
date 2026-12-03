@@ -45,7 +45,7 @@ public class AppTransferController {
     @Resource
     private TransferService transferService;
 
-    public record CreateReqVO(@NotNull Long payeeId, Long sessionId,
+    public record CreateReqVO(@NotNull Long payeeId, String sessionId,
                               @NotNull @DecimalMin("0.01") BigDecimal amount,
                               @NotNull Integer scene,
                               @NotBlank @Size(max = 6) String payPassword,
@@ -72,9 +72,18 @@ public class AppTransferController {
     public CommonResult<CreateRespVO> create(@RequestHeader("Idempotency-Key") String idempotencyKey,
                                              @Valid @RequestBody CreateReqVO reqVO) {
         TransferService.CreateResult result = transferService.create(requireLogin(),
-                new TransferService.CreateCmd(reqVO.payeeId(), reqVO.sessionId(), reqVO.amount(),
+                new TransferService.CreateCmd(reqVO.payeeId(), parseSessionId(reqVO.sessionId()), reqVO.amount(),
                         reqVO.scene(), reqVO.payPassword(), reqVO.remark()), idempotencyKey);
         return success(new CreateRespVO(result.transferNo(), result.status(), result.delayUntil()));
+    }
+
+    /** 只接受纯数字的真实会话 ID；本地会话 local-xxx 之类一律当没传，不阻断转账 */
+    private static Long parseSessionId(String value) {
+        if (value == null) {
+            return null;
+        }
+        String digits = value.trim();
+        return digits.matches("\\d{1,19}") ? Long.valueOf(digits) : null;
     }
 
     @GetMapping
@@ -102,6 +111,14 @@ public class AppTransferController {
     public CommonResult<StatusRespVO> receipt(@RequestHeader("Idempotency-Key") String idempotencyKey,
                                               @PathVariable("no") String no) {
         return success(new StatusRespVO(transferService.receipt(requireLogin(), no)));
+    }
+
+    @PostMapping("/{no}/rejection")
+    @Operation(summary = "收款方拒绝收款（钱原路退回）")
+    @RequireAuthLevel(2)
+    public CommonResult<StatusRespVO> reject(@RequestHeader("Idempotency-Key") String idempotencyKey,
+                                             @PathVariable("no") String no) {
+        return success(new StatusRespVO(transferService.reject(requireLogin(), no)));
     }
 
     @PostMapping("/{no}/cancellation")

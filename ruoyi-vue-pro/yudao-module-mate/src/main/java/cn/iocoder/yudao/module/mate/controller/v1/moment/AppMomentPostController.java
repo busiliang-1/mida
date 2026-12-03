@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -137,6 +138,15 @@ public class AppMomentPostController {
         return success(new CommentRespVO(item.commentId(), item.auditStatus()));
     }
 
+    @DeleteMapping("/{id}/comments/{commentId}")
+    @Operation(summary = "删除自己发的评论")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> deleteComment(@PathVariable("id") Long id,
+                                                @PathVariable("commentId") Long commentId) {
+        momentPostService.deleteComment(getLoginUserId(), id, commentId);
+        return success(true);
+    }
+
     @PostMapping("/{id}/collects")
     @Operation(summary = "收藏（需 L2）")
     @RequireAuthLevel(2)
@@ -149,6 +159,27 @@ public class AppMomentPostController {
     @RequireAuthLevel(2)
     public CommonResult<CollectRespVO> uncollect(@PathVariable("id") Long id) {
         return success(new CollectRespVO(momentInteractionService.uncollect(getLoginUserId(), id).collected()));
+    }
+
+    // ==================== 作者本人编辑 / 删除 ====================
+
+    public record UpdatePostReqVO(@NotBlank @Size(max = 1000) String content) {}
+
+    @PutMapping("/{id}")
+    @Operation(summary = "编辑自己的动态正文")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> update(@PathVariable("id") Long id,
+                                        @Valid @RequestBody UpdatePostReqVO reqVO) {
+        momentPostService.updateOwn(getLoginUserId(), id, reqVO.content());
+        return success(true);
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "删除自己的动态（用户端不再可见）")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> delete(@PathVariable("id") Long id) {
+        momentPostService.deleteOwn(getLoginUserId(), id);
+        return success(true);
     }
 
     private static PostVO toVO(MomentPostService.PostItem item) {

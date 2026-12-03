@@ -18,6 +18,7 @@
                 <span>{{ formatPostTime(post.createTime) }}</span>
               </div>
               <van-tag v-if="auditTag" plain type="warning">{{ auditTag }}</van-tag>
+              <van-icon v-if="isMine" name="ellipsis" class="post-detail__owner" @click="actionShow = true" />
               <van-button
                 v-if="showFollow"
                 size="small"
@@ -54,6 +55,15 @@
                 {{ post.collectCount || 0 }} 收藏
               </button>
               <span class="muted">{{ post.commentCount || 0 }} 条评论</span>
+              <button
+                v-if="!isMine"
+                type="button"
+                class="post-detail__report"
+                @click="reportShow = true"
+              >
+                <van-icon name="warning-o" />
+                举报该动态
+              </button>
             </div>
           </div>
         </div>
@@ -87,6 +97,14 @@
                         <button type="button" class="comment-item__reply" @click="startReply(item)">
                           回复
                         </button>
+                        <button
+                          v-if="isMyComment(item)"
+                          type="button"
+                          class="comment-item__delete"
+                          @click="removeComment(item)"
+                        >
+                          删除
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -101,6 +119,11 @@
                         </div>
                         <p><span v-if="item.nickname" class="comment-item__to">@{{ item.nickname }}</span>{{ reply.content }}</p>
                         <span v-if="Number(reply.auditStatus) !== 1" class="comment-item__audit">审核中，仅自己可见</span>
+                        <div v-if="isMyComment(reply)" class="comment-item__foot">
+                          <button type="button" class="comment-item__delete" @click="removeComment(reply)">
+                            删除
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -144,18 +167,47 @@
         </van-button>
       </div>
     </div>
+
+    <!-- 作者本人：编辑 / 删除 -->
+    <van-action-sheet
+      v-model:show="actionShow"
+      :actions="ownerActions"
+      cancel-text="取消"
+      @select="onOwnerAction"
+    />
+    <van-popup v-model:show="editShow" position="bottom" round>
+      <div class="post-detail__edit">
+        <div class="post-detail__edit-title">编辑动态</div>
+        <van-field
+          v-model="editContent"
+          type="textarea"
+          rows="4"
+          maxlength="1000"
+          show-word-limit
+          placeholder="改完保存，会保留原来的发布时间"
+        />
+        <van-button type="primary" block round :loading="saving" @click="onSave">
+          保存修改
+        </van-button>
+      </div>
+    </van-popup>
+
+    <ReportPopup v-model:show="reportShow" :target-type="2" :target-id="reportTargetId" />
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showImagePreview, showToast } from 'vant'
+import { showConfirmDialog, showImagePreview, showToast } from 'vant'
 import StateView from '@/components/StateView.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import ReportPopup from '@/components/ReportPopup.vue'
 import {
   collectPost,
   createPostComment,
+  deletePost,
+  deletePostComment,
   followUser,
   getPost,
   getUserHomepage,
@@ -163,7 +215,8 @@ import {
   listPostComments,
   uncollectPost,
   unfollowUser,
-  unlikePost
+  unlikePost,
+  updatePost
 } from '@/api/social'
 import { buildCommentThreads, formatPostTime, postAuditText } from '@/constants/social'
 import { useUserStore } from '@/stores/user'
@@ -185,10 +238,12 @@ const commentsError = ref(null)
 const commenting = ref(false)
 const following = ref(false)
 const followLoading = ref(false)
+const reportShow = ref(false)
 
 const images = computed(() =>
   Array.isArray(post.value?.images) ? post.value.images.filter(Boolean) : []
 )
+const reportTargetId = computed(() => (post.value?.postId ? String(post.value.postId) : ''))
 
 const commentThreads = computed(() => buildCommentThreads(comments.value))
 const auditTag = computed(() => {
@@ -199,6 +254,62 @@ const auditTag = computed(() => {
 const showFollow = computed(() =>
   Boolean(post.value?.userId) && String(post.value.userId) !== String(userStore.userId || '')
 )
+
+// 作者本人操作（编辑 / 删除）
+const isMine = computed(() =>
+  Boolean(post.value?.userId) && String(post.value.userId) === String(userStore.userId || '')
+)
+const actionShow = ref(false)
+const editShow = ref(false)
+const editContent = ref('')
+const saving = ref(false)
+const ownerActions = [
+  { name: '编辑正文', value: 'edit' },
+  { name: '删除这条动态', value: 'delete', color: '#ee0a24' }
+]
+
+function onOwnerAction(action) {
+  actionShow.value = false
+  if (action.value === 'edit') {
+    editContent.value = post.value?.content || ''
+    editShow.value = true
+    return
+  }
+  if (action.value === 'delete') onDelete()
+}
+
+async function onSave() {
+  if (!editContent.value.trim()) {
+    showToast('正文不能为空')
+    return
+  }
+  saving.value = true
+  try {
+    await updatePost(post.value.postId, editContent.value.trim())
+    post.value = { ...post.value, content: editContent.value.trim() }
+    editShow.value = false
+    showToast('已保存')
+  } catch (e) {
+    showToast(e.message)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function onDelete() {
+  try {
+    await showConfirmDialog({ title: '删除动态', message: '删除后别人就看不到了，评论和点赞也会一起消失。' })
+  } catch (e) {
+    return // 取消
+  }
+  try {
+    await deletePost(post.value.postId)
+    showToast('已删除')
+    router.replace('/feed')
+  } catch (e) {
+    showToast(e.message)
+  }
+}
 
 async function load() {
   loading.value = true
@@ -298,6 +409,35 @@ async function toggleFollow() {
 
 function isReplying(item) {
   return Boolean(replyTarget.value) && String(replyTarget.value.commentId) === String(item.commentId)
+}
+
+function isMyComment(item) {
+  return Boolean(item?.userId) && String(item.userId) === String(userStore.userId || '')
+}
+
+async function removeComment(item) {
+  try {
+    await showConfirmDialog({
+      title: '删除评论',
+      message: '删除后这条评论就看不到了，确定删除？',
+      confirmButtonText: '删除',
+      confirmButtonColor: '#ee0a24'
+    })
+  } catch (e) {
+    return
+  }
+  try {
+    await deletePostComment(post.value.postId, item.commentId)
+    const removed = 1 + (Array.isArray(item.replies) ? item.replies.length : 0)
+    post.value = {
+      ...post.value,
+      commentCount: Math.max(0, Number(post.value.commentCount || 0) - removed)
+    }
+    showToast('已删除')
+    await loadComments(true)
+  } catch (e) {
+    showToast(e.message || '删除失败')
+  }
 }
 
 function startReply(item) {
@@ -438,6 +578,14 @@ onMounted(load)
   margin-left: auto;
 }
 
+.post-detail__actions .post-detail__report {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 12px;
+}
+
 .post-detail__comments-head {
   display: flex;
   align-items: baseline;
@@ -492,6 +640,20 @@ onMounted(load)
   font-size: 11px;
   font-family: inherit;
   cursor: pointer;
+}
+
+.comment-item__delete {
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: #86909c;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.comment-item__delete:hover {
+  color: #ee0a24;
 }
 
 .comment-replies {
@@ -555,6 +717,23 @@ onMounted(load)
   margin-top: 4px;
   font-size: 10px;
   color: #b76e00;
+}
+
+.post-detail__owner {
+  margin-left: auto;
+  padding: 4px 2px;
+  font-size: 18px;
+  color: var(--mida-text-weak);
+}
+
+.post-detail__edit {
+  padding: 18px 16px 24px;
+}
+
+.post-detail__edit-title {
+  margin-bottom: 10px;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .post-detail__more {

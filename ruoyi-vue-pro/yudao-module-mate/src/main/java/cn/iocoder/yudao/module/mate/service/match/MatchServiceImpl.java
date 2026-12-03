@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateLikeMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateMatchMapper;
 import cn.iocoder.yudao.module.mate.event.MatchCreatedEvent;
+import cn.iocoder.yudao.module.mate.service.im.ImSessionService;
 import cn.hutool.core.util.StrUtil;
 import jakarta.annotation.Resource;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,6 +22,7 @@ import org.springframework.data.redis.connection.RedisGeoCommands.GeoSearchComma
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.domain.geo.GeoReference;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.LocalDate;
@@ -52,6 +54,8 @@ public class MatchServiceImpl implements MatchService {
     private StringRedisTemplate stringRedisTemplate;
     @Resource
     private ApplicationEventPublisher eventPublisher;
+    @Resource
+    private ImSessionService imSessionService;
 
     private String geoKey(String cityCode) {
         return "geo:online:" + cityCode;
@@ -126,12 +130,26 @@ public class MatchServiceImpl implements MatchService {
         return matches.stream().map(m -> {
             Long peerId = Objects.equals(m.getUserLowId(), userId) ? m.getUserHighId() : m.getUserLowId();
             SysUserDO peer = sysUserMapper.selectById(peerId);
+            // 老数据/事件失败的匹配可能没回写 session_id。这里补齐：没有就按 matchId 幂等建一个单聊，
+            // 否则前端拿不到真实会话，只能退化成"本地聊天"，消息永远发不到对方。
+            Long sessionId = m.getSessionId();
+            if (sessionId == null) {
+                try {
+                    sessionId = imSessionService.createSingleSession(m.getUserLowId(), m.getUserHighId(), m.getMatchId());
+                    MateMatchDO update = new MateMatchDO();
+                    update.setMatchId(m.getMatchId());
+                    update.setSessionId(sessionId);
+                    matchMapper.updateById(update);
+                } catch (RuntimeException ignored) {
+                    // 补齐失败不影响搭子列表展示，下次进入还会再试
+                }
+            }
             return new MatchItem(m.getMatchId(), peerId,
                     peer == null ? null : peer.getNickname(),
                     peer == null ? null : peer.getAvatarUrl(),
                     peer == null ? null : peer.getAuthLevel(),
                     peer == null ? null : peer.getSchoolId(),
-                    m.getSessionId(), m.getSource(), m.getCreateTime());
+                    sessionId, m.getSource(), m.getCreateTime());
         }).toList();
     }
 
@@ -199,6 +217,112 @@ public class MatchServiceImpl implements MatchService {
         matchMapper.insert(match);
         eventPublisher.publishEvent(new MatchCreatedEvent(low, high, 1));
         return match;
+    }
+
+    @Override
+    public List<FriendRequestItem> listFriendRequests(Long userId) {
+        List<FriendRequestItem> items = new ArrayList<>();
+        for (MateLikeDO like : likeMapper.selectByLikee(userId)) {
+            Long requesterId = like.getLikerId();
+            if (requesterId == null || requesterId.equals(userId)) {
+                continue;
+            }
+            // 我已经表过态（喜欢/跳过）就说明处理过了
+            if (likeMapper.selectByLikerAndLikee(userId, requesterId) != null) {
+                continue;
+            }
+            long low = Math.min(userId, requesterId);
+            long high = Math.max(userId, requesterId);
+            if (matchMapper.selectByLowHigh(low, high) != null) {
+                continue;
+            }
+            SysUserDO requester = sysUserMapper.selectById(requesterId);
+            if (requester == null) {
+                continue;
+            }
+            items.add(new FriendRequestItem(requesterId, requester.getNickname(), requester.getAvatarUrl(),
+                    requester.getAuthLevel(), requester.getSchoolId(), like.getCreateTime()));
+        }
+        return items;
+    }
+
+    @Override
+    public List<SentRequestItem> listSentFriendRequests(Long userId) {
+        List<SentRequestItem> items = new ArrayList<>();
+        for (MateLikeDO like : likeMapper.selectByLiker(userId)) {
+            Long targetId = like.getLikeeId();
+            if (targetId == null || targetId.equals(userId)) {
+                continue;
+            }
+            // 对方已经表过态（同意/拒绝）就不算"等待回应"了
+            if (likeMapper.selectByLikerAndLikee(targetId, userId) != null) {
+                continue;
+            }
+            long low = Math.min(userId, targetId);
+            long high = Math.max(userId, targetId);
+            if (matchMapper.selectByLowHigh(low, high) != null) {
+                continue;
+            }
+            SysUserDO target = sysUserMapper.selectById(targetId);
+            if (target == null) {
+                continue;
+            }
+            items.add(new SentRequestItem(targetId, target.getNickname(), target.getAvatarUrl(),
+                    target.getAuthLevel(), target.getSchoolId(), like.getCreateTime()));
+        }
+        return items;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public MateMatchDO acceptFriendRequest(Long userId, Long requesterId) {
+        if (userId.equals(requesterId)) {
+            throw exception(PARAM_INVALID);
+        }
+        MateLikeDO incoming = likeMapper.selectByLikerAndLikee(requesterId, userId);
+        if (incoming == null || !Objects.equals(incoming.getAction(), 1)) {
+            throw exception(PARAM_INVALID);
+        }
+        long low = Math.min(userId, requesterId);
+        long high = Math.max(userId, requesterId);
+        MateMatchDO existing = matchMapper.selectByLowHigh(low, high);
+        if (existing != null) {
+            return existing;
+        }
+        // 同意 = 补上我的"喜欢"，双向成立
+        MateLikeDO mine = likeMapper.selectByLikerAndLikee(userId, requesterId);
+        if (mine == null) {
+            likeMapper.insert(MateLikeDO.builder().likerId(userId).likeeId(requesterId).action(1).build());
+        } else if (!Objects.equals(mine.getAction(), 1)) {
+            MateLikeDO up = new MateLikeDO();
+            up.setLikeId(mine.getLikeId());
+            up.setAction(1);
+            likeMapper.updateById(up);
+        }
+        try {
+            matchMapper.insert(MateMatchDO.builder()
+                    .userLowId(low).userHighId(high).source(1).greetingUsed(0).build());
+        } catch (DuplicateKeyException ignored) {
+            // 并发下已建过，直接复用
+        }
+        eventPublisher.publishEvent(new MatchCreatedEvent(low, high, 1));
+        return matchMapper.selectByLowHigh(low, high);
+    }
+
+    @Override
+    public void rejectFriendRequest(Long userId, Long requesterId) {
+        if (userId.equals(requesterId)) {
+            throw exception(PARAM_INVALID);
+        }
+        MateLikeDO mine = likeMapper.selectByLikerAndLikee(userId, requesterId);
+        if (mine == null) {
+            likeMapper.insert(MateLikeDO.builder().likerId(userId).likeeId(requesterId).action(2).build());
+        } else {
+            MateLikeDO up = new MateLikeDO();
+            up.setLikeId(mine.getLikeId());
+            up.setAction(2);
+            likeMapper.updateById(up);
+        }
     }
 
     @Override

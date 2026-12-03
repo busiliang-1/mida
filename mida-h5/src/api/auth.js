@@ -68,8 +68,12 @@ export function setLoginPassword(payload) {
   })
 }
 
-export function getPayPasswordState() {
-  return get('/auth/pay-password')
+/** 忘记密码：手机号 + 短信验证码重置登录密码（未登录可调） */
+export function resetLoginPassword(payload) {
+  return post('/auth/password/reset', payload, { idempotent: false })
+}
+
+export function getPayPasswordState() {  return get('/auth/pay-password')
 }
 
 export function setPayPassword(payload) {
@@ -81,6 +85,11 @@ export function setPayPassword(payload) {
 
 export function getProfile() {
   return get('/users/profile')
+}
+
+/** 换绑登录手机号：新手机号 + 新手机号收到的验证码 */
+export function changePhone(payload) {
+  return put('/users/phone', payload, { idempotent: false })
 }
 
 export function updateProfile(payload) {

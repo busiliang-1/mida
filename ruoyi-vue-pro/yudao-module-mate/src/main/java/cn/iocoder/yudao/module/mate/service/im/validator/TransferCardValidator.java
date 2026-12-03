@@ -1,9 +1,11 @@
 package cn.iocoder.yudao.module.mate.service.im.validator;
 
+import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.trade.WalletTransferDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.WalletTransferMapper;
 import cn.iocoder.yudao.module.mate.enums.im.ImCardTypeEnum;
 import cn.iocoder.yudao.module.mate.enums.trade.TransferStatusEnum;
+import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.mate.service.im.CardValidator;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
@@ -24,6 +26,9 @@ public class TransferCardValidator implements CardValidator {
 
     @Resource
     private WalletTransferMapper transferMapper;
+
+    @Resource
+    private AuthService authService;
 
     @Override
     public boolean supports(Integer cardType) {
@@ -47,6 +52,10 @@ public class TransferCardValidator implements CardValidator {
         Map<String, Object> card = new LinkedHashMap<>();
         card.put("cardType", ImCardTypeEnum.TRANSFER.getType());
         card.put("bizNo", transfer.getTransferNo());
+        card.put("payerId", transfer.getPayerId());
+        card.put("payeeId", transfer.getPayeeId());
+        card.put("payerNickname", nicknameOf(transfer.getPayerId()));
+        card.put("payeeNickname", nicknameOf(transfer.getPayeeId()));
         card.put("amount", transfer.getAmount());
         card.put("status", transfer.getStatus());
         card.put("statusText", transfer.getStatus() == null ? null
@@ -58,5 +67,13 @@ public class TransferCardValidator implements CardValidator {
 
     private boolean isParticipant(WalletTransferDO transfer, Long userId) {
         return Objects.equals(transfer.getPayerId(), userId) || Objects.equals(transfer.getPayeeId(), userId);
+    }
+
+    private String nicknameOf(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        SysUserDO user = authService.getUser(userId);
+        return user == null ? null : user.getNickname();
     }
 }

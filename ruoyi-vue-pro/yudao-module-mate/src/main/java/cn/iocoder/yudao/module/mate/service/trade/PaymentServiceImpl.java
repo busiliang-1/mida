@@ -7,11 +7,13 @@ import cn.iocoder.yudao.module.mate.dal.dataobject.trade.MemberOrderDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.trade.TradePayRecordDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.trade.WalletFlowDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.trade.WalletRechargeDO;
+import cn.iocoder.yudao.module.mate.dal.dataobject.trade.WalletTransferDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.goods.GoodsOrderMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.MemberOrderMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.TradePayRecordMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.WalletFlowMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.WalletRechargeMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.trade.WalletTransferMapper;
 import cn.iocoder.yudao.module.mate.enums.goods.GoodsOrderStatusEnum;
 import cn.iocoder.yudao.module.mate.framework.trade.MockPayChannel;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
@@ -76,6 +78,8 @@ public class PaymentServiceImpl implements PaymentService {
     private TradePayRecordMapper payRecordMapper;
     @Resource
     private WalletFlowMapper flowMapper;
+    @Resource
+    private WalletTransferMapper transferMapper;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -145,6 +149,7 @@ public class PaymentServiceImpl implements PaymentService {
         GoodsService.OrderResult result = goodsService.payOrder(userId, order.getOrderNo(), payNo);
         String title = "二手交易 " + order.getOrderNo();
         writeRecord(userId, order.getOrderNo(), ORDER_TYPE_GOODS, order.getAmount(), payNo, title);
+        recordGoodsTransfer(order);
         return new PayResult(order.getOrderNo(), payNo, order.getAmount(), result.status(), title);
     }
 
@@ -271,6 +276,32 @@ public class PaymentServiceImpl implements PaymentService {
                     ORDER_TYPE_RECHARGE, recharge.getStatus(), null);
         }
         throw exception(RESOURCE_OWNER_MISMATCH);
+    }
+
+    /**
+     * 二手成交也落一条 wallet_transfer（scene=3），买卖双方都能在「转账记录」里查到。
+     * 二手是当面交易、平台不托管资金，所以这里只记成交事实，不扣钱包余额。
+     */
+    private void recordGoodsTransfer(GoodsOrderDO order) {
+        String transferNo = "G" + order.getOrderNo().substring(1);
+        if (transferMapper.selectByNo(transferNo) != null) {
+            return;
+        }
+        try {
+            transferMapper.insert(WalletTransferDO.builder()
+                    .transferNo(transferNo)
+                    .payerId(order.getBuyerId())
+                    .payeeId(order.getSellerId())
+                    .amount(order.getAmount())
+                    .scene(3)
+                    .status(2)
+                    .riskLevel(0)
+                    .remark("二手成交 " + order.getOrderNo())
+                    .finishedAt(LocalDateTime.now())
+                    .build());
+        } catch (DuplicateKeyException ex) {
+            log.info("[recordGoodsTransfer][orderNo({}) 已存在二手成交记录，忽略重复写入]", order.getOrderNo());
+        }
     }
 
     /** 支付流水唯一键是 order_no：并发重复写时以先落的为准，不覆盖金额 */

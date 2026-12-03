@@ -189,7 +189,7 @@ const daysLeft = computed(() => {
 })
 const isActive = computed(() => daysLeft.value > 0)
 
-// 套餐以后端 /membership 返回的 packages 为准（价格、天数都由后端定义）。
+// 套餐以后端 /membership 返回的 packages 为准（名称、价格、天数、角标都由后台「运营配置」定义）。
 const plans = computed(() => {
   const packages = membership.value?.packages
   if (!Array.isArray(packages) || packages.length === 0) return MEMBER_PLANS
@@ -198,14 +198,15 @@ const plans = computed(() => {
     const months = Number(item.months || 1)
     const days = Number(item.days || months * 30)
     const price = Number(item.price || 0)
+    const originalPrice = Number(item.originalPrice || 0)
     return {
       planId: item.planId || String(item.packageId),
       name: item.name || `${months} 个月会员`,
       days,
       price: price.toFixed(2),
-      originalPrice: '',
+      originalPrice: originalPrice > 0 ? originalPrice.toFixed(2) : '',
       unit: `约 ¥${(price / days).toFixed(2)}/天`,
-      tag: months === maxMonths ? '最划算' : ''
+      tag: item.tag || (months === maxMonths ? '最划算' : '')
     }
   })
 })

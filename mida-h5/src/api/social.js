@@ -28,6 +28,10 @@ export function createPostComment(postId, content, parentId) {
   })
 }
 
+export function deletePostComment(postId, commentId) {
+  return del(`/posts/${postId}/comments/${commentId}`)
+}
+
 export function likePost(postId) {
   return post(`/posts/${postId}/likes`, {})
 }
@@ -42,6 +46,19 @@ export function collectPost(postId) {
 
 export function uncollectPost(postId) {
   return del(`/posts/${postId}/collects`)
+}
+
+/** 作者本人编辑动态正文 */
+export function updatePost(postId, content) {
+  return put(`/posts/${postId}`, { content }, {
+    idempotent: true,
+    idempotencySignature: `post-update ${postId} ${content}`
+  })
+}
+
+/** 作者本人删除动态（删除后用户端不再可见） */
+export function deletePost(postId) {
+  return del(`/posts/${postId}`)
 }
 
 export function getUserHomepage(userId) {

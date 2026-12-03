@@ -53,6 +53,13 @@ export function confirmReceipt(transferNo) {
   })
 }
 
+export function rejectTransfer(transferNo) {
+  return post(`/transfers/${transferNo}/rejection`, {}, {
+    idempotent: true,
+    idempotencySignature: `transfer-reject ${transferNo}`
+  })
+}
+
 export function cancelTransfer(transferNo) {
   return post(`/transfers/${transferNo}/cancellation`, {}, {
     idempotent: true,

@@ -15,7 +15,7 @@ public interface MomentAuditService {
     String TYPE_POST = "post";
     String TYPE_COMMENT = "comment";
 
-    record AuditItem(String bizType, Long bizId, Long userId, String content,
+    record AuditItem(String bizType, Long bizId, Long userId, String userNickname, String content,
                      Integer auditStatus, LocalDateTime createTime) {
     }
 

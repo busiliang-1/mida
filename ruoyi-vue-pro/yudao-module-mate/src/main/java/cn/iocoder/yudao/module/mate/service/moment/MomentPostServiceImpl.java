@@ -235,8 +235,23 @@ public class MomentPostServiceImpl implements MomentPostService {
         }
     }
 
-    // ==================== 可见性与查询 ====================
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteComment(Long userId, Long postId, Long commentId) {
+        MomentCommentDO comment = commentId == null ? null : momentCommentMapper.selectById(commentId);
+        if (comment == null || !Objects.equals(comment.getPostId(), postId)
+                || !Objects.equals(comment.getUserId(), userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        momentCommentMapper.deleteById(commentId);
+        // 顶层评论删除后，下面的回复没有落脚点，一起清掉
+        if (comment.getParentId() == null) {
+            momentCommentMapper.delete(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<MomentCommentDO>()
+                    .eq(MomentCommentDO::getParentId, commentId));
+        }
+    }
 
+    // ==================== 可见性与查询 ====================
     @Override
     public void assertVisible(Long viewerId, Long postId) {
         requireVisible(viewerId, postId);
@@ -247,6 +262,33 @@ public class MomentPostServiceImpl implements MomentPostService {
         int pageSize = limit <= 0 ? DEFAULT_PAGE_SIZE : Math.min(limit, MAX_PAGE_SIZE);
         List<MomentPostDO> rows = momentPostMapper.selectByUser(userId, onlyPublished, null, pageSize);
         return toItems(viewerId, rows);
+    }
+
+    /** 本人操作前统一校验：动态必须存在且属于当前登录用户 */
+    private MomentPostDO requireOwned(Long userId, Long postId) {
+        MomentPostDO post = postId == null ? null : momentPostMapper.selectById(postId);
+        if (post == null || !java.util.Objects.equals(post.getUserId(), userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        return post;
+    }
+
+    @Override
+    public void updateOwn(Long userId, Long postId, String content) {
+        requireOwned(userId, postId);
+        if (content == null || content.isBlank()) {
+            throw exception(RESOURCE_OWNER_MISMATCH); // 空正文不合法，复用同一错误码避免新增枚举
+        }
+        MomentPostDO up = new MomentPostDO();
+        up.setPostId(postId);
+        up.setContent(content);
+        momentPostMapper.updateById(up);
+    }
+
+    @Override
+    public void deleteOwn(Long userId, Long postId) {
+        requireOwned(userId, postId);
+        takedown(postId, "作者删除");
     }
 
     @Override

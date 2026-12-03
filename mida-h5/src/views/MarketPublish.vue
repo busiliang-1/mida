@@ -182,7 +182,7 @@ async function onSubmit() {
       imageUrl: form.imageUrl.trim()
     })
     showSuccessToast('发布成功，等买家来聊')
-    router.replace(`/market/${result.item.itemId}`)
+    router.replace(`/market/${result.itemId}`)
   } catch (e) {
     showToast(e.message || '发布失败')
   } finally {

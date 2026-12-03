@@ -14,7 +14,7 @@
           <div class="card transfer-item">
             <div class="transfer-item__top">
               <span class="transfer-item__amount amount">¥{{ formatAmount(item.amount) }}</span>
-              <van-tag :color="statusColor(item.status)" plain>{{ statusText(item.status) }}</van-tag>
+              <van-tag :color="statusColor(item.status)" plain>{{ statusText(item) }}</van-tag>
             </div>
             <div class="transfer-item__meta">
               <span>{{ sceneText(item.scene) }}</span>
@@ -23,12 +23,22 @@
             <div v-if="item.remark" class="transfer-item__remark">{{ item.remark }}</div>
             <div class="transfer-item__foot">
               <span class="muted">{{ formatTime(item.createdAt || item.createTime) }}</span>
-              <span class="muted">{{ item.direction === 2 ? '转入' : item.direction === 1 ? '转出' : '' }}</span>
+              <span class="muted">{{ directionText(item) }}</span>
             </div>
             <div v-if="Number(item.status) === 1" class="transfer-item__delay">
-              延迟到账{{ item.delayUntil ? `，截止 ${formatTime(item.delayUntil)}` : '' }}
+              <template v-if="item.delayUntil">延迟到账，截止 {{ formatTime(item.delayUntil) }}</template>
+              <template v-else>{{ isPayee(item) ? '点「确认收款」后入账' : '等对方确认收款后入账' }}</template>
             </div>
             <div class="transfer-item__actions">
+              <van-button
+                v-if="isPayee(item) && Number(item.status) === 1"
+                size="mini"
+                plain
+                :loading="acting === item.transferNo"
+                @click="onReject(item)"
+              >
+                拒绝收款
+              </van-button>
               <van-button
                 v-if="isPayee(item) && Number(item.status) === 1"
                 size="mini"
@@ -60,7 +70,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showDialog, showSuccessToast, showToast } from 'vant'
 import CursorList from '@/components/CursorList.vue'
-import { cancelTransfer, confirmReceipt, listTransfers } from '@/api/trade'
+import { cancelTransfer, confirmReceipt, listTransfers, rejectTransfer } from '@/api/trade'
 import { TRANSFER_SCENE, TRANSFER_STATUS, TRANSFER_STATUS_COLOR, label as enumLabel } from '@/constants/enums'
 import { useUserStore } from '@/stores/user'
 
@@ -78,8 +88,19 @@ function fetchPage({ cursor, size }) {
   })
 }
 
-function statusText(status) {
-  return enumLabel(TRANSFER_STATUS, Number(status), '—')
+function statusText(item) {
+  // 二手成交只记交易事实，平台不代管资金，所以不写「已支付/已收款」
+  if (Number(item.scene) === 3) return '已成交'
+  return enumLabel(TRANSFER_STATUS, Number(item.status), '—')
+}
+
+function directionText(item) {
+  if (Number(item.scene) === 3) return isPayee(item) ? '卖出' : '买入'
+  if (item.direction === 2) return '转入'
+  if (item.direction === 1) return '转出'
+  if (isPayee(item)) return '转入'
+  if (isPayer(item)) return '转出'
+  return ''
 }
 
 function statusColor(status) {
@@ -119,12 +140,35 @@ async function onReceipt(item) {
   }
 }
 
+async function onReject(item) {
+  const ok = await showDialog({
+    title: '拒绝收款',
+    message: '拒绝后这笔钱会原路退回付款方，确定吗？',
+    showCancelButton: true,
+    confirmButtonText: '拒绝收款',
+    confirmButtonColor: '#ee0a24'
+  }).then(() => true).catch(() => false)
+  if (!ok) return
+
+  acting.value = item.transferNo
+  try {
+    await rejectTransfer(item.transferNo)
+    item.status = 3
+    showSuccessToast('已拒绝，钱已退回对方')
+  } catch (e) {
+    showToast(e.message)
+  } finally {
+    acting.value = ''
+  }
+}
+
 async function onCancel(item) {
-  await showDialog({
+  const ok = await showDialog({
     title: '撤销转账',
     message: '撤销后资金原路退回付款方，确认？',
     showCancelButton: true
-  })
+  }).then(() => true).catch(() => false)
+  if (!ok) return
   acting.value = item.transferNo
   try {
     await cancelTransfer(item.transferNo)

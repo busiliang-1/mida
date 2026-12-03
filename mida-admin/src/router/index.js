@@ -1,13 +1,15 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { getToken } from '@/utils/auth'
+import { goUserLogin } from '@/utils/entry'
 import AdminLayout from '@/layout/AdminLayout.vue'
 
 const routes = [
   {
-    path: '/login',
-    name: 'login',
-    component: () => import('@/views/Login.vue'),
-    meta: { public: true, title: '管理员登录' }
+    // 用户端登录成功后的落地页：收下 token 再跳工作台，避免 token 一直留在地址栏
+    path: '/auth-callback',
+    name: 'authCallback',
+    component: () => import('@/views/AuthCallback.vue'),
+    meta: { public: true, title: '登录中' }
   },
   {
     path: '/',
@@ -33,6 +35,12 @@ const routes = [
         meta: { title: '内容审核' }
       },
       {
+        path: 'goods',
+        name: 'goods',
+        component: () => import('@/views/Goods.vue'),
+        meta: { title: '二手管理' }
+      },
+      {
         path: 'demand-review',
         name: 'demandReview',
         component: () => import('@/views/DemandReview.vue'),
@@ -55,6 +63,12 @@ const routes = [
         name: 'settings',
         component: () => import('@/views/Settings.vue'),
         meta: { title: '运营配置' }
+      },
+      {
+        path: 'profile',
+        name: 'profile',
+        component: () => import('@/views/Profile.vue'),
+        meta: { title: '个人设置' }
       }
     ]
   },
@@ -70,7 +84,8 @@ router.beforeEach((to) => {
   document.title = `${to.meta?.title || '管理后台'} · 觅搭`
   if (to.meta?.public) return true
   if (!getToken()) {
-    return { name: 'login', query: { redirect: to.fullPath } }
+    goUserLogin(to.fullPath)
+    return false
   }
   return true
 })

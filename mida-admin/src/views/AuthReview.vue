@@ -18,7 +18,7 @@
           <el-option label="已驳回" value="2" />
           <el-option label="全部记录" value="all" />
         </el-select>
-        <span class="muted">共 {{ total }} 条</span>
+        <span class="muted">已加载 {{ rows.length }} 条<template v-if="hasMore">（还有更多）</template></span>
       </div>
       <div class="toolbar-right">
         <el-tag effect="plain" type="warning">审核动作幂等：非待人工不可再次审核</el-tag>
@@ -31,8 +31,11 @@
       <el-table-column label="记录 ID" min-width="190">
         <template #default="{ row }"><span class="mono">{{ row.recordId }}</span></template>
       </el-table-column>
-      <el-table-column label="用户 ID" min-width="190">
-        <template #default="{ row }"><span class="mono">{{ row.userId }}</span></template>
+      <el-table-column label="用户" min-width="190">
+        <template #default="{ row }">
+          <div class="nick">{{ row.nickname || '未知用户' }}</div>
+          <div class="mono muted">{{ row.userId }}</div>
+        </template>
       </el-table-column>
       <el-table-column label="认证类型" width="110">
         <template #default="{ row }">{{ authTypeText(row.authType) }}</template>
@@ -62,17 +65,9 @@
       </template>
     </el-table>
 
-    <div class="pagination">
-      <el-pagination
-        v-model:current-page="pageNo"
-        v-model:page-size="pageSize"
-        :total="total"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        background
-        @current-change="load"
-        @size-change="onSizeChange"
-      />
+    <div class="load-more">
+      <el-button v-if="hasMore" :loading="loadingMore" plain @click="loadMore">加载更多</el-button>
+      <span v-else-if="rows.length" class="muted">没有更多了</span>
     </div>
 
   </section>
@@ -92,7 +87,10 @@
           <template v-if="selected">
             <el-descriptions :column="1" border>
               <el-descriptions-item label="记录 ID"><span class="mono">{{ selected.recordId }}</span></el-descriptions-item>
-              <el-descriptions-item label="用户 ID"><span class="mono">{{ selected.userId }}</span></el-descriptions-item>
+              <el-descriptions-item label="用户">
+                <span class="nick">{{ selected.nickname || '未知用户' }}</span>
+                <span class="mono muted">（{{ selected.userId }}）</span>
+              </el-descriptions-item>
               <el-descriptions-item label="认证类型">{{ authTypeText(selected.authType) }}</el-descriptions-item>
               <el-descriptions-item label="目标等级">L{{ selected.authLevel }}</el-descriptions-item>
               <el-descriptions-item label="核验渠道">{{ selected.verifyChannel || '—' }}</el-descriptions-item>
@@ -155,11 +153,12 @@ import { pageAuthRecords, reviewAuthRecord } from '@/api/admin'
 import { formatDateTime } from '@/utils/format'
 
 const loading = ref(false)
+const loadingMore = ref(false)
 const error = ref('')
 const rows = ref([])
-const total = ref(0)
-const pageNo = ref(1)
-const pageSize = ref(10)
+const cursor = ref(null)
+const hasMore = ref(false)
+const pageSize = ref(20)
 const statusFilter = ref('3')
 const drawerVisible = ref(false)
 const selected = ref(null)
@@ -178,31 +177,45 @@ function verifyTag(result) {
   }[result] || { text: '未知', type: 'info' }
 }
 
+async function fetchPage(reset) {
+  const params = { size: pageSize.value }
+  if (statusFilter.value !== 'all') params.verifyResult = Number(statusFilter.value)
+  if (!reset && cursor.value) params.cursor = cursor.value
+  const data = await pageAuthRecords(params)
+  const list = data?.list || []
+  rows.value = reset ? list : [...rows.value, ...list]
+  cursor.value = data?.nextCursor || null
+  hasMore.value = Boolean(data?.hasMore)
+}
+
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const params = { pageNo: pageNo.value, pageSize: pageSize.value }
-    if (statusFilter.value !== 'all') params.verifyResult = Number(statusFilter.value)
-    const data = await pageAuthRecords(params)
-    rows.value = data.list || []
-    total.value = data.total || 0
+    await fetchPage(true)
   } catch (e) {
     rows.value = []
-    total.value = 0
+    cursor.value = null
+    hasMore.value = false
     error.value = e?.status === 403 ? '当前账号没有认证审核权限（mate:auth-record:query）' : e?.message
   } finally {
     loading.value = false
   }
 }
 
-function onFilterChange() {
-  pageNo.value = 1
-  load()
+async function loadMore() {
+  if (!hasMore.value || loadingMore.value) return
+  loadingMore.value = true
+  try {
+    await fetchPage(false)
+  } catch (e) {
+    ElMessage.error(e?.message || '加载更多失败')
+  } finally {
+    loadingMore.value = false
+  }
 }
 
-function onSizeChange() {
-  pageNo.value = 1
+function onFilterChange() {
   load()
 }
 
@@ -221,7 +234,7 @@ async function submitReview(action) {
   }
   const word = action === 1 ? '通过' : '驳回'
   const ok = await ElMessageBox.confirm(
-    `确认${word}用户 ${selected.value.userId} 的${authTypeText(selected.value.authType)}记录？`,
+    `确认${word}用户「${selected.value.nickname || selected.value.userId}」的${authTypeText(selected.value.authType)}记录？`,
     `${word}认证`,
     { type: action === 1 ? 'success' : 'warning' }
   ).then(() => true).catch(() => false)
@@ -251,6 +264,19 @@ onMounted(load)
 </script>
 
 <style scoped>
+.nick {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .review-form {
   margin-top: 22px;
   padding-top: 18px;

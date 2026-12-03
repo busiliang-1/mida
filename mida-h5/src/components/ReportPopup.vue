@@ -55,9 +55,9 @@ const REPORT_REASONS = {
     { value: 4, label: '其他违规行为' }
   ],
   2: [
-    { value: 1, label: '虚假活动信息' },
+    { value: 1, label: '虚假信息或造谣' },
     { value: 2, label: '内容低俗或违规' },
-    { value: 3, label: '诱导线下交易' },
+    { value: 3, label: '广告、引流或诱导交易' },
     { value: 4, label: '其他违规内容' }
   ],
   3: [
@@ -71,6 +71,18 @@ const REPORT_REASONS = {
     { value: 2, label: '金额或用途不符' },
     { value: 3, label: '被诱导转账' },
     { value: 4, label: '其他问题' }
+  ],
+  5: [
+    { value: 1, label: '虚假商品信息' },
+    { value: 2, label: '违禁品或假冒商品' },
+    { value: 3, label: '诱导私下交易、诈骗' },
+    { value: 4, label: '其他违规内容' }
+  ],
+  6: [
+    { value: 1, label: '虚假活动信息' },
+    { value: 2, label: '内容低俗或违规' },
+    { value: 3, label: '诱导线下交易' },
+    { value: 4, label: '其他违规内容' }
   ]
 }
 
@@ -87,7 +99,14 @@ const evidence = ref('')
 const submitting = ref(false)
 
 const tip = computed(() => {
-  const map = { 1: '举报对象：用户', 2: '举报对象：需求内容', 3: '举报对象：当前会话', 4: '举报对象：该笔转账' }
+  const map = {
+    1: '举报对象：用户',
+    2: '举报对象：这条动态',
+    3: '举报对象：当前会话',
+    4: '举报对象：该笔转账',
+    5: '举报对象：该二手商品',
+    6: '举报对象：该搭子需求'
+  }
   return map[props.targetType] || '举报对象：用户'
 })
 

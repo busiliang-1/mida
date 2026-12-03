@@ -14,7 +14,7 @@
         background="transparent"
       />
       <p class="muted friends__tip">
-        搭子 = 双方互相加过的人。在附近或滑卡里点“加搭子”，对方也加你之后就会出现在这里。
+        搭子 = 双方互相加过的人。你点“加搭子”后，对方在「消息 → 搭子申请」点同意，就会出现在这里。
       </p>
     </div>
 
@@ -64,7 +64,7 @@
           <span>{{ item.nickname || `用户 ${item.userId}` }}</span>
           <span class="muted">等对方回应</span>
         </div>
-        <p class="muted friends__tip">对方也加你后会出现在上面的搭子里。</p>
+        <p class="muted friends__tip">对方在「消息 → 搭子申请」里点同意后，就会出现在上面的搭子里。</p>
       </div>
     </div>
 
@@ -82,6 +82,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { showToast } from 'vant'
 import CursorList from '@/components/CursorList.vue'
 import TabBar from '@/components/TabBar.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
@@ -89,7 +90,7 @@ import UserCardPopup from '@/components/UserCardPopup.vue'
 import { listFriends } from '@/api/friend'
 import { normalizeMatch, filterFriends, matchedAtText } from '@/utils/friendList'
 import { loadFriendRequests } from '@/utils/friendRequests'
-import { ensureLocalThread, isRealSessionId } from '@/utils/localChat'
+import { resolveChatPath, chatErrorMessage } from '@/utils/openChat'
 
 const router = useRouter()
 const keyword = ref('')
@@ -105,10 +106,6 @@ async function fetchPage({ cursor, size }) {
     // 列表里拿不到等级时退回 0，点开名片仍能看到真实等级
     authLevel: Number(item.authLevel || 0)
   }))
-  // 后端没有好友/建会话接口时，先把 Mock 搭子落成本地会话，消息页就能直接看到他们
-  rows.forEach((item) => {
-    if (!isRealSessionId(item.sessionId)) ensureLocalThread(item)
-  })
   return {
     list: rows,
     nextCursor: page?.nextCursor || '',
@@ -125,13 +122,13 @@ function openCard(item) {
   cardShow.value = true
 }
 
-function onAction(item) {
-  if (isRealSessionId(item.sessionId)) {
-    router.push(`/chat/${item.sessionId}`)
-    return
+async function onAction(item) {
+  try {
+    const path = await resolveChatPath({ userId: item.userId, sessionId: item.sessionId })
+    router.push(path)
+  } catch (e) {
+    showToast(chatErrorMessage(e))
   }
-  const thread = ensureLocalThread(item)
-  router.push(`/chat/${thread.sessionId}`)
 }
 
 function onTransfer(item) {

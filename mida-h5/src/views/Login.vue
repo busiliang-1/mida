@@ -11,10 +11,40 @@
       </div>
     </div>
 
-    <div class="login__panel card">
+    <!-- 第一步：先选身份，选完才出现对应的登录 / 注册表单 -->
+    <div v-if="!role" class="login__panel card login__roles">
+      <div class="login__roles-title">选择你的身份</div>
+      <div class="login__roles-desc">两个身份入口共用这一页，登录后各自进入对应的界面。</div>
+
+      <button type="button" class="role-card" @click="pickRole('user')">
+        <span class="role-card__icon">觅</span>
+        <span class="role-card__body">
+          <span class="role-card__name">用户端</span>
+          <span class="role-card__desc">手机号验证码 / 账号密码登录，也可以直接注册</span>
+        </span>
+        <span class="role-card__arrow">→</span>
+      </button>
+
+      <button type="button" class="role-card role-card--admin" @click="pickRole('admin')">
+        <span class="role-card__icon role-card__icon--admin">搭</span>
+        <span class="role-card__body">
+          <span class="role-card__name">管理端</span>
+          <span class="role-card__desc">运营审核后台，用后台账号登录，登录后跳到 5180</span>
+        </span>
+        <span class="role-card__arrow">→</span>
+      </button>
+    </div>
+
+    <!-- 第二步：用户端表单 -->
+    <div v-else-if="role === 'user'" class="login__panel card">
+      <div class="login__role-bar">
+        <span class="login__role-tag">用户端登录</span>
+        <button type="button" class="login__role-switch" @click="backToRoles">切换身份</button>
+      </div>
+
       <van-tabs v-model:active="mode" shrink @change="resetForm">
         <van-tab title="登录" name="login" />
-        <van-tab title="注册" name="register" />
+        <van-tab title="新用户注册" name="register" />
       </van-tabs>
 
       <div v-if="mode === 'login'" class="login__methods">
@@ -25,14 +55,6 @@
           @click="switchMethod('phone')"
         >
           手机号
-        </button>
-        <button
-          type="button"
-          class="login__method"
-          :class="{ 'login__method--active': loginMethod === 'email' }"
-          @click="switchMethod('email')"
-        >
-          QQ邮箱
         </button>
         <button
           type="button"
@@ -84,60 +106,8 @@
           maxlength="20"
           placeholder="注册后在安全中心设置"
         />
-        <p class="muted login__password-tip">
-          没设置过密码？先用手机号验证码登录，再到「我的 - 安全中心」设置登录密码。
-        </p>
-      </template>
-
-      <template v-else-if="mode === 'login'">
-        <van-field
-          v-model="emailForm.email"
-          label="QQ邮箱"
-          type="email"
-          maxlength="64"
-          placeholder="xxxxx@qq.com"
-          clearable
-          :disabled="needBind"
-        />
-        <van-field
-          v-model="emailForm.code"
-          label="邮箱验证码"
-          type="digit"
-          maxlength="6"
-          placeholder="6 位验证码"
-        >
-          <template #button>
-            <van-button size="small" plain type="primary" :disabled="emailCountdown > 0 || emailSending" @click="onSendEmailCode">
-              {{ emailCountdown > 0 ? `${emailCountdown}s 后重发` : '发送验证码' }}
-            </van-button>
-          </template>
-        </van-field>
-
-        <div v-if="needBind" class="login__bind">
-          <div class="login__bind-title">这个 QQ 邮箱还没绑定手机号</div>
-          <div class="login__bind-desc">先用手机号验证码绑定，之后就能直接用 QQ 邮箱登录。</div>
-          <van-field
-            v-model="emailForm.phone"
-            label="手机号"
-            type="tel"
-            maxlength="11"
-            placeholder="已注册的手机号"
-            clearable
-          />
-          <van-field
-            v-model="emailForm.smsCode"
-            label="短信验证码"
-            type="digit"
-            maxlength="6"
-            placeholder="6 位验证码"
-          >
-            <template #button>
-              <van-button size="small" plain type="primary" :disabled="smsCountdown > 0 || smsSending" @click="onSendBindSms">
-                {{ smsCountdown > 0 ? `${smsCountdown}s 后重发` : '获取验证码' }}
-              </van-button>
-            </template>
-          </van-field>
-        </div>
+        <p class="muted login__tip">没设置过密码？先用手机号验证码登录，再到「我的 - 安全中心」设置登录密码。</p>
+        <button type="button" class="login__link" @click="openReset">忘记登录密码？用短信验证码重置</button>
       </template>
 
       <template v-else>
@@ -171,7 +141,7 @@
       </template>
 
       <div class="login__submit">
-        <van-button type="primary" block round :loading="submitting || emailSubmitting" @click="onSubmit">
+        <van-button type="primary" block round :loading="submitting" @click="onSubmit">
           {{ submitText }}
         </van-button>
       </div>
@@ -179,14 +149,88 @@
         <template v-if="mockMode">
           当前为本地 Mock 模式：不连后端也能走完流程，验证码随便填 6 位，手机号填 11 位即可。
         </template>
-        <template v-else-if="useEmail">
-          QQ邮箱验证码是真实发送的，请检查收件箱和垃圾邮件；发件服务未配置时接口会直接报错，不会假装发送。
-        </template>
         <template v-else>
-          本地环境手机号验证码校验已关闭，验证码会打印在后端日志中。
+          本地不真发短信：点一次「获取验证码」，5 分钟内验证码统一填 123456。
         </template>
       </p>
     </div>
+
+    <!-- 第二步：管理端表单 -->
+    <div v-else class="login__panel card">
+      <div class="login__role-bar">
+        <span class="login__role-tag login__role-tag--admin">管理端登录</span>
+        <button type="button" class="login__role-switch" @click="backToRoles">切换身份</button>
+      </div>
+
+      <van-field
+        v-model="adminForm.username"
+        label="后台账号"
+        maxlength="32"
+        placeholder="管理员账号"
+        clearable
+      />
+      <van-field
+        v-model="adminForm.password"
+        label="后台密码"
+        type="password"
+        maxlength="32"
+        placeholder="管理员密码"
+      />
+
+      <div class="login__submit">
+        <van-button type="primary" block round :loading="submitting" @click="onAdminSubmit">
+          进入管理后台
+        </van-button>
+      </div>
+      <p class="muted login__tip">
+        管理端不单独做登录页：这里登录成功后会带着令牌跳到 5180 后台工作台；没有后台账号请走用户端。
+      </p>
+    </div>
+
+    <!-- 忘记密码：手机号 + 短信验证码重置，不需要先登录 -->
+    <van-popup v-model:show="resetVisible" position="bottom" round :style="{ padding: '20px 16px 26px' }">
+      <div class="login__reset-title">重置登录密码</div>
+      <p class="muted login__tip">用注册时的手机号收验证码，重设后可以直接用新密码登录。</p>
+      <van-field
+        v-model="resetPwd.phone"
+        label="手机号"
+        type="tel"
+        maxlength="11"
+        placeholder="注册时的手机号"
+        clearable
+      />
+      <van-field
+        v-model="resetPwd.code"
+        label="验证码"
+        type="digit"
+        maxlength="6"
+        placeholder="6 位验证码"
+      >
+        <template #button>
+          <van-button
+            size="small"
+            plain
+            type="primary"
+            :disabled="resetCountdown > 0 || resetSending"
+            @click="onResetSendCode"
+          >
+            {{ resetCountdown > 0 ? `${resetCountdown}s 后重发` : '获取验证码' }}
+          </van-button>
+        </template>
+      </van-field>
+      <van-field
+        v-model="resetPwd.newPassword"
+        label="新密码"
+        type="password"
+        maxlength="20"
+        placeholder="6-20 位，不能是纯数字"
+      />
+      <div class="login__submit">
+        <van-button type="primary" block round :loading="resetSubmitting" @click="onResetSubmit">
+          重置密码
+        </van-button>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -194,7 +238,8 @@
 import { computed, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showSuccessToast, showToast } from 'vant'
-import { register, sendEmailCode, sendSmsCode } from '@/api/auth'
+import axios from 'axios'
+import { register, resetLoginPassword, sendSmsCode } from '@/api/auth'
 import { loginByPassword } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 
@@ -202,46 +247,61 @@ const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 
+// 从 5180 跳过来带 admin=1 直落管理端；从「切换账号/退出登录」过来带 role=user 直落用户端表单；
+// 其余情况先让用户选身份
+const role = ref(
+  route.query.admin === '1' ? 'admin' : route.query.role === 'user' ? 'user' : ''
+)
 const mode = ref('login')
 const loginMethod = ref('phone')
 const mockMode = String(import.meta.env.VITE_MOCK).toLowerCase() === 'true'
-// Mock 模式下预填体验账号，本地打开页面直接点登录即可，不用手输手机号和验证码
+
+const ADMIN_LOGIN_API = import.meta.env.VITE_ADMIN_LOGIN_API || '/admin-api/system/auth/login'
+const ADMIN_BASE = (import.meta.env.VITE_ADMIN_BASE || 'http://127.0.0.1:5180').replace(/\/+$/, '')
+
+// Mock 模式下预填体验账号，本地打开页面直接点登录即可
 const form = reactive({
   phone: mockMode ? '13800000000' : '',
   code: mockMode ? '123456' : '',
   nickname: ''
 })
-const emailForm = reactive({ email: '', code: '', phone: '', smsCode: '' })
 const passwordForm = reactive({ phone: '', password: '' })
+const adminForm = reactive({ username: '', password: '' })
 const sending = ref(false)
 const submitting = ref(false)
-const emailSending = ref(false)
-const emailSubmitting = ref(false)
-const smsSending = ref(false)
-const needBind = ref(false)
 const countdown = ref(0)
-const emailCountdown = ref(0)
-const smsCountdown = ref(0)
 let timer = null
-let emailTimer = null
-let smsTimer = null
 
-const useEmail = computed(() => mode.value === 'login' && loginMethod.value === 'email')
+// 忘记密码弹窗
+const resetVisible = ref(false)
+const resetSending = ref(false)
+const resetSubmitting = ref(false)
+const resetCountdown = ref(0)
+const resetPwd = reactive({ phone: '', code: '', newPassword: '' })
+let resetTimer = null
+
 const usePassword = computed(() => mode.value === 'login' && loginMethod.value === 'password')
 const submitText = computed(() => {
   if (mode.value === 'register') return '注册并登录'
   if (usePassword.value) return '密码登录'
-  if (!useEmail.value) return '登录'
-  return needBind.value ? '绑定并登录' : 'QQ邮箱登录'
+  return '登录'
 })
+
+function pickRole(next) {
+  role.value = next
+  resetForm()
+}
+
+function backToRoles() {
+  role.value = ''
+  resetForm()
+}
 
 function resetForm() {
   form.code = ''
   form.nickname = ''
-  emailForm.code = ''
-  emailForm.smsCode = ''
   passwordForm.password = ''
-  needBind.value = false
+  adminForm.password = ''
 }
 
 function switchMethod(method) {
@@ -254,34 +314,12 @@ function validPhone(phone) {
   return /^1\d{10}$/.test(phone)
 }
 
-function validEmail(email) {
-  return /^[A-Za-z0-9._%+-]+@(qq\.com|foxmail\.com)$/i.test(String(email || '').trim())
-}
-
 function startPhoneCountdown() {
   countdown.value = 60
   clearInterval(timer)
   timer = setInterval(() => {
     countdown.value -= 1
     if (countdown.value <= 0) clearInterval(timer)
-  }, 1000)
-}
-
-function startEmailCountdown() {
-  emailCountdown.value = 60
-  clearInterval(emailTimer)
-  emailTimer = setInterval(() => {
-    emailCountdown.value -= 1
-    if (emailCountdown.value <= 0) clearInterval(emailTimer)
-  }, 1000)
-}
-
-function startSmsCountdown() {
-  smsCountdown.value = 60
-  clearInterval(smsTimer)
-  smsTimer = setInterval(() => {
-    smsCountdown.value -= 1
-    if (smsCountdown.value <= 0) clearInterval(smsTimer)
   }, 1000)
 }
 
@@ -306,96 +344,10 @@ async function onSendCode() {
   }
 }
 
-async function onSendEmailCode() {
-  if (!validEmail(emailForm.email)) {
-    showToast('请输入正确的 QQ 邮箱')
-    return
-  }
-  emailSending.value = true
-  try {
-    await sendEmailCode(emailForm.email.trim())
-    showSuccessToast('验证码已发送到邮箱')
-    startEmailCountdown()
-  } catch (e) {
-    showToast(e.message)
-  } finally {
-    emailSending.value = false
-  }
-}
-
-async function onSendBindSms() {
-  if (!validPhone(emailForm.phone)) {
-    showToast('请输入正确的手机号')
-    return
-  }
-  smsSending.value = true
-  try {
-    const data = await sendSmsCode(emailForm.phone)
-    if (data === true || data?.sent) {
-      showSuccessToast('短信验证码已发送')
-      startSmsCountdown()
-    } else {
-      showToast('验证码发送失败，请稍后重试')
-    }
-  } catch (e) {
-    showToast(e.message)
-  } finally {
-    smsSending.value = false
-  }
-}
-
 function finishLogin(message) {
   showSuccessToast(message)
   const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/plaza'
   router.replace(redirect)
-}
-
-async function onEmailSubmit() {
-  if (!validEmail(emailForm.email)) {
-    showToast('请输入正确的 QQ 邮箱')
-    return
-  }
-  if (!/^\d{6}$/.test(emailForm.code)) {
-    showToast('请输入 6 位邮箱验证码')
-    return
-  }
-  if (needBind.value) {
-    if (!validPhone(emailForm.phone)) {
-      showToast('请输入已注册的手机号')
-      return
-    }
-    if (!/^\d{6}$/.test(emailForm.smsCode)) {
-      showToast('请输入 6 位短信验证码')
-      return
-    }
-  }
-  emailSubmitting.value = true
-  try {
-    if (needBind.value) {
-      await userStore.bindEmailAndLogin({
-        email: emailForm.email.trim(),
-        emailCode: emailForm.code,
-        phone: emailForm.phone,
-        smsCode: emailForm.smsCode
-      })
-      finishLogin('绑定成功，已登录')
-    } else {
-      await userStore.loginByEmail({
-        email: emailForm.email.trim(),
-        code: emailForm.code
-      })
-      finishLogin('登录成功')
-    }
-  } catch (e) {
-    if (e.code === 1001005) {
-      needBind.value = true
-      showToast('这个 QQ 邮箱还没绑定手机号，请补手机号验证')
-    } else {
-      showToast(e.message)
-    }
-  } finally {
-    emailSubmitting.value = false
-  }
 }
 
 async function onPasswordSubmit() {
@@ -416,18 +368,134 @@ async function onPasswordSubmit() {
     await userStore.applyLogin(data)
     finishLogin('登录成功')
   } catch (e) {
-    // 1001010 = 该账号未设置登录密码，引导改用验证码登录
     showToast(e.code === 1001010 ? '这个账号还没设置登录密码，请用验证码登录' : e.message)
   } finally {
     submitting.value = false
   }
 }
 
-async function onSubmit() {
-  if (useEmail.value) {
-    await onEmailSubmit()
+/** 管理端回跳目标：只取路径，防止被塞外部地址 */
+function resolveAdminRedirect() {
+  const raw = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  if (!raw) return '/dashboard'
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const url = new URL(raw)
+      return `${url.pathname}${url.search}${url.hash}` || '/dashboard'
+    } catch {
+      return '/dashboard'
+    }
+  }
+  return raw.startsWith('/') ? raw : '/dashboard'
+}
+
+async function onAdminSubmit() {
+  if (!adminForm.username.trim()) {
+    showToast('请输入后台账号')
     return
   }
+  if (!adminForm.password) {
+    showToast('请输入后台密码')
+    return
+  }
+  submitting.value = true
+  try {
+    const { data } = await axios.post(
+      ADMIN_LOGIN_API,
+      { username: adminForm.username.trim(), password: adminForm.password },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          'tenant-id': String(import.meta.env.VITE_TENANT_ID || '1')
+        }
+      }
+    )
+    const body = data || {}
+    if (Number(body.code) !== 0 || !body.data?.accessToken) {
+      throw new Error(body.msg || '后台账号或密码不正确')
+    }
+    const target = resolveAdminRedirect()
+    window.location.replace(
+      `${ADMIN_BASE}/auth-callback?token=${encodeURIComponent(body.data.accessToken)}&redirect=${encodeURIComponent(target)}`
+    )
+  } catch (e) {
+    showToast(e?.response?.data?.msg || e.message || '登录失败')
+  } finally {
+    submitting.value = false
+  }
+}
+
+function openReset() {
+  resetPwd.phone = passwordForm.phone || form.phone || ''
+  resetPwd.code = ''
+  resetPwd.newPassword = ''
+  resetVisible.value = true
+}
+
+async function onResetSendCode() {
+  if (!validPhone(resetPwd.phone)) {
+    showToast('请输入正确的手机号')
+    return
+  }
+  resetSending.value = true
+  try {
+    const data = await sendSmsCode(resetPwd.phone)
+    if (data === true || data?.sent) {
+      showSuccessToast('验证码已发送')
+      resetCountdown.value = 60
+      clearInterval(resetTimer)
+      resetTimer = setInterval(() => {
+        resetCountdown.value -= 1
+        if (resetCountdown.value <= 0) clearInterval(resetTimer)
+      }, 1000)
+    } else {
+      showToast('验证码发送失败，请稍后重试')
+    }
+  } catch (e) {
+    showToast(e.message)
+  } finally {
+    resetSending.value = false
+  }
+}
+
+async function onResetSubmit() {
+  if (!validPhone(resetPwd.phone)) {
+    showToast('请输入正确的手机号')
+    return
+  }
+  if (!/^\d{6}$/.test(resetPwd.code)) {
+    showToast('请输入 6 位验证码')
+    return
+  }
+  if (resetPwd.newPassword.length < 6 || resetPwd.newPassword.length > 20) {
+    showToast('新密码要 6-20 位')
+    return
+  }
+  if (/^\d+$/.test(resetPwd.newPassword)) {
+    showToast('新密码不能是纯数字（纯数字留给支付密码）')
+    return
+  }
+  resetSubmitting.value = true
+  try {
+    await resetLoginPassword({
+      phone: resetPwd.phone,
+      code: resetPwd.code,
+      newPassword: resetPwd.newPassword
+    })
+    resetVisible.value = false
+    showSuccessToast('密码已重置，请用新密码登录')
+    // 顺手把手机号带进密码登录表单，省得再输一遍
+    loginMethod.value = 'password'
+    passwordForm.phone = resetPwd.phone
+    passwordForm.password = ''
+  } catch (e) {
+    showToast(e.message)
+  } finally {
+    resetSubmitting.value = false
+  }
+}
+
+async function onSubmit() {
   if (usePassword.value) {
     await onPasswordSubmit()
     return
@@ -448,6 +516,16 @@ async function onSubmit() {
     await userStore.login({ phone: form.phone, code: form.code })
     finishLogin(mode.value === 'register' ? '注册成功' : '登录成功')
   } catch (e) {
+    // 1001001 = 后端「用户不存在」：新手机号直接登录会撞这个码，
+    // 这时自动切到「注册」并把刚发的验证码带过去，用户不用重新发一遍。
+    if (e.code === 1001001 && mode.value === 'login') {
+      const keepCode = form.code
+      mode.value = 'register'
+      form.code = keepCode
+      form.nickname = ''
+      showToast('这个手机号还没注册，已切到「注册」：昵称可不填，点「注册并登录」即可')
+      return
+    }
     showToast(e.message)
   } finally {
     submitting.value = false
@@ -456,8 +534,7 @@ async function onSubmit() {
 
 onUnmounted(() => {
   clearInterval(timer)
-  clearInterval(emailTimer)
-  clearInterval(smsTimer)
+  clearInterval(resetTimer)
 })
 </script>
 
@@ -522,6 +599,124 @@ onUnmounted(() => {
   padding-top: 4px;
 }
 
+/* 身份选择 */
+.login__roles {
+  padding: 20px 16px 18px;
+}
+
+.login__roles-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--mida-text);
+}
+
+.login__roles-desc {
+  margin: 4px 0 16px;
+  font-size: 12px;
+  color: var(--mida-text-weak);
+}
+
+.role-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(255, 90, 31, 0.16);
+  border-radius: 16px;
+  background: #fff7f2;
+  text-align: left;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.role-card:active {
+  transform: scale(0.99);
+}
+
+.role-card:hover {
+  box-shadow: 0 8px 20px rgba(255, 90, 31, 0.12);
+}
+
+.role-card--admin {
+  border-color: rgba(31, 41, 55, 0.12);
+  background: #f6f7f9;
+}
+
+.role-card__icon {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #ff9a6b, #ff5a1f);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.role-card__icon--admin {
+  background: linear-gradient(135deg, #4b5563, #1f2937);
+}
+
+.role-card__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.role-card__name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mida-text);
+}
+
+.role-card__desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--mida-text-weak);
+}
+
+.role-card__arrow {
+  flex: 0 0 auto;
+  color: var(--mida-text-weak);
+  font-size: 14px;
+}
+
+/* 选完身份后的顶部条 */
+.login__role-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 2px;
+}
+
+.login__role-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ff5a1f;
+  background: #fff1e8;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.login__role-tag--admin {
+  color: #1f2937;
+  background: #eef0f3;
+}
+
+.login__role-switch {
+  border: 0;
+  background: transparent;
+  color: var(--mida-text-weak);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
 .login__methods {
   display: flex;
   gap: 8px;
@@ -544,26 +739,6 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-.login__bind {
-  margin: 12px 16px 0;
-  padding: 12px 12px 4px;
-  border-radius: 12px;
-  background: #fff7f0;
-}
-
-.login__bind-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: #873800;
-}
-
-.login__bind-desc {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #a66a4c;
-}
-
 .login__submit {
   padding: 16px 4px 4px;
 }
@@ -571,5 +746,20 @@ onUnmounted(() => {
 .login__tip {
   padding: 8px 4px 0;
   line-height: 1.6;
+}
+
+.login__link {
+  border: 0;
+  background: transparent;
+  padding: 10px 4px 0;
+  color: #ff5a1f;
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.login__reset-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--mida-text);
 }
 </style>

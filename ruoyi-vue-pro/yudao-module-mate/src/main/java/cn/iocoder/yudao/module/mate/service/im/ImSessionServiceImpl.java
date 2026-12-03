@@ -6,6 +6,8 @@ import cn.iocoder.yudao.module.mate.dal.dataobject.im.ImSessionMemberDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.im.ImMessageMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.im.ImSessionMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.im.ImSessionMemberMapper;
+import cn.iocoder.yudao.module.mate.enums.im.ImCardTypeEnum;
+import cn.iocoder.yudao.module.mate.enums.im.ImContentTypeEnum;
 import cn.iocoder.yudao.module.mate.enums.im.ImSessionTypeEnum;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import jakarta.annotation.Resource;
@@ -27,6 +29,8 @@ import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PARAM_INVALI
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.QUOTA_EXCEEDED;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.RESOURCE_OWNER_MISMATCH;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
+import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateMatchDO;
+import cn.iocoder.yudao.module.mate.dal.mysql.match.MateMatchMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.UserFollowMapper;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.mate.dal.dataobject.im.ImMessageDO;
@@ -56,6 +60,8 @@ public class ImSessionServiceImpl implements ImSessionService {
     private AuthService authService;
     @Resource
     private UserFollowMapper userFollowMapper;
+    @Resource
+    private MateMatchMapper matchMapper;
 
     @Override
     public CursorPage<SessionItem> listSessions(Long userId, String cursor, int size) {
@@ -69,6 +75,12 @@ public class ImSessionServiceImpl implements ImSessionService {
         for (ImSessionMemberDO membership : memberships) {
             ImSessionDO session = sessionMapper.selectById(membership.getSessionId());
             if (session == null || Objects.equals(session.getStatus(), 2)) {
+                continue;
+            }
+            // 单聊只显示"真聊过"的：一条消息都没有的空会话不进消息列表（建了会话但没人说话的，别占坑）
+            // 群聊照常显示，成团后即使还没说话也要能点进去
+            if (Objects.equals(session.getType(), ImSessionTypeEnum.SINGLE.getType())
+                    && (session.getMaxSequence() == null || session.getMaxSequence() <= 0)) {
                 continue;
             }
             // 游标过滤：严格小于 (updateTime, sessionId)，保证不重不漏
@@ -159,9 +171,13 @@ public class ImSessionServiceImpl implements ImSessionService {
     }
 
     @Override
-    public Long createGroupSession(Long demandId, Long ownerId, List<Long> memberIds) {
+    public Long createGroupSession(Long demandId, Long ownerId, String name, List<Long> memberIds) {
         ImSessionDO existing = sessionMapper.selectByDemandId(demandId);
         if (existing != null) {
+            // 老数据群名可能是空的，顺手按需求标题补一次，群主之后还能自己改
+            if (StrUtil.isBlank(existing.getName())) {
+                fillGroupNameIfBlank(existing, name);
+            }
             return existing.getSessionId();
         }
         List<Long> members = new ArrayList<>();
@@ -174,6 +190,7 @@ public class ImSessionServiceImpl implements ImSessionService {
         ImSessionDO session = ImSessionDO.builder()
                 .type(ImSessionTypeEnum.GROUP.getType())
                 .demandId(demandId)
+                .name(buildGroupName(name))
                 .memberCount(members.size())
                 .maxSequence(0L)
                 .status(0)
@@ -313,6 +330,28 @@ public class ImSessionServiceImpl implements ImSessionService {
         sessionMapper.updateById(update);
     }
 
+    /** 成团自动建群用：需求标题可能超长也可能为空，这里裁到合法长度，别让建群失败 */
+    private String buildGroupName(String rawName) {
+        String value = StrUtil.trim(rawName);
+        if (StrUtil.isBlank(value)) {
+            return "搭子群聊";
+        }
+        if (value.length() > MAX_GROUP_NAME_LENGTH) {
+            value = value.substring(0, MAX_GROUP_NAME_LENGTH);
+        }
+        if (value.length() < MIN_GROUP_NAME_LENGTH) {
+            value = value + "搭子群";
+        }
+        return value.length() > MAX_GROUP_NAME_LENGTH ? value.substring(0, MAX_GROUP_NAME_LENGTH) : value;
+    }
+
+    private void fillGroupNameIfBlank(ImSessionDO existing, String rawName) {
+        ImSessionDO update = new ImSessionDO();
+        update.setSessionId(existing.getSessionId());
+        update.setName(buildGroupName(rawName));
+        sessionMapper.updateById(update);
+    }
+
     private String normalizeGroupName(String name) {
         String value = StrUtil.trim(name);
         if (StrUtil.isBlank(value) || value.length() < MIN_GROUP_NAME_LENGTH
@@ -368,9 +407,13 @@ public class ImSessionServiceImpl implements ImSessionService {
         SysUserDO peer = safeUser(peerUserId);
         boolean stranger = false;
         if (peerUserId != null) {
+            // 好友以「同意搭子申请」生成的 mate_match 为准；互关只是关注关系，不能代表已经是好友
+            long low = Math.min(selfId, peerUserId);
+            long high = Math.max(selfId, peerUserId);
+            MateMatchDO match = matchMapper.selectByLowHigh(low, high);
             boolean iFollow = userFollowMapper.selectByFollowerAndFollowee(selfId, peerUserId) != null;
             boolean followMe = userFollowMapper.selectByFollowerAndFollowee(peerUserId, selfId) != null;
-            stranger = !(iFollow && followMe);
+            stranger = match == null && !(iFollow && followMe);
         }
 
         // 列表要显示"最后一条是谁说的"，取 seq 最大的一条即可
@@ -388,8 +431,26 @@ public class ImSessionServiceImpl implements ImSessionService {
                 session.getUpdateTime(), unread,
                 peerUserId, peer == null ? null : peer.getNickname(),
                 peer == null ? null : peer.getAvatarUrl(), peer == null ? null : peer.getAuthLevel(),
-                lastSenderId, lastSenderNickname, last == null ? null : last.getContent(), stranger,
+                lastSenderId, lastSenderNickname, lastSummary(last), stranger,
                 session.getName());
+    }
+
+    /** 卡片/图片消息没有正文，会话列表给一个可读的摘要，别让预览空着 */
+    private String lastSummary(ImMessageDO message) {
+        if (message == null) {
+            return null;
+        }
+        if (StrUtil.isNotBlank(message.getContent())) {
+            return message.getContent();
+        }
+        if (Objects.equals(message.getContentType(), ImContentTypeEnum.IMAGE.getType())) {
+            return "[图片]";
+        }
+        if (Objects.equals(message.getContentType(), ImContentTypeEnum.CARD.getType())) {
+            ImCardTypeEnum cardType = ImCardTypeEnum.of(message.getCardType());
+            return cardType == null ? "[卡片]" : "[" + cardType.getName() + "]";
+        }
+        return null;
     }
 
     /** 用户注销或数据缺失时不能让整个会话列表挂掉 */

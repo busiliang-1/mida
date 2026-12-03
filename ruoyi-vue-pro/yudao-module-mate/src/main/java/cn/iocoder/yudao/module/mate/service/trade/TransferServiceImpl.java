@@ -6,10 +6,13 @@ import cn.iocoder.yudao.module.mate.dal.dataobject.trade.WalletFlowDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.trade.WalletTransferDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.WalletFlowMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.WalletTransferMapper;
+import cn.iocoder.yudao.module.mate.enums.im.ImCardTypeEnum;
+import cn.iocoder.yudao.module.mate.enums.im.ImContentTypeEnum;
 import cn.iocoder.yudao.module.mate.enums.trade.TransferStatusEnum;
 import cn.iocoder.yudao.module.mate.framework.trade.TransferLimits;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
+import cn.iocoder.yudao.module.mate.service.im.ImMessageService;
 import cn.iocoder.yudao.module.mate.service.risk.RiskService;
 import cn.iocoder.yudao.module.mate.service.risk.SensitiveWordService;
 import jakarta.annotation.Resource;
@@ -17,6 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.validation.annotation.Validated;
 
 import java.math.BigDecimal;
@@ -64,6 +69,8 @@ public class TransferServiceImpl implements TransferService {
     private AuthService authService;
     @Resource
     private SensitiveWordService sensitiveWordService;
+    @Resource
+    private ImMessageService imMessageService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -75,6 +82,7 @@ public class TransferServiceImpl implements TransferService {
         String transferNo = buildTransferNo(payerId, idempotencyKey);
         WalletTransferDO existing = transferMapper.selectByNo(transferNo);
         if (existing != null) {
+            scheduleTransferCard(payerId, existing);
             return toResult(existing);
         }
         // ② 限额
@@ -101,8 +109,8 @@ public class TransferServiceImpl implements TransferService {
                 .sessionId(cmd.sessionId())
                 .amount(amount)
                 .scene(cmd.scene())
-                .status(delayed ? TransferStatusEnum.PENDING_SETTLE.getStatus()
-                        : TransferStatusEnum.WAITING_PAY.getStatus())
+                // 一律先挂在待到账：必须等收款方点「确认收款」才入账，付款方看到的是「对方未收款」
+                .status(TransferStatusEnum.PENDING_SETTLE.getStatus())
                 .riskLevel(risk.riskLevel() == null ? 0 : risk.riskLevel())
                 .delayUntil(delayed ? LocalDateTime.now().plusHours(TransferLimits.DELAY_HOURS) : null)
                 .remark(cmd.remark())
@@ -118,16 +126,8 @@ public class TransferServiceImpl implements TransferService {
         BigDecimal payerBalanceAfter = walletService.debit(payerId, amount);
         insertFlow(transfer.getTransferId(), payerId, 1, amount, payerBalanceAfter);
 
-        if (delayed) {
-            // ④ 中风险/新关系：钱已从付款方扣出，挂在待到账，等定时任务或收款确认入账
-            return toResult(transfer);
-        }
-        // ⑤ 即时到账
-        transferMapper.markSettledFromWaiting(transfer.getTransferId());
-        BigDecimal payeeBalanceAfter = walletService.credit(cmd.payeeId(), amount);
-        insertFlow(transfer.getTransferId(), cmd.payeeId(), 2, amount, payeeBalanceAfter);
-        transfer.setStatus(TransferStatusEnum.SETTLED.getStatus());
-        transfer.setFinishedAt(LocalDateTime.now());
+        // 钱已经从付款方扣出，先挂在待到账；收款方点确认收款后才入账
+        scheduleTransferCard(payerId, transfer);
         return toResult(transfer);
     }
 
@@ -171,8 +171,38 @@ public class TransferServiceImpl implements TransferService {
         if (!Objects.equals(transfer.getStatus(), TransferStatusEnum.PENDING_SETTLE.getStatus())) {
             throw exception(RESOURCE_STATUS_INVALID);
         }
-        settle(transfer);
+        if (settle(transfer)) {
+            // 收款成功后在会话里回一条消息，让付款方不用刷新也知道钱到了
+            scheduleReceiptMessage(transfer);
+        }
         return TransferStatusEnum.SETTLED.getStatus();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Integer reject(Long payeeId, String transferNo) {
+        WalletTransferDO transfer = transferMapper.selectByNo(transferNo);
+        if (transfer == null || !Objects.equals(transfer.getPayeeId(), payeeId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        if (Objects.equals(transfer.getStatus(), TransferStatusEnum.CANCELLED.getStatus())) {
+            return TransferStatusEnum.CANCELLED.getStatus();
+        }
+        if (!Objects.equals(transfer.getStatus(), TransferStatusEnum.PENDING_SETTLE.getStatus())) {
+            throw exception(RESOURCE_STATUS_INVALID);
+        }
+        if (transferMapper.markCancelled(transfer.getTransferId()) == 0) {
+            WalletTransferDO latest = transferMapper.selectByNo(transferNo);
+            if (latest != null && Objects.equals(latest.getStatus(), TransferStatusEnum.CANCELLED.getStatus())) {
+                return TransferStatusEnum.CANCELLED.getStatus();
+            }
+            throw exception(RESOURCE_STATUS_INVALID);
+        }
+        // 收款方拒绝，钱原路退回付款方
+        BigDecimal balanceAfter = walletService.credit(transfer.getPayerId(), transfer.getAmount());
+        insertFlow(transfer.getTransferId(), transfer.getPayerId(), 2, transfer.getAmount(), balanceAfter);
+        scheduleRejectMessage(transfer);
+        return TransferStatusEnum.CANCELLED.getStatus();
     }
 
     @Override
@@ -307,8 +337,99 @@ public class TransferServiceImpl implements TransferService {
                 .amount(amount).balanceAfter(balanceAfter).build());
     }
 
-    private String buildTransferNo(Long payerId, String idempotencyKey) {
-        String digest = DigestUtil.sha256Hex(payerId + ":" + idempotencyKey);
+    /**
+     * 转账成功后往聊天里补一张转账卡。
+     * 必须等事务提交后再发：发消息失败不能把已经成功的转账回滚掉。
+     */
+    private void scheduleTransferCard(Long payerId, WalletTransferDO transfer) {
+        if (transfer == null || transfer.getSessionId() == null) {
+            return;
+        }
+        Runnable task = () -> {
+            try {
+                imMessageService.send(payerId, new ImMessageService.SendCmd(
+                        transfer.getSessionId(), 3, null, 2, transfer.getTransferNo(),
+                        "transfer-" + transfer.getTransferNo()));
+            } catch (Exception ex) {
+                log.warn("转账卡发送失败 transferNo={} sessionId={}", transfer.getTransferNo(),
+                        transfer.getSessionId(), ex);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    // 等事务彻底结束、连接归还后再发，避免消息跟着转账事务一起回滚
+                    if (status == TransactionSynchronization.STATUS_COMMITTED) {
+                        task.run();
+                    }
+                }
+            });
+        } else {
+            task.run();
+        }
+    }
+
+    /** 收款方确认后回一张「已收款」卡片；等事务提交再发，避免消息跟着转账回滚 */
+    private void scheduleReceiptMessage(WalletTransferDO transfer) {
+        if (transfer == null || transfer.getSessionId() == null) {
+            return;
+        }
+        Runnable task = () -> {
+            try {
+                imMessageService.send(transfer.getPayeeId(), new ImMessageService.SendCmd(
+                        transfer.getSessionId(), ImContentTypeEnum.CARD.getType(), null,
+                        ImCardTypeEnum.TRANSFER_RECEIPT.getType(), transfer.getTransferNo(),
+                        "receipt-" + transfer.getTransferNo()));
+            } catch (Exception ex) {
+                log.warn("收款成功消息发送失败 transferNo={} sessionId={}", transfer.getTransferNo(),
+                        transfer.getSessionId(), ex);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == TransactionSynchronization.STATUS_COMMITTED) {
+                        task.run();
+                    }
+                }
+            });
+        } else {
+            task.run();
+        }
+    }
+
+    /** 收款方拒绝后回一条「已拒绝收款」；同样等事务提交再发 */
+    private void scheduleRejectMessage(WalletTransferDO transfer) {
+        if (transfer == null || transfer.getSessionId() == null) {
+            return;
+        }
+        Runnable task = () -> {
+            try {
+                imMessageService.send(transfer.getPayeeId(), new ImMessageService.SendCmd(
+                        transfer.getSessionId(), 1, "已拒绝收款，钱已退回给你", null, null,
+                        "reject-" + transfer.getTransferNo()));
+            } catch (Exception ex) {
+                log.warn("拒绝收款消息发送失败 transferNo={} sessionId={}", transfer.getTransferNo(),
+                        transfer.getSessionId(), ex);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == TransactionSynchronization.STATUS_COMMITTED) {
+                        task.run();
+                    }
+                }
+            });
+        } else {
+            task.run();
+        }
+    }
+
+    private String buildTransferNo(Long payerId, String idempotencyKey) {        String digest = DigestUtil.sha256Hex(payerId + ":" + idempotencyKey);
         return "T" + digest.substring(0, TRANSFER_NO_KEY_LENGTH).toUpperCase();
     }
 

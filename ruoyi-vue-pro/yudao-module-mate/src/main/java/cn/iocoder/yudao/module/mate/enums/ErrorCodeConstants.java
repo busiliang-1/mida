@@ -48,6 +48,8 @@ public interface ErrorCodeConstants {
     ErrorCode AUTH_PASSWORD_INVALID = new ErrorCode(1001009, "手机号或密码错误");
     ErrorCode AUTH_PASSWORD_NOT_SET = new ErrorCode(1001010, "该账号未设置登录密码，请先用验证码登录");
     ErrorCode AUTH_IDENTITY_CHANGE_PENDING = new ErrorCode(1001011, "实名变更正在审核中，请等待审核结果");
+    /** 刷新令牌无效/过期：沿用全局 1002，前端收到即清 token 回登录页 */
+    ErrorCode AUTH_REFRESH_TOKEN_INVALID = new ErrorCode(1002, "登录已过期，请重新登录");
 
     // ========== M2 匹配 ==========
     ErrorCode DEMAND_NOT_EXISTS = new ErrorCode(1002001, "搭子需求单不存在");

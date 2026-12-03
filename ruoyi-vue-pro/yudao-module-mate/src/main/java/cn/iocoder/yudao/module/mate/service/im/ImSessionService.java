@@ -26,7 +26,7 @@ public interface ImSessionService {
     Long getOrCreateSingleSession(Long userId, Long targetUserId);
 
     /** 成团建群，幂等：同一 demandId 只建一个会话 */
-    Long createGroupSession(Long demandId, Long ownerId, List<Long> memberIds);
+    Long createGroupSession(Long demandId, Long ownerId, String name, List<Long> memberIds);
 
     /** 手动建群（建群者即群主，role=1），群名 2-20 字，至少含建群者之外 1 人 */
     Long createCustomGroup(Long ownerId, String name, List<Long> memberIds);

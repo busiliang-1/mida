@@ -53,9 +53,24 @@
       </div>
 
       <div v-else class="chat-menu__group">
+        <button
+          type="button"
+          class="chat-menu__row"
+          :class="{ 'chat-menu__row--static': !isAdmin }"
+          @click="isAdmin && emit('action', 'rename')"
+        >
+          <span>群名称</span>
+          <span class="chat-menu__value">
+            {{ groupName || '未命名群聊' }}<van-icon v-if="isAdmin" name="arrow" />
+          </span>
+        </button>
         <button type="button" class="chat-menu__row" @click="emit('action', 'members')">
           <span>群成员</span>
           <span class="chat-menu__value">{{ memberCount }} 人<van-icon name="arrow" /></span>
+        </button>
+        <button type="button" class="chat-menu__row" @click="emit('action', 'invite')">
+          <span>添加群成员</span>
+          <van-icon name="arrow" />
         </button>
       </div>
 
@@ -104,6 +119,7 @@ defineProps({
   isGroup: { type: Boolean, default: false },
   isAdmin: { type: Boolean, default: false },
   memberCount: { type: Number, default: 0 },
+  groupName: { type: String, default: '' },
   pinned: { type: Boolean, default: false },
   muted: { type: Boolean, default: false },
   blocked: { type: Boolean, default: false }
@@ -227,6 +243,15 @@ function onBlockSwitch(value) {
 
 .chat-menu__row:active {
   background: #f7f8fa;
+}
+
+/* 非群主看群名：只展示，不能点 */
+.chat-menu__row--static {
+  cursor: default;
+}
+
+.chat-menu__row--static:active {
+  background: transparent;
 }
 
 .chat-menu__row > span {

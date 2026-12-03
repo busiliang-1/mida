@@ -40,11 +40,13 @@ public class AppAuthController {
                                  @NotBlank String phone, @NotBlank String smsCode) {}
     public record RegisterReqVO(@NotBlank String phone, @NotBlank String code, String nickname) {}
     public record LoginReqVO(@NotBlank String phone, @NotBlank String code) {}
+    public record RefreshReqVO(@NotBlank String refreshToken) {}
     public record VerificationReqVO(@NotNull Integer authType, String materialDigest,
                                     String reportNo, String realName, String idCard) {}
     public record TokenRespVO(Long userId, String accessToken, String refreshToken, java.time.LocalDateTime expiresTime) {}
     public record ProfileRespVO(Long userId, String nickname, Integer authLevel, Integer schoolId,
-                                Integer creditScore, Integer gender, String avatarUrl) {}
+                                Integer creditScore, Integer gender, String avatarUrl,
+                                String phone, String phoneFull) {}
     public record UpdateProfileReqVO(@NotBlank @Size(max = 32) String nickname,
                                      @Size(max = 255) String avatarUrl,
                                      @Size(max = 100) String signature) {}
@@ -72,9 +74,15 @@ public class AppAuthController {
         return success(toTokenResp(token));
     }
 
-    @PostMapping("/email-codes")
-    @Operation(summary = "发送QQ邮箱验证码")
+    @PostMapping("/sessions/refresh")
+    @Operation(summary = "刷新访问令牌")
     @PermitAll
+    public CommonResult<TokenRespVO> refresh(@Valid @RequestBody RefreshReqVO reqVO) {
+        return success(toTokenResp(authService.refresh(reqVO.refreshToken())));
+    }
+
+    @PostMapping("/email-codes")
+    @Operation(summary = "发送QQ邮箱验证码")    @PermitAll
     public CommonResult<Boolean> sendEmailCode(@Valid @RequestBody EmailReqVO reqVO) {
         authService.sendEmailCode(reqVO.email());
         return success(true);
@@ -149,6 +157,7 @@ public class AppAuthController {
     // ==================== 密码登录 / 支付密码 ====================
 
     public record PasswordLoginReqVO(@NotBlank String phone, @NotBlank String password) {}
+    public record ResetPasswordReqVO(@NotBlank String phone, @NotBlank String code, @NotBlank String newPassword) {}
     public record SetPasswordReqVO(String oldPassword, @NotBlank String newPassword) {}
     public record SetPayPasswordReqVO(String oldPayPassword, @NotBlank String newPayPassword) {}
     /**
@@ -163,6 +172,14 @@ public class AppAuthController {
     @PermitAll
     public CommonResult<TokenRespVO> loginByPassword(@Valid @RequestBody PasswordLoginReqVO reqVO) {
         return success(toTokenResp(authService.loginByPassword(reqVO.phone(), reqVO.password())));
+    }
+
+    @PostMapping("/password/reset")
+    @Operation(summary = "忘记密码：短信验证码重置登录密码")
+    @PermitAll
+    public CommonResult<Boolean> resetPassword(@Valid @RequestBody ResetPasswordReqVO reqVO) {
+        authService.resetPassword(reqVO.phone(), reqVO.code(), reqVO.newPassword());
+        return success(true);
     }
 
     @PutMapping("/password")
@@ -209,7 +226,8 @@ public class AppAuthController {
     public CommonResult<ProfileRespVO> profile() {
         SysUserDO user = authService.getUser(SecurityFrameworkUtils.getLoginUserId());
         return success(new ProfileRespVO(user.getUserId(), user.getNickname(), user.getAuthLevel(),
-                user.getSchoolId(), user.getCreditScore(), user.getGender(), user.getAvatarUrl()));
+                user.getSchoolId(), user.getCreditScore(), user.getGender(), user.getAvatarUrl(),
+                authService.getMaskedPhone(user.getUserId()), authService.getFullPhone(user.getUserId())));
     }
 
     @PutMapping("/profile")

@@ -6,6 +6,7 @@ import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
 import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.mate.service.trade.MemberOrderService;
+import cn.iocoder.yudao.module.mate.service.trade.MemberPlanService;
 import cn.iocoder.yudao.module.mate.service.trade.PaymentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -42,12 +43,15 @@ public class AppMemberController {
     @Resource
     private MemberOrderService memberOrderService;
     @Resource
+    private MemberPlanService memberPlanService;
+    @Resource
     private PaymentService paymentService;
     @Resource
     private AuthService authService;
 
     public record PackageVO(Integer packageId, String planId, String name, Integer months, Integer days,
-                            BigDecimal price, String unit, Map<String, String> benefits) {
+                            BigDecimal price, BigDecimal originalPrice, String tag, String unit,
+                            Map<String, String> benefits) {
     }
 
     public record CreateMemberOrderReqVO(@NotNull Integer packageId, @NotNull Integer durationMonth) {
@@ -153,37 +157,28 @@ public class AppMemberController {
     }
 
     private List<PackageVO> toPackageVOs() {
-        return Arrays.stream(MemberPackageEnum.values())
-                .map(p -> new PackageVO(p.getPackageId(), planId(p.getPackageId()), p.getName(), p.getMonths(),
-                        p.getMonths() * 30, p.getPrice(),
-                        String.format("约 %.2f 元/天", p.getPrice().doubleValue() / (p.getMonths() * 30)),
-                        p.getBenefits()))
+        return memberPlanService.listPlans().stream()
+                .map(p -> new PackageVO(p.packageId(), p.planId(), p.name(), p.months(), p.days(),
+                        p.price(), p.originalPrice(), p.tag(),
+                        String.format("约 %.2f 元/天", p.price().doubleValue() / Math.max(p.days(), 1)),
+                        MemberPackageEnum.of(p.packageId()).getBenefits()))
                 .toList();
     }
 
     private Integer packageIdOf(String planId) {
-        return switch (String.valueOf(planId).toLowerCase()) {
-            case "monthly", "1" -> 1;
-            case "quarterly", "2" -> 2;
-            case "annual", "3" -> 3;
-            default -> throw exception(PARAM_INVALID);
-        };
+        Integer packageId = memberPlanService.packageIdOf(planId);
+        if (packageId == null) {
+            throw exception(PARAM_INVALID);
+        }
+        return packageId;
     }
 
     private Integer monthsOf(Integer packageId) {
-        MemberPackageEnum pkg = MemberPackageEnum.of(packageId);
-        return pkg == null ? 1 : pkg.getMonths();
+        MemberPlanService.Plan plan = memberPlanService.get(packageId);
+        return plan == null ? 1 : plan.months();
     }
 
     private String planId(Integer packageId) {
-        MemberPackageEnum pkg = MemberPackageEnum.of(packageId);
-        if (pkg == null) {
-            return null;
-        }
-        return switch (pkg) {
-            case BASIC -> "monthly";
-            case PRO -> "quarterly";
-            case YEAR -> "annual";
-        };
+        return memberPlanService.planIdOf(packageId);
     }
 }

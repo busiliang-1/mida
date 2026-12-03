@@ -28,7 +28,8 @@ export function getDemandProgress(demandId) {
   return get(`/demands/${demandId}/progress`)
 }
 
-export function pageDemands({ cityCode, activityType, cursor, size = 10, status = 2 } = {}) {
+/** 广场列表：不传 status，后端默认返回全部公开状态（招募中/已成团/进行中/已结束） */
+export function pageDemands({ cityCode, activityType, cursor, size = 10, status } = {}) {
   return get('/demands', { cityCode, activityType, cursor, size, status })
 }
 
@@ -45,6 +46,11 @@ export function auditSignup(demandId, signupId, action) {
     idempotent: true,
     idempotencySignature: `signup-audit ${demandId} ${signupId} ${action}`
   })
+}
+
+/** 我发布的需求：含审核中/已关闭，按发布时间倒序 */
+export function listMyDemands({ cursor, size = 10 } = {}) {
+  return get('/demands/mine', { cursor, size })
 }
 
 export function listSignups(demandId, { cursor, size = 10 } = {}) {

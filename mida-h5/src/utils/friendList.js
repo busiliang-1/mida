@@ -27,5 +27,14 @@ export function isFriend(list, userId) {
 
 export function matchedAtText(value) {
   if (!value) return ''
-  return String(value).replace('T', ' ').slice(5, 10)
+  const raw = String(value)
+  // 后端匹配时间可能是毫秒时间戳，直接截字符串会截出乱七八糟的数字
+  if (/^\d{10,13}$/.test(raw)) {
+    const date = new Date(Number(raw))
+    if (!Number.isNaN(date.getTime())) {
+      const pad = (n) => String(n).padStart(2, '0')
+      return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    }
+  }
+  return raw.replace('T', ' ').slice(5, 10)
 }

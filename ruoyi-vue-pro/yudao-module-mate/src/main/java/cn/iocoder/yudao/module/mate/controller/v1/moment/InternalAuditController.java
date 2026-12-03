@@ -42,7 +42,7 @@ public class InternalAuditController {
     @Resource
     private InternalTokenGuard internalTokenGuard;
 
-    public record AuditItemVO(String bizType, Long bizId, Long userId, String content,
+    public record AuditItemVO(String bizType, Long bizId, Long userId, String userNickname, String content,
                               Integer auditStatus, LocalDateTime createTime) {
     }
 
@@ -63,7 +63,7 @@ public class InternalAuditController {
         assertInternal(token);
         var page = momentAuditService.queue(status, cursor, size);
         List<AuditItemVO> list = page.list().stream()
-                .map(i -> new AuditItemVO(i.bizType(), i.bizId(), i.userId(), i.content(),
+                .map(i -> new AuditItemVO(i.bizType(), i.bizId(), i.userId(), i.userNickname(), i.content(),
                         i.auditStatus(), i.createTime()))
                 .toList();
         return success(new CursorResult<>(list, page.nextCursor(), page.hasMore()));

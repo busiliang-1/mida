@@ -52,6 +52,9 @@ public interface MomentPostService {
     /** 评论列表（游标），只含已通过 + viewer 自己的待审评论 */
     CursorPage<CommentItem> commentPage(Long viewerId, Long postId, String cursor, int size);
 
+    /** 删除自己发的评论（顶层评论会连同其下回复一起删） */
+    void deleteComment(Long userId, Long postId, Long commentId);
+
     /** 断言动态对 viewer 可见，返回 DO；不可见抛 1004。供互动接口复用 */
     void assertVisible(Long viewerId, Long postId);
 
@@ -63,4 +66,10 @@ public interface MomentPostService {
      * 信息流/详情/评论全部不再可见。重复调用幂等。
      */
     void takedown(Long postId, String reason);
+
+    /** 作者本人编辑动态正文（仅自己的、且未被下架的动态） */
+    void updateOwn(Long userId, Long postId, String content);
+
+    /** 作者本人删除动态：等价于下架，用户端不再可见 */
+    void deleteOwn(Long userId, Long postId);
 }

@@ -123,6 +123,18 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    public OAuth2AccessTokenDO refresh(String refreshToken) {
+        if (StrUtil.isBlank(refreshToken)) {
+            throw exception(AUTH_REFRESH_TOKEN_INVALID);
+        }
+        OAuth2AccessTokenDO token = oauth2TokenService.refreshAccessToken(refreshToken, OAUTH2_CLIENT_ID);
+        if (token == null) {
+            throw exception(AUTH_REFRESH_TOKEN_INVALID);
+        }
+        return token;
+    }
+
+    @Override
     public OAuth2AccessTokenDO loginByPassword(String phone, String password) {
         if (StrUtil.isBlank(phone) || StrUtil.isBlank(password)) {
             // 与"密码错"同码，避免用返回码探测手机号是否存在
@@ -163,9 +175,89 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    public void resetPassword(String phone, String code, String newPassword) {
+        // 未登录也能重置：手机号 + 短信验证码就是身份凭证，短信码由 sendSmsCode 写进 Redis
+        validateSmsCode(phone, code);
+        validateNewPassword(newPassword);
+        SysUserDO user = sysUserMapper.selectByPhoneHash(phoneCryptoService.hash(phone));
+        if (user == null) {
+            throw exception(AUTH_USER_NOT_EXISTS);
+        }
+        checkUserStatus(user);
+        SysUserDO update = new SysUserDO();
+        update.setUserId(user.getUserId());
+        update.setPassword(hashLoginPassword(user.getUserId(), newPassword));
+        update.setPasswordUpdatedAt(LocalDateTime.now());
+        sysUserMapper.updateById(update);
+    }
+
+    @Override
     public boolean hasPassword(Long userId) {
         SysUserDO user = sysUserMapper.selectById(userId);
         return user != null && StrUtil.isNotBlank(user.getPassword());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changePhone(Long userId, String newPhone, String code) {
+        String phone = StrUtil.trimToEmpty(newPhone);
+        if (!phone.matches("^1[3-9]\\d{9}$")) {
+            throw exception(PARAM_INVALID);
+        }
+        // 验证码发到新手机号上，能收到就说明这个号归本人使用
+        validateSmsCode(phone, code);
+        SysUserDO user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw exception(AUTH_USER_NOT_EXISTS);
+        }
+        checkUserStatus(user);
+        String phoneHash = phoneCryptoService.hash(phone);
+        SysUserDO occupied = sysUserMapper.selectByPhoneHash(phoneHash);
+        if (occupied != null && !occupied.getUserId().equals(userId)) {
+            throw exception(AUTH_PHONE_REGISTERED);
+        }
+        if (phoneHash.equals(user.getPhoneHash())) {
+            return; // 还是原来的号，直接算成功，不重复写库
+        }
+        SysUserDO update = new SysUserDO();
+        update.setUserId(userId);
+        update.setPhoneCipher(phoneCryptoService.encrypt(phone));
+        update.setPhoneHash(phoneHash);
+        sysUserMapper.updateById(update);
+    }
+
+    @Override
+    public String getMaskedPhone(Long userId) {
+        SysUserDO user = sysUserMapper.selectById(userId);
+        if (user == null || StrUtil.isBlank(user.getPhoneCipher())) {
+            return "";
+        }
+        try {
+            String phone = phoneCryptoService.decrypt(user.getPhoneCipher());
+            if (StrUtil.isBlank(phone) || phone.length() < 7) {
+                return StrUtil.nullToEmpty(phone);
+            }
+            return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
+        } catch (RuntimeException ex) {
+            // 密钥轮换后旧密文解不开时，宁可少显示也不能报错挡住整个资料页
+            log.warn("[getMaskedPhone][userId({}) 手机号解密失败]", userId, ex);
+            return "";
+        }
+    }
+
+    @Override
+    public String getFullPhone(Long userId) {
+        SysUserDO user = sysUserMapper.selectById(userId);
+        if (user == null || StrUtil.isBlank(user.getPhoneCipher())) {
+            return "";
+        }
+        try {
+            return StrUtil.nullToEmpty(phoneCryptoService.decrypt(user.getPhoneCipher()));
+        } catch (RuntimeException ex) {
+            // 只给“我自己”看的完整号码，解密失败就返回空，页面退回脱敏展示
+            log.warn("[getFullPhone][userId({}) 手机号解密失败]", userId, ex);
+            return "";
+        }
     }
 
     @Override
@@ -532,6 +624,14 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public SysUserDO getUser(Long userId) {
         return sysUserMapper.selectById(userId);
+    }
+
+    @Override
+    public java.util.List<SysUserDO> getUsers(java.util.Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return java.util.List.of();
+        }
+        return sysUserMapper.selectBatchIds(userIds);
     }
 
     @Override

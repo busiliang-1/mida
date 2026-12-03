@@ -36,6 +36,11 @@ public class AppMatchController {
 
     public record MatchListVO(List<MatchVO> list, String nextCursor, boolean hasMore, Integer remainQuota) {}
 
+    public record FriendRequestVO(Long requesterId, String nickname, String avatarUrl, Integer authLevel,
+                                  Integer schoolId, LocalDateTime createdAt) {}
+
+    public record FriendAcceptRespVO(Boolean matched, Long matchId, Long sessionId) {}
+
     @PostMapping("/location")
     @Operation(summary = "上报定位")
     @RequireAuthLevel(2)
@@ -72,6 +77,42 @@ public class AppMatchController {
                 ? null : String.valueOf(list.get(list.size() - 1).matchId());
         return success(new MatchListVO(list, nextCursor, nextCursor != null,
                 matchService.remainSwipeQuota(userId)));
+    }
+
+    @GetMapping("/requests")
+    @Operation(summary = "别人加我为搭子的申请列表")
+    @RequireAuthLevel(2)
+    public CommonResult<List<FriendRequestVO>> friendRequests() {
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        return success(matchService.listFriendRequests(userId).stream()
+                .map(r -> new FriendRequestVO(r.requesterId(), r.nickname(), r.avatarUrl(), r.authLevel(),
+                        r.schoolId(), r.createdAt()))
+                .toList());
+    }
+
+    @GetMapping("/requests/sent")
+    @Operation(summary = "我发出的搭子申请（对方还没回应）")
+    @RequireAuthLevel(2)
+    public CommonResult<List<MatchService.SentRequestItem>> sentFriendRequests() {
+        return success(matchService.listSentFriendRequests(SecurityFrameworkUtils.getLoginUserId()));
+    }
+
+    @PostMapping("/requests/{requesterId}/accept")
+    @Operation(summary = "同意搭子申请（双向成立并开会话）")
+    @RequireAuthLevel(2)
+    public CommonResult<FriendAcceptRespVO> acceptFriendRequest(@PathVariable Long requesterId) {
+        MateMatchDO match = matchService.acceptFriendRequest(
+                SecurityFrameworkUtils.getLoginUserId(), requesterId);
+        return success(new FriendAcceptRespVO(match != null, match == null ? null : match.getMatchId(),
+                match == null ? null : match.getSessionId()));
+    }
+
+    @PostMapping("/requests/{requesterId}/reject")
+    @Operation(summary = "拒绝搭子申请")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> rejectFriendRequest(@PathVariable Long requesterId) {
+        matchService.rejectFriendRequest(SecurityFrameworkUtils.getLoginUserId(), requesterId);
+        return success(true);
     }
 
     @PostMapping("/swipes")

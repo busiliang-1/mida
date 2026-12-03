@@ -48,9 +48,9 @@ export const FEE_MODE = {
 
 export const TRANSFER_STATUS = {
   0: '待支付',
-  1: '待到账',
-  2: '已到账',
-  3: '已撤销',
+  1: '未收款',
+  2: '已收款',
+  3: '已退回',
   4: '已冻结'
 }
 
@@ -77,7 +77,8 @@ export const RISK_LEVEL = {
 export const CARD_TYPE = {
   1: '需求卡',
   2: '转账卡',
-  3: '二手卡'
+  3: '二手卡',
+  4: '收款卡'
 }
 
 export const MESSAGE_STATUS = {

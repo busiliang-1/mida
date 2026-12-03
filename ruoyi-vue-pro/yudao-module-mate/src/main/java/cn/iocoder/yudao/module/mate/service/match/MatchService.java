@@ -19,6 +19,10 @@ public interface MatchService {
                      Integer peerAuthLevel, Integer peerSchoolId, Long sessionId, Integer source,
                      LocalDateTime matchedAt) {}
 
+    /** 别人加我为搭子、我还没处理的申请 */
+    record FriendRequestItem(Long requesterId, String nickname, String avatarUrl, Integer authLevel,
+                             Integer schoolId, LocalDateTime createdAt) {}
+
     /** 上报定位，写入 Redis GEO */
     void reportLocation(Long userId, Double longitude, Double latitude, String cityCode);
 
@@ -39,6 +43,21 @@ public interface MatchService {
 
     /** 滑动：action=1喜欢2跳过。双向喜欢返回匹配关系，否则 null */
     MateMatchDO swipe(Long userId, Long targetId, Integer action);
+
+    /** 别人加我、我还没处理的搭子申请（已互相喜欢/已成搭子的不算） */
+    List<FriendRequestItem> listFriendRequests(Long userId);
+
+    /** 我发出的搭子申请、对方还没回应（交友页"等待回应"点进去看这个） */
+    record SentRequestItem(Long userId, String nickname, String avatarUrl, Integer authLevel,
+                           Integer schoolId, LocalDateTime createdAt) {}
+
+    List<SentRequestItem> listSentFriendRequests(Long userId);
+
+    /** 同意搭子申请：补一条我的喜欢 → 双向匹配 → 开会话 */
+    MateMatchDO acceptFriendRequest(Long userId, Long requesterId);
+
+    /** 拒绝搭子申请：把我的动作记成跳过，之后不再出现 */
+    void rejectFriendRequest(Long userId, Long requesterId);
 
     /**
      * 互相关注升级为搭子：关注是 M5 的关系，搭子列表却读 mate_match，

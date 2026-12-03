@@ -15,18 +15,18 @@
         </p>
       </div>
       <div class="social__stats">
-        <div>
+        <button type="button" class="social__stat" @click="switchTab('nearby')">
           <strong>{{ nearbyCount ?? '—' }}</strong>
           <span>附近可见</span>
-        </div>
-        <div>
+        </button>
+        <button type="button" class="social__stat" @click="switchTab('friends')">
           <strong>{{ friendCount ?? '—' }}</strong>
           <span>我的搭子</span>
-        </div>
-        <div>
+        </button>
+        <button type="button" class="social__stat" @click="openSentRequests">
           <strong>{{ pendingCount }}</strong>
           <span>等待回应</span>
-        </div>
+        </button>
       </div>
     </header>
 
@@ -189,11 +189,18 @@
 
         <!-- 我的搭子 -->
         <template v-else>
+          <div class="friends-add">
+            <span class="friends-add__tip">搭子是双向的：你加了对方，对方也加你才算</span>
+            <button type="button" class="friends-add__btn" @click="router.push('/friends/add')">
+              <van-icon name="plus" />
+              添加搭子
+            </button>
+          </div>
           <CursorList
             ref="friendListRef"
             :fetcher="fetchFriends"
             row-key="userId"
-            empty-text="还没有搭子，去附近或滑卡加一个"
+            empty-text="还没有搭子，点上面的「添加搭子」找个人"
           >
             <template #item="{ item }">
               <div class="friend-row">
@@ -233,11 +240,11 @@ import StateView from '@/components/StateView.vue'
 import TabBar from '@/components/TabBar.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import UserCardPopup from '@/components/UserCardPopup.vue'
-import { listFriends } from '@/api/friend'
+import { listFriends, listSentFriendRequests } from '@/api/friend'
 import { myMatches, nearbyUsers, reportLocation, swipe } from '@/api/match'
 import { addFriendRequest, loadFriendRequests } from '@/utils/friendRequests'
 import { matchedAtText, normalizeMatch } from '@/utils/friendList'
-import { ensureLocalThread, isRealSessionId } from '@/utils/localChat'
+import { resolveChatPath, chatErrorMessage } from '@/utils/openChat'
 import { cityNameOf } from '@/constants/regions'
 
 const router = useRouter()
@@ -328,6 +335,11 @@ function switchTab(value) {
   if (value === 'match' && !candidates.value.length) loadMatchCandidates()
 }
 
+/** "等待回应"= 我发出的搭子申请、对方还没回，单独一页看，不在本页展开 */
+function openSentRequests() {
+  router.push('/friends/requests/sent')
+}
+
 function setGender(value) {
   if (gender.value === value) return
   gender.value = value
@@ -372,11 +384,7 @@ async function fetchFriends({ cursor, size }) {
   const page = await listFriends({ cursor, size })
   const rows = (page?.list || [])
     .map((item) => ({ ...normalizeMatch(item), authLevel: Number(item.authLevel || 0) }))
-    // 后端没有建会话接口时，先把搭子落成本地会话，消息页才能直接聊
     .filter((item) => Boolean(item.userId))
-  rows.forEach((item) => {
-    if (!isRealSessionId(item.sessionId)) ensureLocalThread(item)
-  })
   if (!cursor) friendCount.value = rows.length
   return {
     list: rows,
@@ -482,13 +490,13 @@ function onCardSwipe(userId) {
   like(userId)
 }
 
-function onChat(item) {
-  if (isRealSessionId(item.sessionId)) {
-    router.push(`/chat/${item.sessionId}`)
-    return
+async function onChat(item) {
+  try {
+    const path = await resolveChatPath({ userId: item.userId, sessionId: item.sessionId })
+    router.push(path)
+  } catch (e) {
+    showToast(chatErrorMessage(e))
   }
-  const thread = ensureLocalThread(item)
-  router.push(`/chat/${thread.sessionId}`)
 }
 
 function onTransfer(item) {
@@ -552,6 +560,13 @@ onMounted(async () => {
   } catch (e) {
     friendCount.value = 0
   }
+  // "等待回应"以服务端真实的已发出申请为准，localStorage 只兜底（换设备也不会算错）
+  try {
+    const sent = await listSentFriendRequests()
+    pendingCount.value = Array.isArray(sent) ? sent.length : 0
+  } catch (e) {
+    pendingCount.value = loadFriendRequests().length
+  }
 })
 </script>
 
@@ -613,6 +628,28 @@ onMounted(async () => {
   text-align: center;
 }
 
+/* 三块统计都能点：附近→切附近列表，我的搭子→切搭子列表，等待回应→我发出的申请 */
+.social__stat {
+  min-width: 76px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(122, 75, 207, 0.12);
+  text-align: center;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.social__stat:hover {
+  border-color: rgba(122, 75, 207, 0.4);
+  transform: translateY(-1px);
+}
+
+.social__stat:active {
+  transform: translateY(0);
+}
+
 .social__stats strong {
   display: block;
   font-size: 18px;
@@ -622,6 +659,11 @@ onMounted(async () => {
 .social__stats span {
   font-size: 11px;
   color: var(--mida-text-weak);
+}
+
+.social__stat strong,
+.social__stat span {
+  display: block;
 }
 
 /* Tabs */
@@ -1061,7 +1103,8 @@ onMounted(async () => {
     font-size: 19px;
   }
 
-  .social__stats div {
+  .social__stats div,
+  .social__stat {
     flex: 1;
   }
 
@@ -1132,5 +1175,38 @@ onMounted(async () => {
   .filter-block:first-child {
     padding-top: 0;
   }
+}
+
+/* 我的搭子：顶部给一个明确的添加入口，不用再绕到右上角小链接 */
+.friends-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff6f0;
+  border: 1px solid #ffe0cd;
+}
+
+.friends-add__tip {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a76a45;
+}
+
+.friends-add__btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: var(--mida-primary);
+  color: #fff;
+  font-size: 13px;
 }
 </style>

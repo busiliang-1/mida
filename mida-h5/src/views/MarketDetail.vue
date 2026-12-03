@@ -31,6 +31,11 @@
               <van-tag plain>{{ item.condition }}</van-tag>
               <van-tag v-if="item.cityCode" plain>{{ cityText(item.cityCode) }}</van-tag>
             </div>
+            <!-- 商品编号就是线下取件/对单的凭证，必须展示 -->
+            <div class="detail-no">
+              <span class="muted">商品编号</span>
+              <span>{{ item.goodsId || item.itemId }}</span>
+            </div>
             <p class="detail-desc">{{ item.description || '卖家没有写更多说明，可以聊一聊问清楚。' }}</p>
           </div>
         </div>
@@ -60,16 +65,14 @@
           <div class="card detail-rules">
             <div class="card__title">交易说明</div>
             <ul class="muted">
-              <template v-if="HYBRID_MODE">
-                <li>真实后端是“下单锁货 → 线下确认交易”，没有钱包付款和发货流程。</li>
-                <li>拍下后商品会被锁定，和卖家当面验货、确认无误后再完成交易。</li>
-              </template>
-              <template v-else>
-                <li>拍下后从钱包余额付款，卖家发货前可以联系对方确认细节。</li>
-                <li>收到货确认无误后再点「确认收货」，钱才会结算给卖家。</li>
-              </template>
+              <li>拍下后从钱包余额付款，卖家发货前可以先用「聊一聊」确认细节。</li>
+              <li>收到货确认无误后再点「确认收货」，钱才会结算给卖家。</li>
               <li>建议同校当面验货；脱离平台私下转账不受保护。</li>
             </ul>
+            <div v-if="!isMine" class="detail-report" @click="reportShow = true">
+              <van-icon name="warning-o" />
+              <span>举报该商品</span>
+            </div>
           </div>
         </div>
       </template>
@@ -98,6 +101,12 @@
       </template>
     </div>
 
+    <ReportPopup
+      v-model:show="reportShow"
+      :target-type="5"
+      :target-id="String(item?.itemId || '')"
+    />
+
     <PayPasswordDialog
       v-model:show="payDialogShow"
       title="闲置支付密码"
@@ -115,6 +124,7 @@ import { showConfirmDialog, showSuccessToast, showToast } from 'vant'
 import StateView from '@/components/StateView.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import PayPasswordDialog from '@/components/PayPasswordDialog.vue'
+import ReportPopup from '@/components/ReportPopup.vue'
 import {
   createSecondhandOrder,
   getSecondhandItem,
@@ -139,6 +149,7 @@ const loading = ref(false)
 const error = ref(null)
 const buying = ref(false)
 const payDialogShow = ref(false)
+const reportShow = ref(false)
 const pendingOrderNo = ref('')
 
 const theme = computed(() => categoryTheme(item.value?.category))
@@ -190,10 +201,6 @@ async function onChat() {
   if (userStore.authLevel < 2) {
     showToast('聊天需要 L2 实名认证')
     router.push({ name: 'authCenter', query: { from: route.fullPath } })
-    return
-  }
-  if (HYBRID_MODE) {
-    showToast('真实后端暂不支持从商品发起会话，请从消息页进入已有会话')
     return
   }
   try {
@@ -350,6 +357,16 @@ onMounted(load)
   margin-top: 10px;
 }
 
+.detail-no {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #1f2329;
+  word-break: break-all;
+}
+
 .detail-desc {
   margin: 12px 0 0;
   color: #4e5969;
@@ -408,6 +425,20 @@ onMounted(load)
   margin: 0;
   padding-left: 18px;
   line-height: 1.8;
+}
+
+.detail-report {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  color: #86909c;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.detail-report:hover {
+  color: #f53f3f;
 }
 
 .detail-actions {

@@ -26,6 +26,7 @@ function normalizeItem(goods) {
     itemId: String(goods.goodsId),
     goodsId: String(goods.goodsId),
     sellerId: String(goods.sellerId || ''),
+    sellerName: goods.sellerNickname || goods.sellerName || '',
     title: goods.title || '',
     category: goods.category || '',
     price: Number(goods.price || 0),
@@ -74,8 +75,15 @@ function toPage(page) {
 export function listSecondhandItems({ cursor, size = 10, category, keyword, cityCode, sort, mine } = {}) {
   const params = { cursor: cursor || undefined, size, keyword, cityCode }
   if (category) params.category = category
-  // 后端排序值：latest / price_asc / price_desc（前端传 low/high 也接受）
-  if (sort) params.sort = { low: 'price_asc', high: 'price_desc' }[sort] || sort
+  // 后端排序值：latest / priceAsc / priceDesc（前端传 price_asc/price_desc 也兼容）
+  if (sort) {
+    params.sort = {
+      low: 'priceAsc',
+      high: 'priceDesc',
+      price_asc: 'priceAsc',
+      price_desc: 'priceDesc'
+    }[sort] || sort
+  }
   if (mine) params.mine = 1
   return get('/goods', params).then(toPage)
 }

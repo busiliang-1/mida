@@ -4,19 +4,11 @@
       <div>
         <div class="panel-title">运营配置</div>
         <div class="panel-desc">
-          套餐、限额、权重写入系统参数表 <span class="mono">infra_config</span>；H5 端读取还没接，先把运营侧维护入口做通。
+          会员套餐、限额、匹配权重都在这页改，保存后用户端刷新即生效。
         </div>
       </div>
       <el-button :icon="Refresh" :loading="loading" @click="loadAll">刷新</el-button>
     </div>
-
-    <el-alert
-      type="info"
-      show-icon
-      :closable="false"
-      title="规划里的 /api/v1/admin/configs/{key} 后端未实现，本页改用 /admin-api/infra/config 真实落库；改完要 H5 读同一批 key 才生效。"
-      style="margin-bottom: 16px"
-    />
 
     <el-alert v-if="error" class="error-box" type="error" show-icon :closable="false" :title="error" />
 
@@ -41,7 +33,7 @@
           </el-table-column>
         </el-table>
         <div class="tab-actions">
-          <span class="muted">当前 H5 默认：月卡 18 / 季卡 48 / 年卡 168</span>
+          <span class="muted">保存后用户端会员中心按这里的名称、天数、价格、角标展示，刷新即可看到</span>
           <el-button type="primary" :loading="saving === 'plans'" @click="savePlans">保存套餐</el-button>
         </div>
       </el-tab-pane>
@@ -154,9 +146,9 @@ const error = ref('')
 const configIndex = reactive({})
 
 const planRows = reactive([
-  { key: 'mate.member.plan.monthly', name: '月卡', days: 30, price: 18, originalPrice: 25, tag: '' },
-  { key: 'mate.member.plan.quarterly', name: '季卡', days: 90, price: 48, originalPrice: 75, tag: '最受欢迎' },
-  { key: 'mate.member.plan.annual', name: '年卡', days: 365, price: 168, originalPrice: 300, tag: '省 132 元' }
+  { key: 'mate.member.plan.monthly', name: '月卡', days: 30, price: 9.9, originalPrice: 25, tag: '' },
+  { key: 'mate.member.plan.quarterly', name: '季卡', days: 90, price: 25.9, originalPrice: 75, tag: '最受欢迎' },
+  { key: 'mate.member.plan.annual', name: '年卡', days: 365, price: 88, originalPrice: 300, tag: '省 132 元' }
 ])
 
 const limitForm = reactive({

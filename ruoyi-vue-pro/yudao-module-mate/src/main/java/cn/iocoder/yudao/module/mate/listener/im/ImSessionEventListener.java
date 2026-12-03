@@ -1,5 +1,6 @@
 package cn.iocoder.yudao.module.mate.listener.im;
 
+import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateDemandDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateMatchDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateMatchMapper;
 import cn.iocoder.yudao.module.mate.event.DemandFormedEvent;
@@ -42,6 +43,11 @@ public class ImSessionEventListener {
                 return;
             }
             Long sessionId = sessionService.createSingleSession(event.userLowId(), event.userHighId(), matchId);
+            // 回写匹配记录的 session_id，搭子列表/同意申请才能直接拿到会话跳转
+            MateMatchDO update = new MateMatchDO();
+            update.setMatchId(matchId);
+            update.setSessionId(sessionId);
+            mateMatchMapper.updateById(update);
             log.info("[onMatchCreated][matchId({}) sessionId({}) 单聊就绪]", matchId, sessionId);
         } catch (RuntimeException ex) {
             log.error("[onMatchCreated][low({}) high({}) 建会话失败]",
@@ -57,7 +63,13 @@ public class ImSessionEventListener {
                     .filter(s -> Integer.valueOf(1).equals(s.getAuditStatus()))
                     .map(s -> s.getUserId())
                     .toList();
-            Long sessionId = sessionService.createGroupSession(event.demandId(), event.publisherId(), members);
+            // 群名默认用需求标题，成团后群主在群设置里还能改
+            String groupName = "";
+            MateDemandDO demand = demandService.getDemand(event.demandId());
+            if (demand != null && demand.getTitle() != null) {
+                groupName = demand.getTitle().trim();
+            }
+            Long sessionId = sessionService.createGroupSession(event.demandId(), event.publisherId(), groupName, members);
             log.info("[onDemandFormed][demandId({}) sessionId({}) 群聊就绪，成员 {} 人]",
                     event.demandId(), sessionId, members.size() + 1);
         } catch (RuntimeException ex) {

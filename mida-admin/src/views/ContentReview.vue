@@ -41,7 +41,7 @@
 
         <div class="audit-card-content">{{ item.content || '（无文本内容）' }}</div>
         <div class="audit-meta">
-          <span>发布用户 <span class="mono">{{ item.userId }}</span></span>
+          <span>发布用户 <strong>{{ item.userNickname || '未知用户' }}</strong> <span class="mono muted">{{ item.userId }}</span></span>
           <span>提交时间 {{ formatDateTime(item.createTime) }}</span>
         </div>
 
@@ -51,6 +51,16 @@
           </el-button>
           <el-button size="small" type="primary" :loading="disposing === `${item.bizType}-${item.bizId}-1`" @click="dispose(item, 1)">
             通过
+          </el-button>
+          <el-button
+            v-if="item.bizType === 'post'"
+            size="small"
+            type="danger"
+            link
+            :loading="disposing === `${item.bizType}-${item.bizId}-del`"
+            @click="removePost(item)"
+          >
+            删除动态
           </el-button>
         </div>
       </div>
@@ -68,6 +78,7 @@ import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { disposeAuditItem, getAuditQueue } from '@/api/internal'
+import { deleteMomentByAdmin } from '@/api/admin'
 import { formatDateTime } from '@/utils/format'
 
 const loading = ref(false)
@@ -143,6 +154,28 @@ async function dispose(item, action) {
 }
 
 onMounted(reload)
+
+/** 直接下架动态：审核队列里也允许一步删掉，不用先通过再处理 */
+async function removePost(item) {
+  const ok = await ElMessageBox.confirm(
+    `确认删除这条动态（#${item.bizId}）？删除后用户端立即不可见。`,
+    '删除动态',
+    { type: 'warning', confirmButtonText: '删除', confirmButtonClass: 'el-button--danger' }
+  ).then(() => true).catch(() => false)
+  if (!ok) return
+
+  const key = `${item.bizType}-${item.bizId}-del`
+  disposing.value = key
+  try {
+    await deleteMomentByAdmin(item.bizId)
+    ElMessage.success('已删除')
+    items.value = items.value.filter((row) => !(row.bizType === item.bizType && String(row.bizId) === String(item.bizId)))
+  } catch (e) {
+    ElMessage.error(e?.message || '删除失败')
+  } finally {
+    disposing.value = ''
+  }
+}
 </script>
 
 <style scoped>

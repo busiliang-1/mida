@@ -103,6 +103,9 @@
           <div v-if="Number(result.status) === 4" class="transfer__risk">
             该笔转账已被风控拦截，资金不会入账，如有疑问请提交举报或联系客服。
           </div>
+          <div v-if="sessionFromQuery" class="muted transfer__chat-tip">
+            转账卡已发到聊天。对方还没点收款时你看到“对方未收款”，对方点确认收款后变成“对方已收款”，并在会话里回一张“已收款”收款卡。
+          </div>
 
           <div class="transfer__result-actions">
             <van-button
@@ -114,7 +117,10 @@
               :loading="cancelling"
               @click="onCancel"
             >
-              延迟期内撤销
+              撤销转账
+            </van-button>
+            <van-button v-if="sessionFromQuery" type="primary" block round @click="backToChat">
+              回到聊天
             </van-button>
             <van-button block round @click="router.replace('/transfers')">查看转账记录</van-button>
             <van-button block round plain @click="resetForm">再转一笔</van-button>
@@ -190,14 +196,26 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const payeeFromQuery = route.query.payeeId
+// 收款人只认纯数字用户 ID。聊天页本地会话传过来的可能是 "local-2126..."，
+// 这种值如果直接塞进 payeeId / sessionId，后端 Jackson 解析 Long 会直接报
+// 「请求参数类型错误:local-2126...」。这里统一剥掉前缀，只留合法数字。
+function numericIdOf(value) {
+  const raw = Array.isArray(value) ? value[0] : value
+  const digits = String(raw ?? '')
+    .replace(/^local[-_\s]*/i, '')
+    .trim()
+  return /^\d{15,}$/.test(digits) ? digits : ''
+}
+
+const payeeFromQuery = numericIdOf(route.query.payeeId)
+const sessionFromQuery = numericIdOf(route.query.sessionId)
 const selectedFriend = ref(
   payeeFromQuery && route.query.payeeName
-    ? { userId: String(payeeFromQuery), nickname: String(route.query.payeeName), sessionId: '' }
+    ? { userId: payeeFromQuery, nickname: String(route.query.payeeName), sessionId: '' }
     : null
 )
 const form = reactive({
-  payeeId: payeeFromQuery ? String(payeeFromQuery) : '',
+  payeeId: payeeFromQuery,
   amount: '',
   remark: '',
   scene: Number(route.query.scene || 1)
@@ -236,9 +254,9 @@ const riskHint = computed(() => {
   if (amount >= 200) {
     return '该金额可能触发中风险：延迟到账，延迟期内可撤销；单笔上限以钱包额度为准。'
   }
-  return '提交后按风控分级处理：低风险即时到账，中风险延迟到账且延迟期内可撤销。'
+  return '提交后钱先从你这边扣出，等对方点「确认收款」才入账；对方没点之前可以撤销。'
 })
-const canCancel = computed(() => Number(result.value?.status) === 1 && Boolean(result.value?.delayUntil))
+const canCancel = computed(() => Number(result.value?.status) === 1)
 const resultTitle = computed(() => enumLabel(TRANSFER_STATUS, Number(result.value?.status), '已提交'))
 const resultColor = computed(() => {
   const status = Number(result.value?.status)
@@ -378,11 +396,16 @@ function goSetPayPassword() {
 }
 
 async function onPayConfirm(payPassword) {
+  const payeeId = numericIdOf(form.payeeId)
+  if (!payeeId) {
+    showToast('收款人 ID 不对，请重新选择搭子')
+    return
+  }
   submitting.value = true
   try {
     const data = await createTransfer({
-      payeeId: String(form.payeeId),
-      sessionId: route.query.sessionId ? String(route.query.sessionId) : undefined,
+      payeeId,
+      sessionId: sessionFromQuery || undefined,
       amount: Number(Number(form.amount).toFixed(2)),
       scene: Number(form.scene),
       payPassword,
@@ -402,6 +425,10 @@ async function onPayConfirm(payPassword) {
 
 function onSceneSelect(action) {
   form.scene = Number(action.value)
+}
+
+function backToChat() {
+  if (sessionFromQuery) router.replace(`/chat/${sessionFromQuery}`)
 }
 
 async function onCancel() {
@@ -590,6 +617,12 @@ onBeforeUnmount(() => clearInterval(timer))
   color: #f53f3f;
   font-size: 13px;
   line-height: 1.7;
+}
+
+.transfer__chat-tip {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .transfer__result-actions {

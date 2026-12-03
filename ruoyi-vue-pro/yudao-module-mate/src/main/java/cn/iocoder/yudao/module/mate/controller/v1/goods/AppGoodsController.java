@@ -63,7 +63,7 @@ public class AppGoodsController {
     public record PublishRespVO(Long goodsId, Integer status) {
     }
 
-    public record GoodsVO(Long goodsId, Long sellerId, String title, String category, BigDecimal price,
+    public record GoodsVO(Long goodsId, Long sellerId, String sellerNickname, String title, String category, BigDecimal price,
                           BigDecimal originalPrice, String condition, String cityCode, String description,
                           List<String> images, Integer status, Integer viewCount, LocalDateTime createTime) {
     }
@@ -81,8 +81,8 @@ public class AppGoodsController {
     }
 
     @PostMapping
-    @Operation(summary = "挂售二手（需 L3）")
-    @RequireAuthLevel(3)
+    @Operation(summary = "挂售二手（需 L2 实名）")
+    @RequireAuthLevel(2)
     public CommonResult<PublishRespVO> publish(@RequestHeader("Idempotency-Key") String idempotencyKey,
                                                @Valid @RequestBody PublishReqVO reqVO) {
         // imageUrl 是前端单图字段、images 是多图字段，合并后统一入库
@@ -109,7 +109,16 @@ public class AppGoodsController {
         Long mineUserId = Integer.valueOf(1).equals(mine) ? getLoginUserId() : null;
         CursorPage<GoodsService.GoodsItem> page = goodsService.list(new GoodsService.ListCmd(
                 category, cityCode, keyword, sort, cursor, size, mineUserId));
-        List<GoodsVO> list = page.list().stream().map(AppGoodsController::toVO).toList();
+        // 列表要显示卖家昵称：一次批量查，避免每张卡查一次用户
+        java.util.Map<Long, String> nicknames = authService.getUsers(
+                        page.list().stream().map(GoodsService.GoodsItem::sellerId)
+                                .filter(java.util.Objects::nonNull).distinct().toList())
+                .stream().collect(java.util.stream.Collectors.toMap(
+                        SysUserDO::getUserId, u -> u.getNickname() == null ? "" : u.getNickname(),
+                        (a, b) -> a));
+        List<GoodsVO> list = page.list().stream()
+                .map(item -> toVO(item, nicknames.get(item.sellerId())))
+                .toList();
         return success(new CursorResult<>(list, page.nextCursor(), page.hasMore()));
     }
 
@@ -121,12 +130,12 @@ public class AppGoodsController {
         SysUserDO seller = authService.getUser(goods.sellerId());
         SellerVO sellerVO = seller == null ? null : new SellerVO(seller.getUserId(), seller.getNickname(),
                 seller.getAuthLevel(), seller.getSchoolId(), seller.getCreditScore());
-        return success(new DetailRespVO(toVO(goods), sellerVO));
+        return success(new DetailRespVO(toVO(goods, seller == null ? null : seller.getNickname()), sellerVO));
     }
 
     @PatchMapping("/{id}/off")
-    @Operation(summary = "下架（仅卖家，需 L3）")
-    @RequireAuthLevel(3)
+    @Operation(summary = "下架（仅卖家，需 L2 实名）")
+    @RequireAuthLevel(2)
     public CommonResult<OffRespVO> offShelf(@RequestHeader("Idempotency-Key") String idempotencyKey,
                                             @PathVariable("id") Long id) {
         return success(new OffRespVO(goodsService.offShelf(getLoginUserId(), id)));
@@ -142,8 +151,8 @@ public class AppGoodsController {
                 result.payDeadline()));
     }
 
-    private static GoodsVO toVO(GoodsService.GoodsItem item) {
-        return new GoodsVO(item.goodsId(), item.sellerId(), item.title(), item.category(), item.price(),
+    private static GoodsVO toVO(GoodsService.GoodsItem item, String sellerNickname) {
+        return new GoodsVO(item.goodsId(), item.sellerId(), sellerNickname, item.title(), item.category(), item.price(),
                 item.originalPrice(), item.itemCondition(), item.cityCode(), item.description(),
                 item.images(), item.status(), item.viewCount(), item.createTime());
     }

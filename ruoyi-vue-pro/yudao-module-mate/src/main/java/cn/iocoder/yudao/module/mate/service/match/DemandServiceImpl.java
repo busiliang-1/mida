@@ -100,7 +100,7 @@ public class DemandServiceImpl implements DemandService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void reviewDemand(Long demandId, Integer action) {
+    public void reviewDemand(Long demandId, Integer action, String remark) {
         if (action == null || (action != 1 && action != 2)) {
             throw exception(PARAM_INVALID);
         }
@@ -118,6 +118,16 @@ public class DemandServiceImpl implements DemandService {
             MateDemandDO update = new MateDemandDO();
             update.setDemandId(demandId);
             update.setStatus(target.getStatus());
+            // 审核意见要给发布者看：驳回原因、审核时间都落库
+            String safeRemark = remark == null ? null : remark.trim();
+            if (safeRemark != null && safeRemark.length() > 200) {
+                safeRemark = safeRemark.substring(0, 200);
+            }
+            if (action == 2 && (safeRemark == null || safeRemark.isEmpty())) {
+                safeRemark = "内容不符合广场规范，请修改后重新发布";
+            }
+            update.setAuditRemark(safeRemark);
+            update.setAuditTime(LocalDateTime.now());
             demandMapper.updateById(update);
         } finally {
             lock.unlock();
@@ -162,9 +172,10 @@ public class DemandServiceImpl implements DemandService {
     public CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType,
                                                Integer status, String sort) {
         String safeSort = ("hot".equals(sort) || "soon".equals(sort)) ? sort : "latest";
-        // 只放行公开状态：传审核中/已关闭/草稿一律降级为"仅招募中"，防止调用方绕过审核
-        Integer safeStatus = (status == null || !PUBLIC_STATUS.contains(status))
-                ? DemandStatusEnum.RECRUITING.getStatus() : status;
+        // 只放行公开状态：不传时给全部公开状态（招募中/已成团/进行中/已结束），
+        // 传审核中/已关闭/草稿一律降级为"仅招募中"，防止调用方绕过审核
+        java.util.Set<Integer> safeStatuses = (status == null || !PUBLIC_STATUS.contains(status))
+                ? PUBLIC_STATUS : java.util.Set.of(status);
         Long beforeId = null;
         Integer hotValue = null;
         LocalDateTime soonValue = null;
@@ -191,7 +202,7 @@ public class DemandServiceImpl implements DemandService {
             }
         }
         List<MateDemandDO> rows = demandMapper.selectCursorList(safeSort, hotValue, soonValue,
-                beforeId, size, cityCode, activityType, safeStatus);
+                beforeId, size, cityCode, activityType, safeStatuses);
         boolean hasMore = rows.size() > size;
         if (hasMore) {
             rows = rows.subList(0, size);
@@ -207,6 +218,7 @@ public class DemandServiceImpl implements DemandService {
         }
         return new CursorPage<>(rows, nextCursor, hasMore);
     }
+
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -504,6 +516,34 @@ public class DemandServiceImpl implements DemandService {
             throw exception(RESOURCE_OWNER_MISMATCH);
         }
         return signupMapper.selectListByDemand(demandId);
+    }
+
+    @Override
+    public CursorPage<MateDemandDO> cursorPageMine(Long publisherId, String cursor, int size) {
+        Long beforeId = null;
+        if (cursor != null && !cursor.isBlank()) {
+            try {
+                beforeId = Long.valueOf(cursor);
+            } catch (NumberFormatException ex) {
+                throw exception(PARAM_INVALID);
+            }
+        }
+        List<MateDemandDO> rows = demandMapper.selectMine(publisherId, beforeId, size + 1);
+        boolean hasMore = rows.size() > size;
+        if (hasMore) {
+            rows = rows.subList(0, size);
+        }
+        String nextCursor = hasMore ? String.valueOf(rows.get(rows.size() - 1).getDemandId()) : null;
+        return new CursorPage<>(rows, nextCursor, hasMore);
+    }
+
+    @Override
+    public Integer getSignupStatus(Long demandId, Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        MateSignupDO signup = signupMapper.selectByDemandAndUser(demandId, userId);
+        return signup == null ? null : signup.getAuditStatus();
     }
 
     @Override

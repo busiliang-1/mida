@@ -1,0 +1,10 @@
+{
+  "folders": [
+    { "path": "mida-h5" },
+    { "path": "mida-admin" }
+  ],
+  "settings": {
+    "editor.formatOnSave": false,
+    "files.eol": "\n"
+  }
+}

@@ -5,30 +5,36 @@
         <div>
           <div class="panel-title">用户查询与处置</div>
           <div class="panel-desc">
-            平台用户列表接口还没开，先用“用户 ID + 认证记录线索”查风险事件；封禁/解封走风控黑名单接口。
+            平台用户按注册时间倒序游标分页；点一行即可查风险事件，封禁/解封走风控黑名单接口。
           </div>
         </div>
-        <el-button :icon="Refresh" :loading="loadingUsers" @click="loadUsers">刷新线索</el-button>
+        <el-button :icon="Refresh" :loading="loadingUsers" @click="reloadUsers">刷新</el-button>
       </div>
-
-      <el-alert
-        type="info"
-        show-icon
-        :closable="false"
-        title="后端暂无平台用户分页/状态接口：用户线索取自认证记录，处置只做黑名单增删，解封按用户 ID 操作。"
-        style="margin-bottom: 16px"
-      />
 
       <div class="search-row">
         <el-input
-          v-model="userId"
+          v-model="keyword"
           clearable
-          placeholder="输入觅搭用户 ID，例如 2126523831485534209"
-          style="max-width: 420px"
-          @keyup.enter="searchUser"
+          placeholder="按昵称搜索"
+          style="max-width: 220px"
+          @keyup.enter="reloadUsers"
+          @clear="reloadUsers"
         >
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
+        <el-select v-model="statusFilter" placeholder="全部状态" style="width: 150px" @change="reloadUsers">
+          <el-option label="全部状态" :value="null" />
+          <el-option label="正常" :value="0" />
+          <el-option label="限制" :value="1" />
+          <el-option label="封禁" :value="2" />
+        </el-select>
+        <el-input
+          v-model="userId"
+          clearable
+          placeholder="或直接输入用户 ID"
+          style="max-width: 300px"
+          @keyup.enter="searchUser"
+        />
         <el-button type="primary" :loading="loadingEvents" @click="searchUser">查风险档案</el-button>
         <el-button :disabled="!userId" @click="openBlacklist">拉黑/封禁</el-button>
         <el-button :disabled="!userId" type="danger" plain @click="unblock">解除封禁</el-button>
@@ -39,34 +45,53 @@
       <section class="panel">
         <div class="panel-head">
           <div>
-            <div class="panel-title">最近认证用户线索</div>
-            <div class="panel-desc">从认证记录里去重，点一行即可查该用户风险事件。</div>
+            <div class="panel-title">平台用户</div>
+            <div class="panel-desc">已加载 {{ users.length }} 人<span v-if="hasMore">，还有更多</span>。</div>
           </div>
-          <span class="muted">{{ authUsers.length }} 人</span>
         </div>
 
-        <el-table v-loading="loadingUsers" :data="authUsers" row-key="userId" size="small" @row-click="onRowClick">
-          <el-table-column label="用户 ID" min-width="190">
+        <el-table v-loading="loadingUsers" :data="users" row-key="userId" size="small" @row-click="onRowClick">
+          <el-table-column label="用户 ID" min-width="180">
             <template #default="{ row }"><span class="mono">{{ row.userId }}</span></template>
           </el-table-column>
-          <el-table-column label="最近认证" width="110">
-            <template #default="{ row }">{{ authTypeText(row.authType) }}</template>
+          <el-table-column label="昵称" min-width="120">
+            <template #default="{ row }">{{ row.nickname || '—' }}</template>
           </el-table-column>
           <el-table-column label="等级" width="70" align="center">
-            <template #default="{ row }">L{{ row.authLevel }}</template>
+            <template #default="{ row }">L{{ row.authLevel ?? 1 }}</template>
           </el-table-column>
-          <el-table-column label="最近提交" width="150">
+          <el-table-column label="信用分" width="80" align="center">
+            <template #default="{ row }">{{ row.creditScore ?? 0 }}</template>
+          </el-table-column>
+          <el-table-column label="密码" width="90" align="center">
+            <template #default="{ row }">
+              <el-tag v-if="row.hasPassword" size="small" type="success" effect="plain">已设</el-tag>
+              <el-tag v-else size="small" type="info" effect="plain">未设</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="80" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" :type="statusTag(row.status).type" effect="plain">{{ statusTag(row.status).text }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="注册时间" width="150">
             <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="90">
+          <el-table-column label="操作" width="180">
             <template #default="{ row }">
               <el-button link type="primary" @click.stop="selectUser(row.userId)">查看</el-button>
+              <el-button link type="primary" @click.stop="openEdit(row)">编辑</el-button>
+              <el-button link type="danger" @click.stop="removeUser(row)">删除</el-button>
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty description="还没有认证用户线索" :image-size="70" />
+            <el-empty description="没有匹配的用户" :image-size="70" />
           </template>
         </el-table>
+
+        <div v-if="hasMore" class="load-more">
+          <el-button :loading="loadingMore" @click="loadMore">加载更多</el-button>
+        </div>
       </section>
 
       <section class="panel">
@@ -174,6 +199,54 @@
         </div>
       </div>
     </teleport>
+
+    <teleport to="body">
+      <div v-if="editVisible" class="modal-mask" @click.self="editVisible = false">
+        <div class="modal-card">
+          <header class="modal-head">
+            <div>
+              <div class="panel-title">编辑用户</div>
+              <div class="panel-desc">只改昵称、等级、信用分和状态；手机号和密码不在这里动</div>
+            </div>
+            <button class="side-close" type="button" @click="editVisible = false">×</button>
+          </header>
+
+          <div class="modal-body">
+            <el-form label-position="top">
+              <el-form-item label="用户 ID">
+                <el-input :model-value="editForm.userId" disabled />
+              </el-form-item>
+              <el-form-item label="昵称">
+                <el-input v-model="editForm.nickname" maxlength="32" show-word-limit />
+              </el-form-item>
+              <el-form-item label="认证等级">
+                <el-select v-model="editForm.authLevel" style="width: 100%">
+                  <el-option label="L1 未认证" :value="1" />
+                  <el-option label="L2 实名" :value="2" />
+                  <el-option label="L3 学生" :value="3" />
+                  <el-option label="L4 校园大使" :value="4" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="信用分">
+                <el-input-number v-model="editForm.creditScore" :min="0" :max="1000" style="width: 100%" />
+              </el-form-item>
+              <el-form-item label="状态">
+                <el-select v-model="editForm.status" style="width: 100%">
+                  <el-option label="正常" :value="0" />
+                  <el-option label="限制" :value="1" />
+                  <el-option label="封禁" :value="2" />
+                </el-select>
+              </el-form-item>
+            </el-form>
+          </div>
+
+          <footer class="modal-foot">
+            <el-button @click="editVisible = false">取消</el-button>
+            <el-button type="primary" :loading="savingEdit" @click="submitEdit">保存</el-button>
+          </footer>
+        </div>
+      </div>
+    </teleport>
   </div>
 </template>
 
@@ -181,15 +254,20 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
-import { pageAuthRecords, addBlacklist, removeBlacklist, listRiskEvents, scoreRisk } from '@/api/admin'
+import { pageUsers, addBlacklist, removeBlacklist, listRiskEvents, scoreRisk, updateUserByAdmin, deleteUserByAdmin } from '@/api/admin'
 import { formatDateTime } from '@/utils/format'
 
 const userId = ref('')
+const keyword = ref('')
+const statusFilter = ref(null)
 const amount = ref(0)
-const authUsers = ref([])
+const users = ref([])
+const nextCursor = ref('')
+const hasMore = ref(false)
 const events = ref([])
 const error = ref('')
 const loadingUsers = ref(false)
+const loadingMore = ref(false)
 const loadingEvents = ref(false)
 const scoring = ref(false)
 const scoreResult = ref(null)
@@ -197,8 +275,68 @@ const blacklistVisible = ref(false)
 const blacklisting = ref(false)
 const blacklistForm = reactive({ type: 3, reason: '' })
 
-function authTypeText(type) {
-  return type === 2 ? '学籍认证' : '实名认证'
+// 编辑用户
+const editVisible = ref(false)
+const savingEdit = ref(false)
+const editForm = reactive({ userId: '', nickname: '', authLevel: 1, creditScore: 0, status: 0 })
+
+function openEdit(row) {
+  editForm.userId = row.userId
+  editForm.nickname = row.nickname || ''
+  editForm.authLevel = row.authLevel ?? 1
+  editForm.creditScore = row.creditScore ?? 0
+  editForm.status = row.status ?? 0
+  editVisible.value = true
+}
+
+async function submitEdit() {
+  if (!editForm.nickname.trim()) {
+    ElMessage.warning('昵称不能为空')
+    return
+  }
+  savingEdit.value = true
+  try {
+    await updateUserByAdmin(editForm.userId, {
+      nickname: editForm.nickname.trim(),
+      authLevel: editForm.authLevel,
+      creditScore: editForm.creditScore,
+      status: editForm.status
+    })
+    ElMessage.success('已保存')
+    editVisible.value = false
+    await reloadUsers()
+  } catch (e) {
+    ElMessage.error(e?.message || '保存失败')
+  } finally {
+    savingEdit.value = false
+  }
+}
+
+async function removeUser(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除用户「${row.nickname || row.userId}」？删除后该账号无法再登录，历史内容保留。`,
+      '删除用户',
+      { type: 'warning', confirmButtonText: '删除', confirmButtonClass: 'el-button--danger' }
+    )
+  } catch (e) {
+    return
+  }
+  try {
+    await deleteUserByAdmin(row.userId)
+    ElMessage.success('已删除')
+    await reloadUsers()
+  } catch (e) {
+    ElMessage.error(e?.message || '删除失败')
+  }
+}
+
+function statusTag(status) {
+  return {
+    0: { text: '正常', type: 'success' },
+    1: { text: '限制', type: 'warning' },
+    2: { text: '封禁', type: 'danger' }
+  }[status] || { text: `状态 ${status ?? '—'}`, type: 'info' }
 }
 
 function adviceText(advice) {
@@ -213,23 +351,44 @@ function adviceTag(advice) {
   }[advice] || { text: '未知', type: 'info' }
 }
 
-async function loadUsers() {
+async function fetchUsers(reset = false) {
+  if (reset) {
+    nextCursor.value = ''
+    users.value = []
+  }
+  const data = await pageUsers({
+    size: 20,
+    cursor: nextCursor.value || undefined,
+    keyword: keyword.value.trim() || undefined,
+    status: statusFilter.value === null ? undefined : statusFilter.value
+  })
+  const list = data.list || []
+  users.value = reset ? list : [...users.value, ...list]
+  nextCursor.value = data.nextCursor || ''
+  hasMore.value = Boolean(data.hasMore)
+}
+
+async function reloadUsers() {
   loadingUsers.value = true
   try {
-    const data = await pageAuthRecords({ pageNo: 1, pageSize: 50 })
-    const seen = new Map()
-    for (const row of data.list || []) {
-      const key = String(row.userId)
-      if (!seen.has(key)) seen.set(key, row)
-    }
-    authUsers.value = [...seen.values()]
-    if (!userId.value && authUsers.value.length) {
-      await selectUser(authUsers.value[0].userId)
-    }
+    await fetchUsers(true)
+    if (!userId.value && users.value.length) await selectUser(users.value[0].userId)
   } catch (e) {
-    ElMessage.error(e?.message || '用户线索加载失败')
+    ElMessage.error(e?.message || '用户列表加载失败')
   } finally {
     loadingUsers.value = false
+  }
+}
+
+async function loadMore() {
+  if (!hasMore.value || loadingMore.value) return
+  loadingMore.value = true
+  try {
+    await fetchUsers(false)
+  } catch (e) {
+    ElMessage.error(e?.message || '加载更多失败')
+  } finally {
+    loadingMore.value = false
   }
 }
 
@@ -334,7 +493,7 @@ async function runScore() {
   }
 }
 
-onMounted(loadUsers)
+onMounted(reloadUsers)
 </script>
 
 <style scoped>
@@ -343,5 +502,10 @@ onMounted(loadUsers)
   gap: 10px;
   flex-wrap: wrap;
   align-items: center;
+}
+
+.load-more {
+  margin-top: 12px;
+  text-align: center;
 }
 </style>

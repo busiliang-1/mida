@@ -5,12 +5,13 @@ import { useUserStore } from '@/stores/user'
 
 const routes = [
   { path: '/', redirect: '/plaza' },
-  { path: '/login', name: 'login', component: () => import('@/views/Login.vue'), meta: { public: true } },
+  { path: '/login', name: 'login', component: () => import('@/views/Login.vue'), meta: { public: true, plain: true, title: '登录' } },
   { path: '/plaza', name: 'plaza', component: () => import('@/views/Plaza.vue'), meta: { level: 1 } },
   // 交友中心：附近的人 / 心动滑卡 / 我的搭子 三个入口聚合在一页
   // 与 /nearby、/friends 一致需要 L2（看名片/加搭子受实名等级约束）
   { path: '/social', name: 'social', component: () => import('@/views/Social.vue'), meta: { level: 2 } },
   { path: '/feed', name: 'feed', component: () => import('@/views/Feed.vue'), meta: { level: 1 } },
+  { path: '/my-demands', name: 'myDemands', component: () => import('@/views/MyDemands.vue'), meta: { level: 2 } },
   { path: '/post/publish', name: 'postPublish', component: () => import('@/views/PostPublish.vue'), meta: { level: 2 } },
   { path: '/post/:id', name: 'postDetail', component: () => import('@/views/PostDetail.vue'), meta: { level: 1 } },
   { path: '/user/:id', name: 'userHomepage', component: () => import('@/views/UserHomepage.vue'), meta: { level: 1 } },
@@ -21,9 +22,12 @@ const routes = [
   { path: '/nearby', name: 'nearby', component: () => import('@/views/Nearby.vue'), meta: { level: 2 } },
   { path: '/swipe', name: 'swipe', component: () => import('@/views/Swipe.vue'), meta: { level: 2 } },
   { path: '/sessions', name: 'sessions', component: () => import('@/views/SessionList.vue'), meta: { level: 1 } },
+  { path: '/notifications', name: 'notifications', component: () => import('@/views/Notifications.vue'), meta: { level: 1 } },
   { path: '/sessions/create-group', name: 'createGroup', component: () => import('@/views/CreateGroup.vue'), meta: { level: 2 } },
   { path: '/friends', name: 'friends', component: () => import('@/views/Friends.vue'), meta: { level: 2 } },
   { path: '/friends/add', name: 'friendAdd', component: () => import('@/views/FriendAdd.vue'), meta: { level: 2 } },
+  { path: '/friends/requests', name: 'friendRequests', component: () => import('@/views/FriendRequests.vue'), meta: { level: 2 } },
+  { path: '/friends/requests/sent', name: 'friendSentRequests', component: () => import('@/views/SentRequests.vue'), meta: { level: 2 } },
   { path: '/chat/:id', name: 'chat', component: () => import('@/views/ChatRoom.vue'), meta: { level: 2 } },
   { path: '/wallet', name: 'wallet', component: () => import('@/views/Wallet.vue'), meta: { level: 2 } },
   { path: '/transfer', name: 'transfer', component: () => import('@/views/TransferCreate.vue'), meta: { level: 2 } },

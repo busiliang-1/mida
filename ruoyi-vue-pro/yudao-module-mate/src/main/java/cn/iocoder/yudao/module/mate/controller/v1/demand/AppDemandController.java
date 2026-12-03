@@ -35,6 +35,12 @@ public class AppDemandController {
     @Resource
     private DemandService demandService;
 
+    @Resource
+    private cn.iocoder.yudao.module.mate.service.auth.AuthService authService;
+
+    @Resource
+    private cn.iocoder.yudao.module.mate.dal.mysql.im.ImSessionMapper imSessionMapper;
+
     public record CreateDemandReqVO(@NotBlank String title, @NotBlank String activityType,
                                     @NotNull LocalDateTime startTime, LocalDateTime endTime,
                                     @NotBlank String locationName, BigDecimal longitude, BigDecimal latitude,
@@ -48,6 +54,11 @@ public class AppDemandController {
                                     Integer genderLimit, Integer authLimit, Integer feeMode, String description) {}
     public record SignupReqVO(String message) {}
     public record ReviewReqVO(@NotNull Integer action) {}
+
+    /** 报名列表：发起者要看清是谁报的名，不能只给一串 userId */
+    public record SignupVO(Long signupId, Long demandId, Long userId, String nickname,
+                           Integer authLevel, Integer creditScore, Integer auditStatus,
+                           String message, LocalDateTime createTime) {}
 
     /** 拼单进度：前端"实时跟进"直接轮询这一个接口即可 */
     public record ProgressRespVO(Long demandId, Integer status, Integer needCount, Integer joinedCount,
@@ -115,11 +126,26 @@ public class AppDemandController {
         return success(CursorResult.of(page));
     }
 
+    @GetMapping("/mine")
+    @Operation(summary = "我的需求（发起人视角，含审核中/已关闭）")
+    public CommonResult<CursorResult<MateDemandDO>> mine(@RequestParam(required = false) String cursor,
+                                                         @RequestParam(defaultValue = "10") Integer size) {
+        CursorPage<MateDemandDO> page = demandService.cursorPageMine(
+                SecurityFrameworkUtils.getLoginUserId(), cursor, size);
+        return success(CursorResult.of(page));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "需求详情")
     public CommonResult<MateDemandDO> get(@PathVariable("id") Long id) {
         // 审核中/已关闭的需求只对发起者可见，其他人按"不存在"处理，避免泄露待审内容
-        return success(demandService.getDemandForViewer(id, SecurityFrameworkUtils.getLoginUserId()));
+        MateDemandDO demand = demandService.getDemandForViewer(id, SecurityFrameworkUtils.getLoginUserId());
+        // 带上"我报没报名",前端才能区分 报名参加/审核中/进入群聊
+        demand.setSignupStatus(demandService.getSignupStatus(id, SecurityFrameworkUtils.getLoginUserId()));
+        // 成团后把群聊会话 id 带出去，底部"进入群聊"才不会空点
+        var session = imSessionMapper.selectByDemandId(id);
+        demand.setSessionId(session == null ? null : session.getSessionId());
+        return success(demand);
     }
 
     @PostMapping("/{id}/signups")
@@ -150,8 +176,22 @@ public class AppDemandController {
     @GetMapping("/{id}/signups")
     @Operation(summary = "报名列表（发起者与已报名者可见，用于跟进拼单进度）")
     @RequireAuthLevel(2)
-    public CommonResult<List<MateSignupDO>> signups(@PathVariable("id") Long id) {
-        return success(demandService.listSignupsForOwner(SecurityFrameworkUtils.getLoginUserId(), id));
+    public CommonResult<List<SignupVO>> signups(@PathVariable("id") Long id) {
+        List<MateSignupDO> rows = demandService.listSignupsForOwner(SecurityFrameworkUtils.getLoginUserId(), id);
+        java.util.Map<Long, cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO> users =
+                authService.getUsers(rows.stream().map(MateSignupDO::getUserId).filter(java.util.Objects::nonNull)
+                                .distinct().toList())
+                        .stream().collect(java.util.stream.Collectors.toMap(
+                                cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO::getUserId, u -> u,
+                                (a, b) -> a));
+        List<SignupVO> list = rows.stream().map(r -> {
+            var user = users.get(r.getUserId());
+            return new SignupVO(r.getSignupId(), r.getDemandId(), r.getUserId(),
+                    user == null ? null : user.getNickname(),
+                    authService.getAuthLevel(r.getUserId()),
+                    r.getCreditSnapshot(), r.getAuditStatus(), r.getMessage(), r.getCreateTime());
+        }).toList();
+        return success(list);
     }
 
     @GetMapping("/{id}/progress")

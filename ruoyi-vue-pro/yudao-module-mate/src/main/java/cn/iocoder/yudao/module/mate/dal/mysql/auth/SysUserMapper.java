@@ -35,6 +35,16 @@ public interface SysUserMapper extends BaseMapperX<SysUserDO> {
                 .orderByDesc(SysUserDO::getUserId), limit);
     }
 
+    /** 后台用户列表：昵称模糊 + 状态筛选，按 userId 倒序游标 */
+    default List<SysUserDO> selectCursorList(String keyword, Integer status, Long beforeUserId, int limit) {
+        boolean hasKeyword = keyword != null && !keyword.isBlank();
+        return selectListLimitN(new LambdaQueryWrapperX<SysUserDO>()
+                .like(hasKeyword, SysUserDO::getNickname, keyword)
+                .eq(status != null, SysUserDO::getStatus, status)
+                .lt(beforeUserId != null, SysUserDO::getUserId, beforeUserId)
+                .orderByDesc(SysUserDO::getUserId), limit);
+    }
+
     /** 一次按 id 批量取用户，避免列表页 N+1 */
     default List<SysUserDO> selectByIdList(List<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {

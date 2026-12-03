@@ -6,7 +6,10 @@
       </template>
     </van-nav-bar>
 
-    <div v-if="!localMode && !mockMode && socketState !== 'online'" class="chat__offline">
+    <div v-if="localMode" class="chat__offline">
+      本地演示会话：消息只存在这台设备上，对方收不到。请从「我的搭子」重新点发消息
+    </div>
+    <div v-else-if="!mockMode && socketState !== 'online'" class="chat__offline">
       实时连接不可用，已切换为轮询补齐消息
     </div>
 
@@ -29,6 +32,9 @@
           :key="item.messageId || item.clientMsgId"
           :message="item"
           :self-id="selfId"
+          :self-avatar="userStore.profile?.avatarUrl || ''"
+          :self-name="userStore.nickname"
+          :peer-name="title"
           @click="onMessageTap(item)"
           @retry="onRetry"
           @open-link="onOpenLink"
@@ -91,17 +97,25 @@
     <van-popup v-model:show="cardPopup" position="bottom" round>
       <div class="chat__popup">
         <div class="chat__popup-title">发送卡片</div>
+        <p class="muted chat__popup-tip chat__popup-tip--lead">
+          单据编号就是这条需求 / 这个商品的唯一编号，相当于“取件码”。对方点开卡片会看到实时内容，编号本身不带金额。
+        </p>
         <div class="chat__popup-row">
           <span class="muted">卡片类型</span>
-          <van-radio-group v-model="cardForm.cardType" direction="horizontal">
+          <van-radio-group v-model="cardForm.cardType" direction="horizontal" @change="cardForm.bizNo = ''">
             <van-radio :name="1">需求</van-radio>
-            <van-radio :name="2">转账</van-radio>
             <van-radio :name="3">二手</van-radio>
           </van-radio-group>
         </div>
-        <van-field v-model="cardForm.bizNo" label="单据编号" maxlength="32" placeholder="只传编号，内容由服务端渲染" />
+        <van-field
+          v-model="cardForm.bizNo"
+          :label="cardNoMeta.label"
+          maxlength="32"
+          :placeholder="cardNoMeta.placeholder"
+        />
+        <p class="muted chat__popup-tip">{{ cardNoMeta.tip }}</p>
         <van-button type="primary" block round :loading="sendingCard" @click="sendCard">发送</van-button>
-        <p class="muted chat__popup-tip">卡片只携带 bizNo，正文由 GET /cards/{'{type}'}/{'{bizNo}'} 渲染，查不到走空态。</p>
+        <p class="muted chat__popup-tip">发出去后对方看到的是实时内容；单据被删除或编号填错，会显示“卡片内容已失效”。</p>
       </div>
     </van-popup>
 
@@ -113,6 +127,7 @@
       :is-group="isGroupChat"
       :is-admin="isGroupAdmin"
       :member-count="members.length"
+      :group-name="groupName"
       :pinned="prefs.pinned"
       :muted="prefs.muted"
       :blocked="blocked"
@@ -261,6 +276,20 @@ const menuShow = ref(false)
 const cardPopup = ref(false)
 const sendingCard = ref(false)
 const cardForm = reactive({ cardType: 1, bizNo: '' })
+const cardNoMeta = computed(() => {
+  if (Number(cardForm.cardType) === 3) {
+    return {
+      label: '商品编号',
+      placeholder: '例如 2128350306513772546',
+      tip: '在哪找：我的二手 → 点开商品，详情页或网址最后那串数字就是商品编号。'
+    }
+  }
+  return {
+    label: '需求编号',
+    placeholder: '例如 2128350306513772546',
+    tip: '在哪找：需求详情页或网址最后那串 15-19 位数字，就是这条需求的编号。'
+  }
+})
 const members = ref([])
 const membersShow = ref(false)
 const inviteShow = ref(false)
@@ -271,6 +300,8 @@ const reportShow = ref(false)
 const peerId = ref('')
 const peerAvatar = ref('')
 const sessionType = ref(Number(localThread?.type) || 1)
+// 群名以服务端 im_session.name 为准，改了群名菜单和顶部标题一起变
+const groupName = ref('')
 const moreShow = ref(false)
 const transferPickShow = ref(false)
 const prefs = ref(getPrefs(sessionId))
@@ -469,7 +500,7 @@ async function sendText() {
 
 async function sendCard() {
   if (!cardForm.bizNo.trim()) {
-    showToast('请填写单据编号')
+    showToast(`请填写${cardNoMeta.value.label}`)
     return
   }
   sendingCard.value = true
@@ -550,19 +581,19 @@ function startPolling() {
   if (localMode) return
   clearInterval(pollTimer)
   pollTimer = setInterval(async () => {
-    if (socketState.value === 'online') return
+    // 页面在后台时不用补；前端可见时不管 socket 是否在线都兜一次，
+    // 因为 history 的 cursor 语义是"往前翻"，拿不到比本地更新的消息。
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
     try {
-      const data = await listMessages({
-        sessionId,
-        cursor: pollCursor.value || undefined,
-        size: 20
-      })
+      const maxSeqBefore = messages.value.reduce((max, row) => Math.max(max, Number(row.seq) || 0), 0)
+      const data = await listMessages({ sessionId, size: 30 })
       const rows = data?.list || []
-      if (rows.length) {
-        mergeRows(rows)
-        pollCursor.value = String(messages.value[messages.value.length - 1]?.seq || '')
-        scrollToBottom()
-      }
+      if (!rows.length) return
+      mergeRows(rows)
+      pollCursor.value = String(messages.value[messages.value.length - 1]?.seq || '')
+      const maxSeqAfter = messages.value.reduce((max, row) => Math.max(max, Number(row.seq) || 0), 0)
+      // 只有真的来了更新的消息才滚到底，避免把正在翻历史的人拽回来
+      if (maxSeqAfter > maxSeqBefore) scrollToBottom()
     } catch (e) {
       socketState.value = 'error'
     }
@@ -654,6 +685,15 @@ async function onMenuAction(kind) {
     membersShow.value = true
     return
   }
+  // 群名称改动只给群主；非群主点了没反应（菜单里也不带箭头）
+  if (kind === 'rename') {
+    onRename()
+    return
+  }
+  if (kind === 'invite') {
+    await openInvite()
+    return
+  }
   if (kind === 'transfer') {
     if (!peerId.value) {
       showToast('暂无可转账的对方')
@@ -661,7 +701,13 @@ async function onMenuAction(kind) {
     }
     router.push({
       path: '/transfer',
-      query: { payeeId: peerId.value, payeeName: title.value, sessionId, scene: 1 }
+      query: {
+        payeeId: peerId.value,
+        payeeName: title.value,
+        // 本地会话（local-xxx）不是后端会话 ID，传过去只会被当成 Long 解析然后报参数错误
+        sessionId: /^\d{15,}$/.test(sessionId) ? sessionId : undefined,
+        scene: 1
+      }
     })
     return
   }
@@ -736,7 +782,7 @@ function pickPayee(member) {
     query: {
       payeeId,
       payeeName: member.nickname || `用户 ${payeeId}`,
-      sessionId,
+      sessionId: /^\d{15,}$/.test(sessionId) ? sessionId : undefined,
       scene: 1
     }
   })
@@ -791,7 +837,7 @@ async function onInvite(friend) {
 
 function onRename() {
   // Vant 的 showDialog 不支持输入框，这里用独立弹层收群名
-  renameValue.value = title.value || ''
+  renameValue.value = groupName.value || title.value || ''
   renameShow.value = true
 }
 
@@ -804,6 +850,7 @@ async function confirmRename() {
   try {
     await renameGroup(sessionId, name)
     title.value = name
+    groupName.value = name
     renameShow.value = false
     showSuccessToast('群名已更新')
   } catch (e) {
@@ -887,6 +934,7 @@ async function loadSession() {
       session.name ||
       (Number(session.type) === 2 ? '搭子群聊' : '会话')
     sessionType.value = Number(session.type) || 1
+    groupName.value = String(session.name || '')
     members.value = detail?.members || []
     peerAvatar.value = String(session.peerAvatarUrl || session.avatarUrl || '')
     if (members.value.length) {
@@ -987,6 +1035,55 @@ onBeforeUnmount(() => {
   border-radius: 8px;
 }
 
+/* 有些设备/浏览器会把 textarea 的文字继承成白色，导致“光标看得见、字看不见”，这里钉死颜色 */
+.chat__field :deep(textarea),
+.chat__field :deep(.van-field__control) {
+  color: #1f2329 !important;
+  -webkit-text-fill-color: #1f2329;
+  caret-color: #ff7a45;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.chat__field :deep(.van-field__control)::placeholder {
+  color: #b8bec8;
+  -webkit-text-fill-color: #b8bec8;
+}
+
+/* 桌面端左侧有 232px 导航栏，输入条要落在右侧内容区里，否则左边的字会被侧栏盖住 */
+@media (min-width: 1024px) {
+  .chat__input {
+    left: calc(max(0px, 50% - var(--mida-shell-width) / 2) + 232px);
+    transform: none;
+    width: calc(100% - 232px);
+    max-width: calc(var(--mida-shell-width) - 232px);
+    padding-left: max(12px, calc((100% - var(--mida-chat-width)) / 2));
+    padding-right: max(12px, calc((100% - var(--mida-chat-width)) / 2));
+  }
+
+  /* 宽屏下消息区不再拉满整屏：居中一条 860px 的聊天列，气泡不会贴着右边缘 */
+  .chat__body {
+    max-width: var(--mida-chat-width);
+    margin: 0 auto;
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .chat__offline {
+    max-width: var(--mida-chat-width);
+    margin: 0 auto;
+    border-radius: 0 0 10px 10px;
+  }
+
+  /* 顶栏也别横跨整个外壳（会盖住左侧导航），跟内容列对齐 */
+  .chat :deep(.van-nav-bar--fixed) {
+    left: calc(max(0px, 50% - var(--mida-shell-width) / 2) + 232px);
+    transform: none;
+    width: calc(100% - 232px);
+    max-width: calc(var(--mida-shell-width) - 232px);
+  }
+}
+
 .chat__popup {
   padding: 16px;
 }
@@ -1008,6 +1105,14 @@ onBeforeUnmount(() => {
 .chat__popup-tip {
   margin: 8px 0 0;
   line-height: 1.6;
+}
+
+.chat__popup-tip--lead {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff7f0;
+  color: #8a5a3b;
 }
 
 .chat__members {

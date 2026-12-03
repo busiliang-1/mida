@@ -23,11 +23,29 @@ public interface AuthService {
     /** 手机号 + 密码登录（注册仍走验证码，密码由用户登录后自行设置） */
     OAuth2AccessTokenDO loginByPassword(String phone, String password);
 
+    /** 刷新访问令牌：refreshToken 无效/过期时抛 1002，前端据此回登录页 */
+    OAuth2AccessTokenDO refresh(String refreshToken);
+
     /** 设置/修改登录密码：已设置过必须带旧密码 */
     void setPassword(Long userId, String oldPassword, String newPassword);
 
+    /** 忘记密码：用短信验证码重置登录密码（未登录场景，靠短信码证明手机号归属） */
+    void resetPassword(String phone, String code, String newPassword);
+
     /** 是否已设置登录密码 */
     boolean hasPassword(Long userId);
+
+    /**
+     * 换绑登录手机号：新手机号 + 新手机号收到的短信验证码就是凭证。
+     * 换完旧的手机号立刻失效，密码和支付密码保持不变。
+     */
+    void changePhone(Long userId, String newPhone, String code);
+
+    /** 本人登录手机号（脱敏，如 138****0007）；未绑定或解密失败返回空串 */
+    String getMaskedPhone(Long userId);
+
+    /** 本人登录手机号完整号码，供本人在“我的”页查看；仅限传入自己的 userId */
+    String getFullPhone(Long userId);
 
     /** 设置/修改支付密码（6 位数字）：已设置过必须带旧支付密码 */
     void setPayPassword(Long userId, String oldPayPassword, String newPayPassword);
@@ -86,6 +104,9 @@ public interface AuthService {
 
     /** 查用户 */
     SysUserDO getUser(Long userId);
+
+    /** 批量查用户：列表页要显示卖家昵称，逐条查会变成 N+1 */
+    java.util.List<SysUserDO> getUsers(java.util.Collection<Long> userIds);
 
     /** 更新本人资料：昵称、头像 */
     void updateProfile(Long userId, String nickname, String avatarUrl);

@@ -4,7 +4,9 @@ import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateDemandDO;
+import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateDemandMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.service.match.DemandService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,22 +32,29 @@ public class AdminDemandController {
     private MateDemandMapper demandMapper;
     @Resource
     private DemandService demandService;
+    @Resource
+    private SysUserMapper sysUserMapper;
 
-    public record ReviewReqVO(@NotNull Long demandId, @NotNull Integer action) {}
+    public record ReviewReqVO(@NotNull Long demandId, @NotNull Integer action, String remark) {}
 
     @GetMapping("/page")
     @Operation(summary = "需求审核队列")
     @PreAuthorize("@ss.hasPermission('mate:demand:query')")
     public CommonResult<PageResult<MateDemandDO>> page(@Valid PageParam pageParam,
                                                        @RequestParam(value = "status", required = false) Integer status) {
-        return success(demandMapper.selectPage(pageParam, null, null, status));
+        PageResult<MateDemandDO> page = demandMapper.selectPage(pageParam, null, null, status);
+        page.getList().forEach(row -> {
+            SysUserDO user = row.getPublisherId() == null ? null : sysUserMapper.selectById(row.getPublisherId());
+            row.setPublisherNickname(user == null ? null : user.getNickname());
+        });
+        return success(page);
     }
 
     @PutMapping("/review")
     @Operation(summary = "审核需求(通过/驳回)")
     @PreAuthorize("@ss.hasPermission('mate:demand:review')")
     public CommonResult<Boolean> review(@Valid @RequestBody ReviewReqVO reqVO) {
-        demandService.reviewDemand(reqVO.demandId(), reqVO.action());
+        demandService.reviewDemand(reqVO.demandId(), reqVO.action(), reqVO.remark());
         return success(true);
     }
 }

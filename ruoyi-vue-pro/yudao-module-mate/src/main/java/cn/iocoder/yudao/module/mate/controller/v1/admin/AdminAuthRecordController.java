@@ -5,7 +5,9 @@ import cn.iocoder.yudao.framework.common.pojo.PageParam;
 import cn.iocoder.yudao.framework.common.pojo.PageResult;
 import cn.iocoder.yudao.framework.security.core.util.SecurityFrameworkUtils;
 import cn.iocoder.yudao.module.mate.dal.dataobject.auth.AuthRecordDO;
+import cn.iocoder.yudao.module.mate.dal.dataobject.auth.SysUserDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.auth.AuthRecordMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,6 +33,8 @@ public class AdminAuthRecordController {
     private AuthService authService;
     @Resource
     private AuthRecordMapper authRecordMapper;
+    @Resource
+    private SysUserMapper sysUserMapper;
 
     public record ReviewReqVO(@NotNull Long recordId, @NotNull Integer action, String reason, Integer schoolId) {}
 
@@ -45,6 +49,10 @@ public class AdminAuthRecordController {
         java.util.List<AuthRecordDO> rows = authRecordMapper.selectCursorList(beforeId, size, verifyResult);
         boolean hasMore = rows.size() > size;
         if (hasMore) rows = rows.subList(0, size);
+        rows.forEach(row -> {
+            SysUserDO user = row.getUserId() == null ? null : sysUserMapper.selectById(row.getUserId());
+            row.setNickname(user == null ? null : user.getNickname());
+        });
         String next = hasMore ? String.valueOf(rows.get(rows.size() - 1).getRecordId()) : null;
         return success(cn.iocoder.yudao.module.mate.framework.web.CursorResult.of(
                 new cn.iocoder.yudao.module.mate.framework.web.CursorPage<>(rows, next, hasMore)));

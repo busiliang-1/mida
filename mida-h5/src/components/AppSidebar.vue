@@ -20,6 +20,9 @@
         >
           <span class="side__icon"><van-icon :name="item.icon" /></span>
           <span class="side__label">{{ item.label }}</span>
+          <span v-if="item.path === '/sessions' && messageStore.unread" class="side__badge">
+            {{ messageStore.unread > 99 ? '99+' : messageStore.unread }}
+          </span>
           <span v-if="item.tag" class="side__tag">{{ item.tag }}</span>
         </router-link>
       </template>
@@ -60,11 +63,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import UserAvatar from './UserAvatar.vue'
 import { useUserStore } from '@/stores/user'
+import { useMessageStore } from '@/stores/messages'
 import { AUTH_LEVEL, label as enumLabel } from '@/constants/enums'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const messageStore = useMessageStore()
 const menuOpen = ref(false)
 
 const GROUPS = [
@@ -270,9 +275,22 @@ function go(path) {
   white-space: nowrap;
 }
 
-.side__tag {
+.side__badge {
   flex: none;
-  padding: 1px 7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f53f3f;
+  color: #fff;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.side__tag {
+  flex: none;  padding: 1px 7px;
   border-radius: 999px;
   background: var(--mida-primary);
   color: #fff;

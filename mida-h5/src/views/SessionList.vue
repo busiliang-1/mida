@@ -8,12 +8,32 @@
     </van-nav-bar>
 
     <div class="section">
+      <div class="card notice-entry" @click="router.push('/friends/requests')">
+        <span class="notice-entry__icon notice-entry__icon--friend">搭</span>
+        <div class="notice-entry__body">
+          <div class="notice-entry__title">搭子申请</div>
+          <div class="muted">{{ requestCount ? `有 ${requestCount} 个人加你，点同意直接成为搭子` : '别人加你为搭子会出现在这里，点同意就行' }}</div>
+        </div>
+        <van-badge v-if="requestCount" :content="requestCount" :max="99" />
+        <van-icon name="arrow" class="muted" />
+      </div>
+
+      <div class="card notice-entry" @click="router.push('/notifications')">
+        <span class="notice-entry__icon">通</span>
+        <div class="notice-entry__body">
+          <div class="notice-entry__title">系统通知</div>
+          <div class="muted">举报处置结果、平台处理结果都发在这里</div>
+        </div>
+        <van-badge v-if="unread" :content="unread" :max="99" />
+        <van-icon name="arrow" class="muted" />
+      </div>
+
       <CursorList ref="listRef" :fetcher="fetchPage" row-key="sessionId" empty-text="还没有会话，先从需求或匹配里开聊">
         <template #item="{ item }">
           <div
             class="card session-item"
             :class="{ 'is-pinned': isPinned(item) }"
-            @click="router.push(`/chat/${item.sessionId}`)"
+            @click="openSession(item)"
           >
             <van-badge :content="badge(item)" :max="99">
               <UserAvatar
@@ -31,7 +51,18 @@
                   <van-tag v-if="isStranger(item)" size="mini" plain type="warning">陌生人</van-tag>
                   <van-tag v-if="isMuted(item)" size="mini" plain class="session-item__mute">免打扰</van-tag>
                 </span>
-                <span class="muted">{{ timeText(item) }}</span>
+                <span class="session-item__meta">
+                  <span class="muted">{{ timeText(item) }}</span>
+                  <button
+                    class="session-item__del"
+                    type="button"
+                    title="删除会话"
+                    aria-label="删除会话"
+                    @click.stop="removeSession(item)"
+                  >
+                    <van-icon name="delete-o" />
+                  </button>
+                </span>
               </div>
               <div class="session-item__bottom">
                 <span class="session-item__last">{{ lastText(item) }}</span>
@@ -55,23 +86,51 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { showConfirmDialog, showToast } from 'vant'
 import CursorList from '@/components/CursorList.vue'
 import TabBar from '@/components/TabBar.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { listSessions } from '@/api/im'
-import { listFriends } from '@/api/friend'
-import { normalizeMatch } from '@/utils/friendList'
-import { clearedAtOf, isMuted as mutedOf, isPinned as pinnedOf } from '@/utils/chatPrefs'
-import { ensureLocalThreads, isRealSessionId, listLocalThreads } from '@/utils/localChat'
+import { getUnreadCount } from '@/api/notify'
+import { listFriendRequests } from '@/api/friend'
+import { clearedAtOf, hideSession, isHiddenSession, isMuted as mutedOf, isPinned as pinnedOf } from '@/utils/chatPrefs'
+import { listLocalMessages, listLocalThreads } from '@/utils/localChat'
+import { resolveChatPath, chatErrorMessage } from '@/utils/openChat'
 import { shortTimeText } from '@/utils/time'
 import { useUserStore } from '@/stores/user'
+import { useMessageStore } from '@/stores/messages'
 
 const router = useRouter()
 const listRef = ref(null)
 const userStore = useUserStore()
+const messageStore = useMessageStore()
 const menuShow = ref(false)
+const unread = ref(0)
+const requestCount = ref(0)
+
+onMounted(async () => {
+  try {
+    unread.value = Number(await getUnreadCount()) || 0
+  } catch (e) {
+    unread.value = 0
+  }
+  try {
+    const requests = await listFriendRequests()
+    requestCount.value = Array.isArray(requests) ? requests.length : 0
+  } catch (e) {
+    requestCount.value = 0
+  }
+})
+
+// 删掉的会话如果来了新消息，实时刷新列表，让它重新出现
+watch(
+  () => messageStore.lastIncomingAt,
+  (value) => {
+    if (value) listRef.value?.refresh()
+  }
+)
 
 const menuActions = [
   { name: '发起群聊', subname: '选择搭子，建群后你就是群主', value: 'group' },
@@ -89,18 +148,29 @@ function onMenuSelect(action) {
   }
 }
 
+async function openSession(item) {
+  if (!item.local) {
+    router.push(`/chat/${item.sessionId}`)
+    return
+  }
+  // 老版本留在本机的"本地会话"，点开时换成正真的后端会话，避免聊了半天对方收不到
+  try {
+    const path = await resolveChatPath({
+      userId: item.peerId || item.target?.userId,
+      sessionId: item.sessionId
+    })
+    router.push(path)
+  } catch (e) {
+    showToast(chatErrorMessage(e))
+  }
+}
+
 async function fetchPage({ cursor, size }) {
   let local = []
-  // 搭子没有真正的会话记录，用本地会话补进消息列表（真实会话走接口）
+  // 只展示真实会话；不再给没会话的搭子造"本地假会话"，否则消息发出去对方也收不到
+  // 本地会话也要求真的聊过（有消息），一条都没聊的空壳不进消息列表
   if (!cursor) {
-    try {
-      const friends = await listFriends({ size: 50 })
-      const rows = (friends?.list || []).map((item) => normalizeMatch(item))
-      ensureLocalThreads(rows.filter((item) => !isRealSessionId(item.sessionId)))
-    } catch (e) {
-      // 好友接口不可用时不影响真实会话展示
-    }
-    local = listLocalThreads()
+    local = listLocalThreads().filter((item) => listLocalMessages(item.sessionId).length > 0)
   }
   const page = await listSessions({ cursor, size })
   // 后端会话列表已带 peerNickname / lastContent / lastSenderId / stranger，
@@ -120,7 +190,33 @@ async function fetchPage({ cursor, size }) {
   const list = [...merged, ...rows]
   // 置顶会话排前面；sort 是稳定排序，同组内仍保持后端给的时间顺序
   list.sort((a, b) => Number(pinnedOf(b.sessionId)) - Number(pinnedOf(a.sessionId)))
-  return { ...page, list }
+  // 本地删掉的会话先不展示；对方再发消息、最后活跃时间晚于删除时间后会自动回来
+  return { ...page, list: list.filter((item) => !isHidden(item)) }
+}
+
+function activityAt(item) {
+  const raw = item.lastActiveTime ?? item.updatedAt ?? item.lastMessage?.createdAt ?? ''
+  if (typeof raw === 'number') return raw
+  const time = Date.parse(String(raw).replace(' ', 'T'))
+  return Number.isFinite(time) ? time : 0
+}
+
+function isHidden(item) {
+  return isHiddenSession(item.sessionId, activityAt(item))
+}
+
+async function removeSession(item) {
+  const name = title(item)
+  const ok = await showConfirmDialog({
+    title: '删除会话',
+    message: `「${name}」会从你的消息列表里消失，聊天记录还在；对方再发消息会重新出现。`,
+    confirmButtonText: '删除',
+    confirmButtonColor: '#ee0a24'
+  }).then(() => true).catch(() => false)
+  if (!ok) return
+  hideSession(item.sessionId)
+  showToast('已从消息列表删除')
+  await listRef.value?.refresh()
 }
 
 function isPinned(item) {
@@ -189,6 +285,43 @@ function timeText(item) {
 </script>
 
 <style scoped>
+.notice-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.notice-entry__icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #ffb08a, #ff5a1f);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.notice-entry__icon--friend {
+  background: linear-gradient(135deg, #ffd08a, #ff9f1c);
+}
+
+.notice-entry__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.notice-entry__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mida-text);
+}
+
 .sessions__plus {
   color: var(--mida-text);
   padding: 4px;
@@ -210,7 +343,7 @@ function timeText(item) {
 /* 桌面端：会话列表收窄居中，行高放大成邮件列表观感 */
 @media (min-width: 1024px) {
   .sessions .section {
-    max-width: 880px;
+    max-width: var(--mida-chat-width);
     margin: 0 auto;
     padding: 20px 0 40px;
   }
@@ -236,6 +369,45 @@ function timeText(item) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.session-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.session-item__del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #a9aeb8;
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.session-item:hover .session-item__del,
+.session-item__del:focus-visible {
+  opacity: 1;
+}
+
+.session-item__del:hover {
+  color: #ee0a24;
+  background: #fff1f0;
+}
+
+@media (hover: none) {
+  .session-item__del {
+    opacity: 0.9;
+  }
 }
 
 .session-item__name {

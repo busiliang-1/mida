@@ -207,8 +207,11 @@ async function onSubmit() {
       return
     }
     const data = await createDemand(payload)
-    showSuccessToast(data?.status === 1 ? '已提交，审核中' : '发布成功')
-    router.replace(`/demand/${data.demandId}`)
+    const newId = data?.demandId || (typeof data === 'string' || typeof data === 'number' ? String(data) : '')
+    showSuccessToast('已提交，审核中')
+    // 拿不到需求编号就别硬跳详情，否则会落到 /demand/undefined 报参数错误
+    if (newId && newId !== 'undefined' && newId !== 'null') router.replace(`/demand/${newId}`)
+    else router.replace('/plaza')
   } catch (e) {
     showToast(e.message)
   } finally {

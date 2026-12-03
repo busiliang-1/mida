@@ -55,12 +55,7 @@ import UserAvatar from './UserAvatar.vue'
 import { listFriends } from '@/api/friend'
 import { sendMessage } from '@/api/im'
 import { normalizeMatch } from '@/utils/friendList'
-import { useUserStore } from '@/stores/user'
-import {
-  appendLocalMessage,
-  ensureLocalThread,
-  isRealSessionId
-} from '@/utils/localChat'
+import { resolveChatSessionId, chatErrorMessage } from '@/utils/openChat'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -70,12 +65,10 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:show', 'shared'])
-const userStore = useUserStore()
 const friends = ref([])
 const loading = ref(false)
 const loaded = ref(false)
 
-const selfId = computed(() => String(userStore.userId || ''))
 const fullLink = computed(() => {
   const base = `${window.location.origin}${window.location.pathname}`
   return `${base}#${props.route}`
@@ -112,33 +105,24 @@ function contentText() {
 
 async function sendToFriend(friend) {
   const text = contentText()
-  if (isRealSessionId(friend.sessionId)) {
-    try {
-      await sendMessage({
-        sessionId: String(friend.sessionId),
-        clientMsgId: makeClientMsgId(),
-        contentType: 1,
-        content: text
-      })
-      showSuccessToast(`已发送给 ${friend.nickname}`)
-      close()
-      emit('shared', friend)
-      return
-    } catch (e) {
-      showToast('真实会话发送失败，已改为发到本地搭子会话')
-    }
+  try {
+    const sessionId = await resolveChatSessionId({
+      userId: friend.userId,
+      sessionId: friend.sessionId
+    })
+    await sendMessage({
+      sessionId,
+      clientMsgId: makeClientMsgId(),
+      contentType: 1,
+      content: text
+    })
+    showSuccessToast(`已发送给 ${friend.nickname}`)
+    close()
+    emit('shared', friend)
+  } catch (e) {
+    // 分享失败就说失败，不再往本地假会话里塞一条然后提示成功
+    showToast(chatErrorMessage(e) || '分享失败，请稍后再试')
   }
-  const thread = ensureLocalThread(friend)
-  appendLocalMessage(thread.sessionId, {
-    senderId: selfId.value,
-    contentType: 1,
-    content: text,
-    link: props.route,
-    shareTitle: props.title
-  })
-  showSuccessToast(`已发送给 ${friend.nickname}`)
-  close()
-  emit('shared', friend)
 }
 
 async function copyLink() {

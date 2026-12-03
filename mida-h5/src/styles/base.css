@@ -11,6 +11,8 @@
   --mida-radius: 14px;
   --mida-shadow: 0 8px 24px rgba(31, 35, 41, 0.06);
   --mida-shell-width: 1440px;
+  /* 聊天页在宽屏下的消息列宽度：太宽气泡会贴边，读起来费劲 */
+  --mida-chat-width: 860px;
 
   /* Vant 主题色统一成觅搭橙 */
   --van-primary-color: #ff7a45;
@@ -142,4 +144,34 @@ body {
 
 .van-empty__description {
   color: var(--mida-text-weak);
+}
+
+/* 宽屏（有左侧 232px 导航时）：用户端消息类页面统一一条居中内容列，
+   顶栏也跟着落在右侧内容区，避免标题盖在导航上、内容拉满整屏 */
+@media (min-width: 1024px) {
+  .page.sessions > .van-nav-bar--fixed,
+  .page.notices > .van-nav-bar--fixed,
+  .page.chat > .van-nav-bar--fixed,
+  .page.group-create > .van-nav-bar--fixed {
+    left: calc(max(0px, 50% - var(--mida-shell-width) / 2) + 232px) !important;
+    right: auto !important;
+    transform: none !important;
+    width: calc(100% - 232px);
+    max-width: calc(var(--mida-shell-width) - 232px);
+  }
+
+  .page.sessions .section,
+  .page.notices .section,
+  .page.group-create .section {
+    max-width: var(--mida-chat-width);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .page.group-create .group-create__bar {
+    left: calc(max(0px, 50% - var(--mida-shell-width) / 2) + 232px);
+    transform: none;
+    width: calc(100% - 232px);
+    max-width: calc(var(--mida-shell-width) - 232px);
+  }
 }

@@ -14,7 +14,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -57,10 +59,15 @@ public class AppUserController {
     private CreditService creditService;
 
     public record ProfileVO(Long userId, String nickname, String avatarUrl, Integer authLevel,
-                            Integer schoolId, Integer creditScore, Integer gender) {
+                            Integer schoolId, Integer creditScore, Integer gender,
+                            String phone, String phoneFull) {
     }
 
     public record UpdateProfileReqVO(@Size(max = 32) String nickname, @Size(max = 255) String avatarUrl) {
+    }
+
+    public record ChangePhoneReqVO(@NotBlank @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确") String newPhone,
+                                   @NotBlank String code) {
     }
 
     public record LocationReqVO(@NotNull Double longitude, @NotNull Double latitude, @NotNull String cityCode) {
@@ -92,6 +99,15 @@ public class AppUserController {
     public CommonResult<ProfileVO> updateProfile(@Valid @RequestBody UpdateProfileReqVO reqVO) {
         Long userId = getLoginUserId();
         authService.updateProfile(userId, reqVO.nickname(), reqVO.avatarUrl());
+        return success(toProfile(authService.getUser(userId)));
+    }
+
+    @PutMapping("/phone")
+    @Operation(summary = "换绑登录手机号（新号 + 新号验证码）")
+    @RequireAuthLevel(1)
+    public CommonResult<ProfileVO> changePhone(@Valid @RequestBody ChangePhoneReqVO reqVO) {
+        Long userId = getLoginUserId();
+        authService.changePhone(userId, reqVO.newPhone(), reqVO.code());
         return success(toProfile(authService.getUser(userId)));
     }
 
@@ -175,6 +191,7 @@ public class AppUserController {
 
     private ProfileVO toProfile(SysUserDO user) {
         return new ProfileVO(user.getUserId(), user.getNickname(), user.getAvatarUrl(), user.getAuthLevel(),
-                user.getSchoolId(), user.getCreditScore(), user.getGender());
+                user.getSchoolId(), user.getCreditScore(), user.getGender(),
+                authService.getMaskedPhone(user.getUserId()), authService.getFullPhone(user.getUserId()));
     }
 }

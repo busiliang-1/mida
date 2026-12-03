@@ -21,6 +21,9 @@ public interface TransferService {
     /** 收款确认：待到账 → 已到账，重复确认幂等返回 2 */
     Integer receipt(Long payeeId, String transferNo);
 
+    /** 收款方拒绝：待到账 → 已退回，钱原路退回付款方，重复拒绝幂等返回 3 */
+    Integer reject(Long payeeId, String transferNo);
+
     /** 撤销：仅待到账可撤销，重复撤销幂等返回 3 */
     Integer cancel(Long payerId, String transferNo);
 

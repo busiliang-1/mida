@@ -31,10 +31,20 @@ public interface MateDemandMapper extends BaseMapperX<MateDemandDO> {
     default List<MateDemandDO> selectCursorList(String sort, Integer hotValue, LocalDateTime soonValue,
                                                 Long beforeId, int size, String cityCode,
                                                 String activityType, Integer status) {
+        return selectCursorList(sort, hotValue, soonValue, beforeId, size, cityCode, activityType,
+                status == null ? null : List.of(status));
+    }
+
+    /**
+     * 同上，但状态支持多值：广场默认要一次拿到「招募中/已成团/进行中/已结束」几种公开状态。
+     */
+    default List<MateDemandDO> selectCursorList(String sort, Integer hotValue, LocalDateTime soonValue,
+                                                Long beforeId, int size, String cityCode,
+                                                String activityType, java.util.Collection<Integer> statuses) {
         LambdaQueryWrapperX<MateDemandDO> wrapper = new LambdaQueryWrapperX<MateDemandDO>()
                 .eqIfPresent(MateDemandDO::getCityCode, cityCode)
                 .eqIfPresent(MateDemandDO::getActivityType, activityType)
-                .eqIfPresent(MateDemandDO::getStatus, status);
+                .inIfPresent(MateDemandDO::getStatus, statuses);
         if ("hot".equals(sort)) {
             if (hotValue != null) {
                 wrapper.and(w -> w.lt(MateDemandDO::getJoinedCount, hotValue)

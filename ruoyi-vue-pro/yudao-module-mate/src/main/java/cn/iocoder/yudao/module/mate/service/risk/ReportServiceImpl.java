@@ -51,6 +51,8 @@ public class ReportServiceImpl implements ReportService {
     private MomentPostMapper momentPostMapper;
     @Resource
     private CreditService creditService;
+    @Resource
+    private cn.iocoder.yudao.module.mate.service.notify.NotificationService notificationService;
 
     @Override
     public Long createReport(Long reporterId, Integer targetType, Long targetId, Integer reason, String evidenceRef) {
@@ -77,6 +79,10 @@ public class ReportServiceImpl implements ReportService {
         up.setReportId(reportId);
         up.setStatus(action == 1 ? 2 : 3);
         reportMapper.updateById(up);
+
+        // 处置结果必须回到用户端：驳回也发一条，举报人才能知道"我那条举报处理完了"
+        notifyReporter(report, action, operator);
+
         if (action != 1) {
             return; // 驳回不动被举报内容
         }
@@ -100,8 +106,38 @@ public class ReportServiceImpl implements ReportService {
         }
     }
 
-    /** 被举报内容的作者；用户类举报直接就是目标 id */
-    private Long resolveContentOwner(Integer targetType, Long targetId) {
+    /**
+     * 给举报人写一条站内通知。驳回也写：用户提交举报后最想知道的就是"处理到哪一步了"。
+     */
+    private void notifyReporter(RiskReportDO report, Integer action, String operator) {
+        if (report.getReporterId() == null) {
+            return;
+        }
+        String target = targetLabel(report.getTargetType());
+        String title = action == 1 ? "举报已查实" : "举报未通过";
+        String content = action == 1
+                ? "你举报的" + target + "经平台核实存在违规，已按规则处置（内容下架 / 账号限制）。处理人：" + operator
+                : "你举报的" + target + "经平台核查未发现违规，本次不做处理。感谢反馈，处理人：" + operator;
+        notificationService.send(report.getReporterId(), "risk_report", title, content,
+                "report=" + report.getReportId());
+    }
+
+    private String targetLabel(Integer targetType) {
+        if (targetType == null) {
+            return "内容";
+        }
+        return switch (targetType) {
+            case TARGET_USER -> "用户";
+            case TARGET_POST -> "动态";
+            case TARGET_GOODS -> "二手商品";
+            case TARGET_DEMAND -> "搭子需求";
+            case 3 -> "会话";
+            case 4 -> "转账";
+            default -> "内容";
+        };
+    }
+
+    /** 被举报内容的作者；用户类举报直接就是目标 id */    private Long resolveContentOwner(Integer targetType, Long targetId) {
         if (targetType == null || targetId == null) {
             return null;
         }

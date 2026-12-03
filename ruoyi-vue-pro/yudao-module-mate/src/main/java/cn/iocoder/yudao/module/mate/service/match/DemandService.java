@@ -28,6 +28,12 @@ public interface DemandService {
     CursorPage<MateDemandDO> cursorPage(String cursor, int size, String cityCode, String activityType,
                                         Integer status, String sort);
 
+    /** 当前用户对该需求的报名状态；没报名返回 null */
+    Integer getSignupStatus(Long demandId, Long userId);
+
+    /** 我的需求：发起人视角，含审核中/已关闭等全部状态 */
+    CursorPage<MateDemandDO> cursorPageMine(Long publisherId, String cursor, int size);
+
     /** 发起者编辑需求：仅审核中/招募中可改，已成团后不允许改（避免改了别人已报名看到的条件） */
     void updateDemand(Long userId, Long demandId, MateDemandDO patch);
 
@@ -52,8 +58,8 @@ public interface DemandService {
      */
     MateDemandDO getDemandForViewer(Long demandId, Long viewerId);
 
-    /** 后台审核需求：action=1 通过(招募中) / 2 驳回(关闭) */
-    void reviewDemand(Long demandId, Integer action);
+    /** 后台审核需求：action=1 通过(招募中) / 2 驳回(关闭)；remark 为审核意见，发布者可见 */
+    void reviewDemand(Long demandId, Integer action, String remark);
 
     Long signup(Long userId, Long demandId, String message);
 

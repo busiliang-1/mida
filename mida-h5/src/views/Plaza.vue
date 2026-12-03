@@ -40,37 +40,6 @@
       </div>
     </header>
 
-    <div class="home__entries">
-      <article class="entry entry--social" @click="router.push('/social')">
-        <div class="entry__icon"><van-icon name="friends-o" /></div>
-        <div class="entry__body">
-          <h2>交友中心</h2>
-          <p>附近的人 · 心动滑卡 · 我的搭子</p>
-          <div class="entry__chips">
-            <span>同城匹配</span>
-            <span>实名可聊</span>
-            <span>距离模糊</span>
-          </div>
-        </div>
-        <van-icon name="arrow" class="entry__go" />
-      </article>
-      <article class="entry entry--market" @click="router.push('/market')">
-        <div class="entry__icon"><van-icon name="shop-o" /></div>
-        <div class="entry__body">
-          <h2>二手集市</h2>
-          <p>教材 · 数码 · 生活 · 运动装备</p>
-          <div class="entry__chips">
-            <span>同校面交</span>
-            <span>担保交易</span>
-            <span>{{
-              freshGoods.length ? `在售 ${freshGoods.length}+ 件` : '随时上新'
-            }}</span>
-          </div>
-        </div>
-        <van-icon name="arrow" class="entry__go" />
-      </article>
-    </div>
-
     <div class="home__body">
       <main class="home__main">
         <div class="home__toolbar">
@@ -225,7 +194,7 @@
             </li>
           </ul>
           <p v-if="!recommend.length" class="muted aside-card__empty">附近还没有人，去交友中心看看</p>
-          <button type="button" class="aside-card__cta" @click="router.push('/social')">
+          <button type="button" class="aside-card__cta" @click="router.push('/social?tab=match')">
             <van-icon name="fire-o" />
             去滑卡匹配
           </button>

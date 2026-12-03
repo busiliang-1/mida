@@ -14,6 +14,7 @@
             <van-tag :color="statusColor" plain>{{ statusText }}</van-tag>
           </div>
           <div class="detail__grid">
+            <div class="detail__row"><span class="muted">需求编号</span><span>{{ demand.demandId }}</span></div>
             <div class="detail__row"><span class="muted">活动类型</span><span>{{ demand.activityType }}</span></div>
             <div class="detail__row"><span class="muted">开始时间</span><span>{{ formatTime(demand.startTime) }}</span></div>
             <div v-if="demand.endTime" class="detail__row"><span class="muted">结束时间</span><span>{{ formatTime(demand.endTime) }}</span></div>
@@ -24,6 +25,12 @@
             <div class="detail__row"><span class="muted">费用方式</span><span>{{ feeText }}</span></div>
           </div>
           <div v-if="demand.description" class="detail__desc">{{ demand.description }}</div>
+          <!-- 审核结果：发布者要能看到过没过、驳回原因是什么 -->
+          <div v-if="isOwner && auditResult" class="detail__audit" :class="{ 'detail__audit--fail': auditResult.failed }">
+            <div class="detail__audit-title">{{ auditResult.title }}</div>
+            <div v-if="auditResult.remark" class="detail__audit-remark">{{ auditResult.remark }}</div>
+            <div v-if="auditResult.time" class="muted detail__audit-time">审核时间 {{ formatTime(auditResult.time) }}</div>
+          </div>
           <div v-if="!auditing && !closed" class="detail__tools">
             <span class="detail__tool" @click="onShare">
               <van-icon name="share-o" /> 分享给搭子
@@ -189,7 +196,7 @@
       :route="`/demand/${demandId}`"
     />
 
-    <ReportPopup v-model:show="reportShow" :target-type="2" :target-id="String(demandId)" />
+    <ReportPopup v-model:show="reportShow" :target-type="6" :target-id="String(demandId)" />
   </div>
 </template>
 
@@ -284,17 +291,45 @@ const canForm = computed(() => Number(demand.value?.status) === 2 && remainSeats
 const auditing = computed(() => Number(demand.value?.status) === 1)
 const closed = computed(() => Number(demand.value?.status) === 6)
 const recruitClosed = computed(() => [3, 4, 5, 6].includes(Number(demand.value?.status)))
-const actionDisabled = computed(() => auditing.value || recruitClosed.value || Number(signupStatus.value) === 0)
+// signupStatus 只有 0/1/2 才是有效值，null 表示"没报名过"。
+// 之前直接 Number(null)===0 会走进"审核中"，导致别人点不了报名。
+const hasSignupStatus = computed(() => signupStatus.value !== null && signupStatus.value !== undefined)
+const signupPending = computed(() => hasSignupStatus.value && Number(signupStatus.value) === 0)
+const signupApproved = computed(() => hasSignupStatus.value && Number(signupStatus.value) === 1)
+const actionDisabled = computed(
+  () => auditing.value || (recruitClosed.value && !signupApproved.value) || signupPending.value
+)
 const primaryActionText = computed(() => {
   if (auditing.value) return '审核中'
+  // 已通过审核的成员：成团后直接进群聊，没成团可以退出
+  if (signupApproved.value) return Number(demand.value?.status) >= 3 ? '进入群聊' : '退出需求'
   if (recruitClosed.value) return '报名已截止'
-  if (Number(signupStatus.value) === 0) return '审核中'
-  if (Number(signupStatus.value) === 1) return '退出需求'
+  if (signupPending.value) return '报名审核中'
   return '报名参加'
 })
 
+// 发布者视角的审核结果：驳回看原因，通过看时间
+const auditResult = computed(() => {
+  const status = Number(demand.value?.status)
+  const remark = demand.value?.auditRemark || ''
+  const time = demand.value?.auditTime || ''
+  if (status === 1) return { title: '待人工审核', remark: '审核通过后才会出现在广场，一般 24 小时内处理。', time: '', failed: false }
+  if (status === 6) return { title: '审核未通过', remark: remark || '内容不符合广场规范，修改后可以重新发布。', time, failed: true }
+  if ([2, 3, 4, 5].includes(status)) return { title: '审核已通过', remark: remark || '', time, failed: false }
+  return null
+})
+
 function formatTime(value) {
-  return value ? String(value).replace('T', ' ').slice(0, 16) : '—'
+  if (!value) return '—'
+  // 后端 LocalDateTime 序列化成毫秒时间戳，这里统一按时间戳兜底
+  if (typeof value === 'number' || /^\d{12,}$/.test(String(value))) {
+    const d = new Date(Number(value))
+    if (!Number.isNaN(d.getTime())) {
+      const p = (n) => String(n).padStart(2, '0')
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+    }
+  }
+  return String(value).replace('T', ' ').slice(0, 16)
 }
 
 function signupText(status) {
@@ -304,6 +339,13 @@ function signupText(status) {
 async function load() {
   loading.value = true
   error.value = null
+  // 列表数据缺 id 时地址会变成 /demand/undefined，这时候再去调接口只会拿到
+  // "Failed to convert String to Long"，直接给出能看懂的提示
+  if (!demandId || demandId === 'undefined' || demandId === 'null') {
+    loading.value = false
+    error.value = new Error('这条需求找不到入口（缺少需求编号），请退回广场重新点开')
+    return
+  }
   try {
     const data = await getDemand(demandId)
     demand.value = data?.demand || null
@@ -367,8 +409,12 @@ function fetchSignups({ cursor, size }) {
 }
 
 function onPrimaryAction() {
-  if (Number(signupStatus.value) === 1) {
-    onQuit()
+  if (signupApproved.value) {
+    if (Number(demand.value?.status) >= 3) {
+      goChat()
+    } else {
+      onQuit()
+    }
     return
   }
   signupPopup.value = true
@@ -505,6 +551,42 @@ onMounted(async () => {
   line-height: 1.7;
   white-space: pre-wrap;
   color: #4e5969;
+}
+
+.detail__audit {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f0f9eb;
+  border: 1px solid #c2e7b0;
+}
+
+.detail__audit--fail {
+  background: #fef0f0;
+  border-color: #fbc4c4;
+}
+
+.detail__audit-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #2f9e44;
+}
+
+.detail__audit--fail .detail__audit-title {
+  color: #d93026;
+}
+
+.detail__audit-remark {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #4e5969;
+  white-space: pre-wrap;
+}
+
+.detail__audit-time {
+  margin-top: 4px;
+  font-size: 11px;
 }
 
 .detail__tools {

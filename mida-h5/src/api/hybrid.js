@@ -28,10 +28,14 @@ function toDateTime(value) {
 
 function normalizeDemand(item) {
   if (!item || typeof item !== 'object') return item
+  // 后端 MateDemandDO 的主键叫 demandId，Mock 里叫 id；统一成 demandId，
+  // 否则列表页点进详情会拼出 /demand/undefined，后端 Long 转换直接 400。
+  const demandId = item.demandId ?? item.id
+  const publisherId = item.publisherId ?? item.userId
   return {
     ...item,
-    demandId: item.demandId === undefined ? item.demandId : String(item.demandId),
-    publisherId: item.publisherId === undefined ? item.publisherId : String(item.publisherId),
+    demandId: demandId === undefined || demandId === null ? undefined : String(demandId),
+    publisherId: publisherId === undefined || publisherId === null ? undefined : String(publisherId),
     startTime: toDateTime(item.startTime),
     endTime: toDateTime(item.endTime),
     createdAt: toDateTime(item.createTime || item.createdAt)
@@ -70,7 +74,8 @@ function normalizeSession(item) {
     ...item,
     sessionId: String(item.sessionId),
     type,
-    title: type === 2 ? '搭子群聊' : '私聊',
+    // 群聊优先用真实群名（成团自动建群取需求标题，群主还能改），没名字才回退默认文案
+    title: type === 2 ? String(item.name || '').trim() || '搭子群聊' : '私聊',
     lastActiveTime: toDateTime(item.lastActiveTime),
     updatedAt: toDateTime(item.lastActiveTime || item.updatedAt),
     lastMessageAt: toDateTime(item.lastActiveTime || item.lastMessageAt)
@@ -107,6 +112,7 @@ function normalizeGoods(item) {
     itemId: String(item.goodsId),
     goodsId: String(item.goodsId),
     sellerId: String(item.sellerId),
+    sellerName: item.sellerNickname || item.seller?.nickname || item.sellerName || '',
     imageUrl: images[0] || item.imageUrl || '',
     images,
     condition: item.condition || '二手',
@@ -159,8 +165,9 @@ const MEMBER_PLAN_MAP = {
 }
 
 /**
- * 把前端现有的 API 路径改写到后端实际提供的 /app-api/mate 路径。
- * 返回 false 表示这条请求后端还没有，继续交给前端 Mock。
+ * hybrid 模式只做两件事：统一打到 /api/v1、按路径标注需要哪种响应归一化。
+ * 不再把未适配的请求丢给 Mock——假成功会让页面显示假数据、接着拿假 ID 调真接口，
+ * 最后变成"提示成功了但数据库没变""看主页 403"这类问题。后端没有的接口就让它真实报错。
  */
 export function adaptHybridRequest(config) {
   if (!HYBRID_MODE) return false
@@ -168,53 +175,51 @@ export function adaptHybridRequest(config) {
   const method = String(config.method || 'get').toUpperCase()
   const path = cleanPath(config.url)
   const params = { ...(config.params || {}) }
-  let url = path
 
-  if (
-    path === '/auth/sms-codes' ||
-    path === '/auth/email-codes' ||
-    path === '/auth/email-sessions' ||
-    path === '/auth/email-bind-sessions' ||
-    path === '/auth/registrations' ||
-    path === '/auth/sessions' ||
-    path === '/auth/sessions/refresh' ||
-    path === '/auth/verifications'
-  ) {
-    // 认证路径和后端一致
+  if (path.startsWith('/auth/')) {
+    // 登录、验证码、注册、认证记录这一整组都在 /api/v1/auth/** 下，
+    // /app-api/mate 里没有，走 mate 会直接 401「账号未登录」。
+    return useV1(config, path, path, 'auth')
   } else if (path === '/users/profile' && (method === 'GET' || method === 'PUT')) {
-    url = '/auth/profile'
+    return useV1(config, path, path, 'profile')
+  } else if (path === '/users/phone' && method === 'PUT') {
+    // 换绑登录手机号：后端只有 /api/v1/users/phone，落到 mock 会假成功
+    return useV1(config, path, path, 'profile')
   } else if (path === '/demands' && method === 'GET') {
-    url = '/demand/page'
-    params.pageNo = Number(params.cursor || 1)
-    params.pageSize = Number(params.size || 10)
-    delete params.cursor
-    delete params.size
+    // 需求广场：v1 直接支持游标分页 + 城市/类型/排序筛选
+    delete params.pageNo
+    delete params.pageSize
+    return useV1(config, path, path, 'demands', params)
   } else if (path === '/demands' && method === 'POST') {
-    url = '/demand/create'
+    // 后端只回一个 demandId（Long），页面要的是 { demandId, status }
+    return useV1(config, path, path, 'demand-create')
+  } else if (path === '/demands/mine' && method === 'GET') {
+    // 我发布的需求：审核中/已关闭也要能看到（必须放在 /demands/{id} 之前）
+    return useV1(config, path, path, 'demand-mine')
   } else if (/^\/demands\/[^/]+$/.test(path) && method === 'GET') {
-    url = '/demand/get'
-    params.id = path.split('/')[2]
-  } else if (/^\/demands\/[^/]+\/signups$/.test(path)) {
-    url = path.replace('/demands', '/demand')
-  } else if (/^\/demands\/[^/]+\/signups\/[^/]+$/.test(path) && method === 'PATCH') {
-    url = path.replace('/demands', '/demand')
-  } else if (/^\/demands\/[^/]+\/formation$/.test(path)) {
-    url = path.replace('/demands', '/demand')
+    return useV1(config, path, path, 'demand-detail')
+  } else if (/^\/demands\/[^/]+\/signups$/.test(path) && method === 'GET') {
+    // v1 直接回数组，页面要 { list, hasMore }
+    return useV1(config, path, path, 'signup-list')
+  } else if (/^\/demands\/[^/]+\/(signups|formation|participation|progress)(\/[^/]+)?$/.test(path)) {
+    return useV1(config, path, path, 'plain')
   } else if (path === '/users/location' && method === 'POST') {
-    url = '/match/location'
+    return useV1(config, path, path, 'plain')
   } else if (path === '/nearby/users' && method === 'GET') {
-    url = '/match/nearby'
+    // v1 的附近的人以“我上次上报的定位”为中心，只吃 cityCode/radius
     params.cityCode = params.cityCode || CITY_DEFAULT.cityCode
-    params.longitude = Number(params.longitude || CITY_DEFAULT.longitude)
-    params.latitude = Number(params.latitude || CITY_DEFAULT.latitude)
     params.radius = Number(params.radius || CITY_DEFAULT.radius)
-    delete params.cursor
-    delete params.size
+    delete params.longitude
+    delete params.latitude
     delete params.gender
+    return useV1(config, path, path, 'nearby', params)
   } else if (path === '/matches/swipes' && method === 'POST') {
-    url = '/match/swipes'
+    return useV1(config, path, path, 'plain')
   } else if (path === '/reports' && method === 'POST') {
-    url = '/report/create'
+    return useV1(config, path, path, 'plain')
+  } else if (/^\/notifications(?:\/[^/]+)*$/.test(path) && ['GET', 'PUT'].includes(method)) {
+    // 站内系统通知：举报处置结果、内容下架这类平台动作回传到用户消息里
+    return useV1(config, path, path, 'plain')
   } else {
     // 后端还有一组 /api/v1 的业务接口，路径和前端基本一致。
     if (path === '/wallet' && method === 'GET') {
@@ -258,7 +263,7 @@ export function adaptHybridRequest(config) {
     if (path === '/feeds' && method === 'GET') {
       return useV1(config, path, path, 'plain')
     }
-    if (/^\/posts(?:[\/].*)?$/.test(path) && ['GET', 'POST', 'DELETE'].includes(method)) {
+    if (/^\/posts(?:[\/].*)?$/.test(path) && ['GET', 'POST', 'PUT', 'DELETE'].includes(method)) {
       return useV1(config, path, path, 'plain')
     }
     if (/^\/users\/[^/]+\/follows$/.test(path) && (method === 'POST' || method === 'DELETE')) {
@@ -280,15 +285,16 @@ export function adaptHybridRequest(config) {
       return useV1(config, path, path, 'goods-order-confirm')
     }
 
-    // 会员：后端只有套餐和下单，没有“我的会员状态/订单列表”接口。
+    // 会员：后端 /membership 已经把「我的状态 + 套餐」聚合好了，路径一致直接透传
     if (path === '/membership' && method === 'GET') {
-      return useV1(config, '/member-packages', path, 'membership-packages')
+      return useV1(config, path, path, 'plain')
     }
     if (path === '/membership/orders' && method === 'POST') {
-      const payload = typeof config.data === 'string' ? JSON.parse(config.data) : { ...(config.data || {}) }
-      const plan = MEMBER_PLAN_MAP[String(payload.planId || '')] || MEMBER_PLAN_MAP['2']
-      config.data = { packageId: plan.packageId, durationMonth: plan.months }
-      return useV1(config, '/member-orders', path, 'membership-order')
+      // 后端 /membership/orders 直接吃 { planId, payPassword }，不用再换算 packageId
+      return useV1(config, path, path, 'plain')
+    }
+    if (path === '/membership/orders' && method === 'GET') {
+      return useV1(config, path, path, 'plain')
     }
 
     // 二手：后端是 /goods，且状态码与页面不同。
@@ -332,16 +338,47 @@ export function adaptHybridRequest(config) {
       if (params.cursor) nextParams.cursor = params.cursor
       return useV1(config, '/goods-orders', path, 'goods-orders', nextParams)
     }
-    return false
-  }
 
-  config.url = url
-  config.params = params
-  config.baseURL = REAL_BASE
-  config.__hybridReal = true
-  config.__hybridOriginalPath = path
-  config.__hybridPageNo = params.pageNo
-  return true
+    // ---- 以下为当前页面实际在用的路径，后端 /api/v1 下都有同名接口，直接透传 ----
+    if (/^\/goods(?:\/.*)?$/.test(path)) {
+      return useV1(config, path, path, 'plain')
+    }
+    if (/^\/goods-orders(?:\/.*)?$/.test(path)) {
+      return useV1(config, path, path, 'plain')
+    }
+    if (/^\/payments(?:\/.*)?$/.test(path)) {
+      return useV1(config, path, path, 'plain')
+    }
+    if (path === '/matches' || /^\/matches\/.+$/.test(path)) {
+      return useV1(config, path, path, 'plain')
+    }
+    if (/^\/sessions\/groups$/.test(path)) {
+      return useV1(config, path, path, 'plain')
+    }
+    if (path === '/member-packages' || path === '/member-orders' || path === '/value-added-orders') {
+      return useV1(config, path, path, 'plain')
+    }
+    if (path === '/users/search') {
+      // 按昵称模糊 / 用户 ID 精确找人
+      return useV1(config, path, path, 'plain')
+    }
+    if (path === '/users/credit') {
+      return useV1(config, path, path, 'plain')
+    }
+    if (path === '/splits' || /^\/splits\/[^/]+/.test(path)) {
+      return useV1(config, path, path, 'plain')
+    }
+    if (/^\/orders\/[^/]+$/.test(path)) {
+      return useV1(config, path, path, 'plain')
+    }
+
+    // 兜底：仍然是真实接口，只是没有专门的响应归一化。
+    // 宁可在页面上看到真实的 404/500，也不要 Mock 出来的假成功。
+    if (import.meta.env.DEV) {
+      console.warn('[hybrid] 未显式适配的接口，已直连 /api/v1：', method, path)
+    }
+    return useV1(config, path, path, 'plain')
+  }
 }
 
 /**
@@ -406,7 +443,59 @@ function adaptV1Response(response) {
   const type = response.config.__hybridV1Type
   const data = body.data
 
-  if (type === 'wallet' && data) {
+  if (type === 'auth') {
+    const path = response.config.__hybridOriginalPath || ''
+    const method = String(response.config.method || '').toUpperCase()
+    if (path === '/auth/sms-codes' && method === 'POST') {
+      // 后端返回 Boolean，页面既认 true 也认 { sent: true }
+      body.data = data === true ? { sent: true } : data
+    } else if (path === '/auth/verifications' && method === 'POST') {
+      // 后端只回自增记录号，页面按 recordId 展示
+      body.data = { recordId: String(data), verifyResult: 1, authLevel: 0 }
+    }
+  } else if (type === 'profile' && data) {
+    body.data = { ...data, benefits: data.benefits || {} }
+  } else if (type === 'demands' && data) {
+    const list = Array.isArray(data.list) ? data.list.map(normalizeDemand) : []
+    body.data = {
+      ...data,
+      list,
+      total: Number(data.total ?? list.length),
+      nextCursor: data.nextCursor ?? '',
+      hasMore: Boolean(data.hasMore)
+    }
+  } else if (type === 'demand-create') {
+    // 发布需求失败时 data 为 null，别硬塞一个 "null" 当 ID
+    body.data = data === null || data === undefined
+      ? { demandId: '', status: 1 }
+      : { demandId: String(data?.demandId ?? data), status: Number(data?.status ?? 1) }
+  } else if (type === 'demand-mine') {
+    const list = (Array.isArray(data?.list) ? data.list : []).map(normalizeDemand)
+    body.data = {
+      list,
+      total: Number(data?.total ?? list.length),
+      nextCursor: data?.nextCursor ?? '',
+      hasMore: Boolean(data?.hasMore)
+    }
+  } else if (type === 'signup-list') {
+    const list = (Array.isArray(data) ? data : data?.list || []).map((item) => ({
+      ...item,
+      signupId: String(item.signupId ?? item.id ?? ''),
+      userId: String(item.userId ?? ''),
+      creditScore: item.creditScore ?? item.creditSnapshot ?? null
+    }))
+    body.data = { list, total: list.length, nextCursor: '', hasMore: false }
+  } else if (type === 'demand-detail' && data) {
+    body.data = { demand: normalizeDemand(data), signupStatus: data.signupStatus ?? null }
+  } else if (type === 'nearby') {
+    const list = (Array.isArray(data) ? data : data?.list || []).map(normalizeNearby)
+    body.data = {
+      list,
+      total: Number(data?.total ?? list.length),
+      nextCursor: data?.nextCursor ?? '',
+      hasMore: Boolean(data?.hasMore)
+    }
+  } else if (type === 'wallet' && data) {
     body.data = {
       ...data,
       available: Number(data.available || 0),

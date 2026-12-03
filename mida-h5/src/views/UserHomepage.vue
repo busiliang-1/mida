@@ -333,7 +333,7 @@ import {
   unlikePost,
   updateHomepageConfig
 } from '@/api/social'
-import { addBlacklist, createSession } from '@/api/im'
+import { addBlacklist } from '@/api/im'
 import {
   COVER_THEMES,
   coverThemeOf,
@@ -341,7 +341,7 @@ import {
   homepageOrderOf,
   orderModules
 } from '@/constants/social'
-import { ensureLocalThread } from '@/utils/localChat'
+import { resolveChatPath, chatErrorMessage } from '@/utils/openChat'
 import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
@@ -568,24 +568,10 @@ async function goChat() {
   if (chatLoading.value) return
   chatLoading.value = true
   try {
-    const result = await createSession({ targetId: String(peerId) })
-    const sessionId = result?.sessionId || result?.id
-    if (sessionId) {
-      router.push(`/chat/${sessionId}`)
-      return
-    }
-    throw new Error('empty session')
+    const path = await resolveChatPath({ userId: peerId })
+    router.push(path)
   } catch (e) {
-    const thread = ensureLocalThread({
-      userId: peerId,
-      nickname: displayName.value,
-      avatarUrl: homepage.value?.avatarUrl || ''
-    })
-    if (thread) {
-      router.push(`/chat/${thread.sessionId}`)
-    } else {
-      showToast('暂时无法发起会话')
-    }
+    showToast(chatErrorMessage(e))
   } finally {
     chatLoading.value = false
   }

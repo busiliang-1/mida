@@ -71,8 +71,8 @@ public class GoodsServiceImpl implements GoodsService {
 
     @Override
     public Long publish(Long sellerId, PublishCmd cmd) {
-        // 挂售需 L3；服务层再守一道，防止内部调用绕过 Controller 切面
-        assertLevel(sellerId, 3);
+        // 挂售需 L2 实名；服务层再守一道，防止内部调用绕过 Controller 切面
+        assertLevel(sellerId, 2);
         validatePublish(cmd);
         assertContentPass(cmd.title());
         assertContentPass(cmd.description());

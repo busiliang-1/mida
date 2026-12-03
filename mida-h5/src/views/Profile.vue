@@ -25,20 +25,6 @@
                 <van-icon name="edit" />
               </span>
             </div>
-            <div class="profile-hero__tags">
-              <van-tag v-if="isMember" type="warning" round>觅搭会员</van-tag>
-              <van-tag type="primary" plain round>{{ levelText }}</van-tag>
-              <van-tag
-                v-if="profile?.creditScore"
-                type="warning"
-                plain
-                round
-                class="profile-hero__credit-tag"
-                @click.stop="router.push('/credit')"
-              >
-                信用 {{ profile.creditScore }} ›
-              </van-tag>
-            </div>
             <div class="profile-hero__signature">
               {{ profile?.signature || '还没有写签名，点铅笔补一句，让搭子先认识你。' }}
             </div>
@@ -62,6 +48,29 @@
       </div>
     </div>
 
+    <!-- 账号信息：看得到自己是谁、哪个号进来的，手机号能在这里换 -->
+    <div class="profile-account">
+      <div class="profile-account__row">
+        <span class="profile-account__label">登录手机号</span>
+        <span class="profile-account__value">{{ phoneText }}</span>
+        <button
+          v-if="profile?.phoneFull"
+          type="button"
+          class="profile-account__eye"
+          :aria-label="phoneRevealed ? '隐藏完整手机号' : '查看完整手机号'"
+          @click="phoneRevealed = !phoneRevealed"
+        >
+          <van-icon :name="phoneRevealed ? 'eye-o' : 'closed-eye'" size="16" />
+        </button>
+        <button type="button" class="profile-account__action" @click="openChangePhone">更换</button>
+      </div>
+      <div class="profile-account__row">
+        <span class="profile-account__label">用户 ID</span>
+        <span class="profile-account__value profile-account__value--mono">{{ userStore.userId || '—' }}</span>
+        <button type="button" class="profile-account__action" @click="copyUserId">复制</button>
+      </div>
+    </div>
+
     <div class="profile-quick">
       <div
         v-for="action in quickActions"
@@ -77,11 +86,17 @@
     </div>
 
     <div class="profile-cells">
-      <van-cell-group inset>
-        <van-cell title="我的主页" value="动态、闲置、签名" icon="user-o" is-link :to="selfHomepagePath" />
+      <van-cell-group inset title="我的内容">
+        <van-cell title="我的需求" value="含审核中 / 已关闭" icon="orders-o" is-link to="/my-demands" />
         <van-cell title="搭子动态" value="同城信息流" icon="notes-o" is-link to="/feed" />
         <van-cell title="二手交易" value="逛市场" icon="shop-o" is-link to="/market" />
         <van-cell title="我的二手订单" value="买到的 / 卖出的" icon="orders-o" is-link to="/market/orders?tab=buy" />
+        <van-cell title="我的搭子" value="已互相关注" icon="friends-o" is-link to="/friends" />
+      </van-cell-group>
+    </div>
+
+    <div class="profile-cells">
+      <van-cell-group inset title="账户与记录">
         <van-cell title="认证中心" :value="levelText" icon="shield-o" is-link to="/auth" />
         <van-cell
           title="信用分"
@@ -91,13 +106,10 @@
           to="/credit"
         />
         <van-cell title="安全中心" value="登录密码 / 支付密码 / 黑名单" icon="lock" is-link to="/security" />
-        <van-cell title="我的搭子" value="已互相关注" icon="friends-o" is-link to="/friends" />
         <van-cell title="钱包与转账" value="余额、额度" icon="gold-coin-o" is-link to="/wallet" />
-        <van-cell title="会员中心" :value="memberText" icon="gem-o" is-link to="/membership" />
         <van-cell title="费用分摊" value="成团后 AA" icon="balance-pay" is-link to="/split" />
         <van-cell title="增值服务" value="置顶 / 曝光" icon="upgrade" is-link to="/value-added" />
         <van-cell title="转账记录" icon="balance-list-o" is-link to="/transfers" />
-        <van-cell title="我的消息" icon="chat-o" is-link to="/sessions" />
       </van-cell-group>
     </div>
 
@@ -116,31 +128,78 @@
 
     <p class="profile-page__footer">觅搭 · 找搭子，从一场具体的活动开始</p>
 
+    <!-- 更换手机号：验证码发到新号，收到就换绑 -->
+    <van-popup v-model:show="phoneVisible" position="bottom" round :style="{ padding: '18px 16px 22px' }">
+      <div class="phone-pop__title">更换登录手机号</div>
+      <p class="phone-pop__tip">验证码会发到新手机号上，换绑后旧号立即失效，密码不用重设。</p>
+      <van-field
+        v-model="phoneForm.newPhone"
+        label="新手机号"
+        type="tel"
+        maxlength="11"
+        placeholder="11 位手机号"
+        clearable
+      />
+      <van-field
+        v-model="phoneForm.code"
+        label="验证码"
+        type="digit"
+        maxlength="6"
+        placeholder="6 位验证码"
+      >
+        <template #button>
+          <van-button size="small" plain type="primary" :disabled="phoneCountdown > 0 || phoneSending" @click="onSendPhoneCode">
+            {{ phoneCountdown > 0 ? `${phoneCountdown}s 后重发` : '获取验证码' }}
+          </van-button>
+        </template>
+      </van-field>
+      <div class="phone-pop__actions">
+        <van-button block round plain @click="phoneVisible = false">取消</van-button>
+        <van-button block round type="primary" :loading="phoneSubmitting" @click="submitChangePhone">确认更换</van-button>
+      </div>
+    </van-popup>
+
     <TabBar />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import TabBar from '@/components/TabBar.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { useUserStore } from '@/stores/user'
 import { getMembership } from '@/api/membership'
-import { memberDaysLeft, memberStatusText } from '@/constants/membership'
+import { changePhone, sendSmsCode } from '@/api/auth'
+import { memberDaysLeft } from '@/constants/membership'
 import { AUTH_LEVEL, label as enumLabel } from '@/constants/enums'
 
 const router = useRouter()
 const userStore = useUserStore()
 const membership = ref(null)
 
+// 换手机号弹窗
+const phoneVisible = ref(false)
+const phoneSending = ref(false)
+const phoneSubmitting = ref(false)
+const phoneCountdown = ref(0)
+const phoneForm = reactive({ newPhone: '', code: '' })
+const phoneRevealed = ref(false)
+let phoneTimer = null
+
 const profile = computed(() => userStore.profile)
+// 默认只显示 187****5890，点眼睛才显示本人完整号码（后端 phoneFull 只回给自己）
+const phoneText = computed(() => {
+  const masked = profile.value?.phone || ''
+  const full = profile.value?.phoneFull || ''
+  if (phoneRevealed.value && full) return full
+  return masked || '未绑定'
+})
 const selfHomepagePath = computed(() => (userStore.userId ? `/user/${userStore.userId}` : '/profile'))
 const levelText = computed(() => enumLabel(AUTH_LEVEL, userStore.authLevel))
 const levelShort = computed(() => `L${Number(userStore.authLevel || 1)}`)
 const creditText = computed(() => profile.value?.creditScore || '—')
-const memberText = computed(() => memberStatusText(membership.value))
 const isMember = computed(() => (
   Number(membership.value?.status) === 1 && memberDaysLeft(membership.value?.expireAt) > 0
 ))
@@ -188,6 +247,71 @@ function goEdit() {
   router.push('/profile/edit')
 }
 
+function openChangePhone() {
+  phoneForm.newPhone = ''
+  phoneForm.code = ''
+  phoneCountdown.value = 0
+  phoneVisible.value = true
+}
+
+async function onSendPhoneCode() {
+  const phone = String(phoneForm.newPhone || '').trim()
+  if (!/^1[3-9]\d{9}$/.test(phone)) {
+    showToast('先填 11 位手机号')
+    return
+  }
+  phoneSending.value = true
+  try {
+    await sendSmsCode(phone)
+    showToast('验证码已发送')
+    phoneCountdown.value = 60
+    clearInterval(phoneTimer)
+    phoneTimer = setInterval(() => {
+      phoneCountdown.value -= 1
+      if (phoneCountdown.value <= 0) clearInterval(phoneTimer)
+    }, 1000)
+  } catch (e) {
+    // 错误提示由请求层统一处理
+  } finally {
+    phoneSending.value = false
+  }
+}
+
+async function submitChangePhone() {
+  const phone = String(phoneForm.newPhone || '').trim()
+  if (!/^1[3-9]\d{9}$/.test(phone)) {
+    showToast('先填 11 位手机号')
+    return
+  }
+  if (!phoneForm.code) {
+    showToast('先填验证码')
+    return
+  }
+  phoneSubmitting.value = true
+  try {
+    await changePhone({ newPhone: phone, code: phoneForm.code })
+    await userStore.fetchProfile(true)
+    phoneVisible.value = false
+    showToast('手机号已更换')
+  } catch (e) {
+    // 错误提示由请求层统一处理（比如手机号已注册）
+  } finally {
+    phoneSubmitting.value = false
+  }
+}
+
+async function copyUserId() {
+  const id = String(userStore.userId || '')
+  if (!id) return
+  try {
+    await navigator.clipboard.writeText(id)
+    showToast('用户 ID 已复制')
+  } catch (e) {
+    // 非 HTTPS 或浏览器不支持时退回提示，不做假“已复制”
+    showToast(`用户 ID：${id}`)
+  }
+}
+
 async function onSwitchAccount() {
   try {
     await showConfirmDialog({
@@ -199,7 +323,8 @@ async function onSwitchAccount() {
   }
   userStore.logout()
   showToast('已退出当前账号，请登录其他账号')
-  router.replace('/login')
+  // 直接落到用户端登录表单，不要再停在“选择身份”那一页
+  router.replace('/login?role=user')
 }
 
 async function onLogout() {
@@ -210,7 +335,7 @@ async function onLogout() {
   }
   userStore.logout()
   showToast('已退出登录')
-  router.replace('/login')
+  router.replace('/login?role=user')
 }
 
 onMounted(() => {
@@ -358,6 +483,88 @@ onMounted(() => {
 
 .profile-hero__credit-tag {
   cursor: pointer;
+}
+
+.profile-account {
+  margin: 12px 16px 0;
+  padding: 4px 14px;
+  border-radius: var(--mida-radius);
+  background: var(--mida-card);
+  border: 1px solid rgba(31, 35, 41, 0.035);
+  box-shadow: var(--mida-shadow);
+}
+
+.profile-account__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+}
+
+.profile-account__row + .profile-account__row {
+  border-top: 1px solid #f4f5f7;
+}
+
+.profile-account__label {
+  width: 76px;
+  flex: none;
+  font-size: 13px;
+  color: #86909c;
+}
+
+.profile-account__value {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--mida-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-account__value--mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  letter-spacing: 0.3px;
+}
+
+.profile-account__action {
+  flex: none;
+  border: none;
+  background: #fff1e8;
+  color: #e2500f;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.profile-account__eye {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: #86909c;
+  padding: 0 2px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.phone-pop__title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--mida-text);
+}
+
+.phone-pop__tip {
+  margin: 8px 0 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #86909c;
+}
+
+.phone-pop__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
 }
 
 .profile-quick {

@@ -56,34 +56,37 @@ public class MemberOrderServiceImpl implements MemberOrderService {
     @Resource
     private MemberBenefitService memberBenefitService;
     @Resource
+    private MemberPlanService memberPlanService;
+    @Resource
     private MockPayChannel payChannel;
     @Resource
     private ApplicationEventPublisher eventPublisher;
 
     @Override
     public List<PackageItem> listPackages() {
-        return Arrays.stream(MemberPackageEnum.values())
-                .map(p -> new PackageItem(p.getPackageId(), p.getName(), p.getMonths(), p.getPrice(), p.getBenefits()))
+        return memberPlanService.listPlans().stream()
+                .map(p -> new PackageItem(p.packageId(), p.name(), p.months(), p.price(),
+                        MemberPackageEnum.of(p.packageId()).getBenefits()))
                 .toList();
     }
 
     @Override
     public CreateOrderResult createMemberOrder(Long userId, Integer packageId, Integer durationMonth,
                                               String idempotencyKey) {
-        MemberPackageEnum pkg = MemberPackageEnum.of(packageId);
-        if (pkg == null) {
+        MemberPlanService.Plan plan = memberPlanService.get(packageId);
+        if (plan == null) {
             throw exception(PARAM_INVALID);
         }
         if (StrUtil.isBlank(idempotencyKey)) {
             throw exception(PARAM_INVALID);
         }
-        int months = durationMonth == null ? pkg.getMonths() : durationMonth;
+        int months = durationMonth == null ? plan.months() : durationMonth;
         if (months <= 0 || months > 36) {
             throw exception(PARAM_INVALID);
         }
-        // 按时长比例计价，保留两位小数
-        BigDecimal amount = pkg.getPrice().multiply(BigDecimal.valueOf(months))
-                .divide(BigDecimal.valueOf(pkg.getMonths()), 2, RoundingMode.HALF_UP);
+        // 按套餐配置价按时长比例计价，保留两位小数
+        BigDecimal amount = plan.price().multiply(BigDecimal.valueOf(months))
+                .divide(BigDecimal.valueOf(Math.max(plan.months(), 1)), 2, RoundingMode.HALF_UP);
         String orderNo = "M" + digest(userId, idempotencyKey);
         MemberOrderDO existing = memberOrderMapper.selectByNo(orderNo);
         if (existing != null) {
@@ -235,8 +238,9 @@ public class MemberOrderServiceImpl implements MemberOrderService {
         if (active == null) {
             return new MemberStatus(0, null, null, null);
         }
-        MemberPackageEnum pkg = MemberPackageEnum.of(active.getPackageId());
-        return new MemberStatus(1, planId(pkg), pkg == null ? null : pkg.getName(), active.getExpireAt());
+        MemberPlanService.Plan plan = memberPlanService.get(active.getPackageId());
+        return new MemberStatus(1, plan == null ? null : plan.planId(),
+                plan == null ? null : plan.name(), active.getExpireAt());
     }
 
     @Override
@@ -245,24 +249,12 @@ public class MemberOrderServiceImpl implements MemberOrderService {
         Long beforeId = parseCursor(cursor);
         return memberOrderMapper.selectByUser(userId, beforeId, pageSize).stream()
                 .map(o -> {
-                    MemberPackageEnum pkg = MemberPackageEnum.of(o.getPackageId());
+                    MemberPlanService.Plan plan = memberPlanService.get(o.getPackageId());
                     return new OrderItem(o.getOrderId(), o.getOrderNo(), o.getPackageId(),
-                            pkg == null ? null : pkg.getName(), o.getAmount(), o.getStatus(),
+                            plan == null ? null : plan.name(), o.getAmount(), o.getStatus(),
                             o.getPayDeadline(), o.getPaidAt(), o.getCreateTime());
                 })
                 .toList();
-    }
-
-    /** 前端套餐用字符串标识，与 packageId 一一对应 */
-    private String planId(MemberPackageEnum pkg) {
-        if (pkg == null) {
-            return null;
-        }
-        return switch (pkg) {
-            case BASIC -> "monthly";
-            case PRO -> "quarterly";
-            case YEAR -> "annual";
-        };
     }
 
     private Long parseCursor(String cursor) {

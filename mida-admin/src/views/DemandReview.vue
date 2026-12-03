@@ -32,7 +32,10 @@
         <template #default="{ row }"><span class="mono">{{ row.demandId }}</span></template>
       </el-table-column>
       <el-table-column label="发布人" min-width="180">
-        <template #default="{ row }"><span class="mono">{{ row.publisherId }}</span></template>
+        <template #default="{ row }">
+          <div class="nick">{{ row.publisherNickname || '未知用户' }}</div>
+          <div class="mono muted">{{ row.publisherId }}</div>
+        </template>
       </el-table-column>
       <el-table-column label="标题" min-width="220" show-overflow-tooltip>
         <template #default="{ row }">{{ row.title }}</template>
@@ -57,10 +60,12 @@
           <el-tag :type="statusTag(row.status).type" effect="plain">{{ statusTag(row.status).text }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="150" fixed="right">
+      <el-table-column label="操作" width="250" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row)">详情</el-button>
           <el-button link type="warning" :disabled="row.status !== 1" @click="openDetail(row)">审核</el-button>
+          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button link type="danger" @click="removeDemand(row)">删除</el-button>
         </template>
       </el-table-column>
       <template #empty>
@@ -97,7 +102,10 @@
           <template v-if="selected">
             <el-descriptions :column="1" border>
               <el-descriptions-item label="需求 ID"><span class="mono">{{ selected.demandId }}</span></el-descriptions-item>
-              <el-descriptions-item label="发布人"><span class="mono">{{ selected.publisherId }}</span></el-descriptions-item>
+              <el-descriptions-item label="发布人">
+                <span class="nick">{{ selected.publisherNickname || '未知用户' }}</span>
+                <span class="mono muted">（{{ selected.publisherId }}）</span>
+              </el-descriptions-item>
               <el-descriptions-item label="标题">{{ selected.title }}</el-descriptions-item>
               <el-descriptions-item label="活动类型">{{ selected.activityType }}</el-descriptions-item>
               <el-descriptions-item label="开始时间">{{ formatDateTime(selected.startTime) }}</el-descriptions-item>
@@ -124,8 +132,18 @@
             </div>
             <div v-if="selected.status === 1 && confirming" class="review-confirm">
               <div class="review-confirm__text">
-                {{ confirming === 1 ? '通过后需求会进入招募中，并在 A2 广场展示。' : '驳回后需求会直接关闭，不再展示。' }}
+                {{ confirming === 1 ? '通过后需求会进入招募中，并在 A2 广场展示。' : '驳回后需求会直接关闭，不再展示。驳回原因会显示给发布者。' }}
               </div>
+              <el-input
+                v-if="confirming === 2"
+                v-model="auditRemark"
+                type="textarea"
+                :rows="2"
+                maxlength="200"
+                show-word-limit
+                placeholder="驳回原因，例如：活动信息不完整 / 含联系方式引导站外交易"
+                style="margin-top: 10px"
+              />
               <div class="review-confirm__actions">
                 <el-button :disabled="reviewing > 0" @click="confirming = 0">取消</el-button>
                 <el-button
@@ -150,13 +168,79 @@
       </aside>
     </div>
   </teleport>
+
+  <teleport to="body">
+    <div v-if="editVisible" class="modal-mask" @click.self="editVisible = false">
+      <div class="modal-card">
+        <header class="modal-head">
+          <div>
+            <div class="panel-title">编辑需求</div>
+            <div class="panel-desc">运营兜底：改错字、改时间、强制改状态都可以，改完用户端立即生效</div>
+          </div>
+          <button class="side-close" type="button" @click="editVisible = false">×</button>
+        </header>
+
+        <div class="modal-body">
+          <el-form label-position="top">
+            <el-form-item label="需求 ID">
+              <el-input :model-value="editForm.demandId" disabled />
+            </el-form-item>
+            <el-form-item label="标题">
+              <el-input v-model="editForm.title" maxlength="60" show-word-limit />
+            </el-form-item>
+            <el-form-item label="活动地点">
+              <el-input v-model="editForm.locationName" maxlength="60" />
+            </el-form-item>
+            <el-form-item label="开始时间">
+              <el-date-picker
+                v-model="editForm.startTime"
+                type="datetime"
+                value-format="YYYY-MM-DDTHH:mm:ss"
+                style="width: 100%"
+              />
+            </el-form-item>
+            <el-form-item label="结束时间">
+              <el-date-picker
+                v-model="editForm.endTime"
+                type="datetime"
+                value-format="YYYY-MM-DDTHH:mm:ss"
+                style="width: 100%"
+              />
+            </el-form-item>
+            <el-form-item label="需要人数">
+              <el-input-number v-model="editForm.needCount" :min="2" :max="99" style="width: 100%" />
+            </el-form-item>
+            <el-form-item label="状态">
+              <el-select v-model="editForm.status" style="width: 100%">
+                <el-option label="草稿" :value="0" />
+                <el-option label="审核中" :value="1" />
+                <el-option label="招募中" :value="2" />
+                <el-option label="已成团" :value="3" />
+                <el-option label="进行中" :value="4" />
+                <el-option label="已结束" :value="5" />
+                <el-option label="已关闭" :value="6" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="详细说明">
+              <el-input v-model="editForm.description" type="textarea" :rows="3" maxlength="500" show-word-limit />
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <footer class="modal-foot">
+          <el-button @click="editVisible = false">取消</el-button>
+          <el-button type="primary" :loading="savingEdit" @click="submitEdit">保存</el-button>
+        </footer>
+      </div>
+    </div>
+  </teleport>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import { pageDemands, reviewDemand } from '@/api/admin'
+import { pageDemands, reviewDemand, updateDemandByAdmin, deleteDemandByAdmin } from '@/api/admin'
 import { formatDateTime } from '@/utils/format'
 
 const loading = ref(false)
@@ -169,6 +253,7 @@ const statusFilter = ref('1')
 const drawerVisible = ref(false)
 const selected = ref(null)
 const confirming = ref(0)
+const auditRemark = ref('')
 const reviewing = ref(0)
 
 function statusTag(status) {
@@ -223,14 +308,90 @@ function openDetail(row) {
   drawerVisible.value = true
 }
 
+// 运营兜底编辑 / 删除
+const editVisible = ref(false)
+const savingEdit = ref(false)
+const editForm = reactive({
+  demandId: '',
+  title: '',
+  locationName: '',
+  startTime: '',
+  endTime: '',
+  needCount: 2,
+  status: 2,
+  description: ''
+})
+
+function openEdit(row) {
+  editForm.demandId = row.demandId
+  editForm.title = row.title || ''
+  editForm.locationName = row.locationName || ''
+  editForm.startTime = row.startTime || ''
+  editForm.endTime = row.endTime || ''
+  editForm.needCount = row.needCount || 2
+  editForm.status = row.status ?? 2
+  editForm.description = row.description || ''
+  editVisible.value = true
+}
+
+async function submitEdit() {
+  if (!editForm.title.trim()) {
+    ElMessage.warning('标题不能为空')
+    return
+  }
+  savingEdit.value = true
+  try {
+    await updateDemandByAdmin(editForm.demandId, {
+      title: editForm.title.trim(),
+      locationName: editForm.locationName,
+      startTime: editForm.startTime || null,
+      endTime: editForm.endTime || null,
+      needCount: editForm.needCount,
+      status: editForm.status,
+      description: editForm.description
+    })
+    ElMessage.success('已保存')
+    editVisible.value = false
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message || '保存失败')
+  } finally {
+    savingEdit.value = false
+  }
+}
+
+async function removeDemand(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除需求「${row.title}」？删除后广场和详情页都看不到，已报名的搭子会受影响。`,
+      '删除需求',
+      { type: 'warning', confirmButtonText: '删除', confirmButtonClass: 'el-button--danger' }
+    )
+  } catch (e) {
+    return
+  }
+  try {
+    await deleteDemandByAdmin(row.demandId)
+    ElMessage.success('已删除')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message || '删除失败')
+  }
+}
+
 async function review(action) {
   if (!selected.value) return
   const isPass = action === 1
   reviewing.value = action
   try {
-    await reviewDemand({ demandId: selected.value.demandId, action })
+    await reviewDemand({
+      demandId: selected.value.demandId,
+      action,
+      remark: isPass ? '' : auditRemark.value.trim()
+    })
     ElMessage.success(isPass ? '已通过，需求进入招募中' : '已驳回，需求已关闭')
     confirming.value = 0
+    auditRemark.value = ''
     drawerVisible.value = false
     await load()
   } catch (e) {
@@ -244,6 +405,10 @@ onMounted(load)
 </script>
 
 <style scoped>
+.nick {
+  font-weight: 600;
+  color: var(--text);
+}
 .detail-note {
   margin-top: 16px;
   padding: 12px 14px;
