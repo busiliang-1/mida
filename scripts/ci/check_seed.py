@@ -209,8 +209,30 @@ def main():
 
     text = args.sql.read_text(encoding="utf-8")
 
-    # 去掉行注释，避免误匹配
-    text = re.sub(r"^\s*--.*$", "", text, flags=re.MULTILINE)
+    # 去掉注释，避免误匹配。
+    # 必须同时处理「整行注释」和「行尾注释」：
+    #   行尾注释里若含逗号或括号，会让 split_top_level 切错，导致漏行统计。
+    # 注意：不能简单按 -- 切，字符串字面量里可能含 --，所以逐行处理，
+    #   且只在「引号外」遇到 -- 才截断。
+    def _strip_line_comment(line: str) -> str:
+        quote = None
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if quote:
+                if ch == quote:
+                    if i + 1 < len(line) and line[i + 1] == quote:
+                        i += 1
+                    else:
+                        quote = None
+            elif ch in "'\"":
+                quote = ch
+            elif ch == "-" and i + 1 < len(line) and line[i + 1] == "-":
+                return line[:i]
+            i += 1
+        return line
+
+    text = "\n".join(_strip_line_comment(l) for l in text.splitlines())
 
     errors = []
     warn = []
