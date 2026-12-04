@@ -587,9 +587,13 @@ INSERT INTO `user_follow`
   (7504, 1007, 1023, 'seed', '2026-11-25 10:30:00');
 
 INSERT INTO `homepage_config`
-  (config_id, user_id, cover_key, signature, creator, create_time) VALUES
-  (7601, 1007, 'seed/cover/u1007.jpg', '爱运动爱生活', 'seed', '2026-11-22 21:00:00'),
-  (7602, 1023, 'seed/cover/u1023.jpg', '二手好物出清中', 'seed', '2026-11-25 10:00:00');
+  (config_id, user_id, cover_key, signature, modules_json, creator, create_time) VALUES
+  (7601, 1007, 'seed/cover/u1007.jpg', '爱运动爱生活',
+   '[{"key":"posts","name":"我的发布","enabled":true,"order":1},{"key":"goods","name":"我的二手","enabled":true,"order":2},{"key":"collects","name":"我的收藏","enabled":true,"order":3}]',
+   'seed', '2026-11-22 21:00:00'),
+  (7602, 1023, 'seed/cover/u1023.jpg', '二手好物出清中',
+   '[{"key":"goods","name":"我的二手","enabled":true,"order":1},{"key":"posts","name":"我的发布","enabled":true,"order":2}]',
+   'seed', '2026-11-25 10:00:00');
 
 -- =============================================================
 -- 12. M6 风控：举报 4 态 + 风险事件 + 黑名单
