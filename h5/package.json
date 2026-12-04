@@ -1,0 +1,37 @@
+{
+  "name": "mida-h5",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "觅搭用户端 H5（Vue3 + Vite + Vant4）—— 前端乙负责 A2 内容页 + A3 Capacitor 壳",
+  "scripts": {
+    "dev": "vite",
+    "dev:hybrid": "vite --mode hybrid --port 5174",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "cap:add:android": "cap add android",
+    "cap:sync": "cap sync"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "pinia": "^2.2.4",
+    "vant": "^4.9.6",
+    "vue": "^3.5.12",
+    "vue-router": "^4.4.5"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/camera": "^6.0.2",
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/geolocation": "^6.0.1",
+    "@capacitor/push-notifications": "^6.0.3",
+    "@vitejs/plugin-vue": "^5.1.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10",
+    "vitest": "^2.1.4",
+    "vue-tsc": "^2.1.10"
+  }
+}
