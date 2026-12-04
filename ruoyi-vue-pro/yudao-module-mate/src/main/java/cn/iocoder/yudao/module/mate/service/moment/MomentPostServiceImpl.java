@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception0;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.AUTH_LEVEL_INSUFFICIENT;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.IDEMPOTENT_DUPLICATE;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PARAM_INVALID;
@@ -182,7 +183,10 @@ public class MomentPostServiceImpl implements MomentPostService {
                 rows = schoolId == null ? List.of()
                         : momentPostMapper.selectSchoolFeed(schoolId, beforeId, pageSize + 1);
             }
-            default -> throw exception(PARAM_INVALID);
+            // 非法取值报 1001，但要把合法值写在消息里：
+            // 契约里 type 没有枚举，只回"参数校验失败"会让调用方以为是接口没实现（见缺陷 P1-1）
+            default -> throw exception0(PARAM_INVALID.getCode(),
+                    "type 仅支持 recommend/follow/school，当前值：{}", type);
         }
 
         boolean hasMore = rows.size() > pageSize;

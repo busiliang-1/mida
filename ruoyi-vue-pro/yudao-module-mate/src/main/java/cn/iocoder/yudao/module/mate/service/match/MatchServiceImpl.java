@@ -41,6 +41,12 @@ public class MatchServiceImpl implements MatchService {
     private static final int FREE_SWIPE_DAILY_LIMIT = 50;
     /** 前端未带城市时回落到本地默认城市（西昌），与 C 端首启默认一致 */
     private static final String DEFAULT_CITY_CODE = "513401";
+    /**
+     * userId → 最近一次上报的城市码。
+     * GEO 是按城市分 key 存的（{@code geo:online:{cityCode}}），只拿到 userId 无法定位到哪个 key，
+     * 名片算距离时必须先有这张对照表。
+     */
+    private static final String GEO_USER_CITY_KEY = "geo:user:city";
 
     @Resource
     private MateLikeMapper likeMapper;
@@ -60,6 +66,10 @@ public class MatchServiceImpl implements MatchService {
     @Override
     public void reportLocation(Long userId, Double longitude, Double latitude, String cityCode) {
         stringRedisTemplate.opsForGeo().add(geoKey(cityCode), new Point(longitude, latitude), userId.toString());
+        // 记下"这个人在哪个城市的 GEO 里"，否则名片算距离时不知道去哪个 key 找
+        if (StrUtil.isNotBlank(cityCode)) {
+            stringRedisTemplate.opsForHash().put(GEO_USER_CITY_KEY, userId.toString(), cityCode);
+        }
     }
 
     @Override
@@ -113,6 +123,34 @@ public class MatchServiceImpl implements MatchService {
             return list;
         }
         return list.stream().filter(n -> Objects.equals(n.gender(), gender)).toList();
+    }
+
+    @Override
+    public Double distanceKmBetween(Long me, Long target) {
+        if (me == null || target == null || me.equals(target)) {
+            // 自己到自己没有"距离"语义，返回未知，别让名片显示 0m
+            return null;
+        }
+        String myCity = cityOf(me);
+        if (!myCity.equals(cityOf(target))) {
+            // 两人不在同一个城市 GEO key 里，跨 key 算不出真实距离：返回未知，不编一个
+            return null;
+        }
+        Distance distance = stringRedisTemplate.opsForGeo()
+                .distance(geoKey(myCity), me.toString(), target.toString(), Metrics.KILOMETERS);
+        return distance == null ? null : distance.getValue();
+    }
+
+    /**
+     * 取用户所在城市。老数据没写过对照表时按单城市部署的默认城市兜底；
+     * 该用户若不在这个 GEO 里，GEODIST 返回 null，因此兜底不会造出假距离。
+     */
+    private String cityOf(Long userId) {
+        Object city = stringRedisTemplate.opsForHash().get(GEO_USER_CITY_KEY, userId.toString());
+        if (city == null || StrUtil.isBlank(city.toString())) {
+            return DEFAULT_CITY_CODE;
+        }
+        return city.toString();
     }
 
     @Override

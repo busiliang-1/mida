@@ -98,6 +98,31 @@ else                                            →  输出 String
 
 > ⚠️ 规划文档写的是 200/500/2h，**代码是 2000/5000/24h**。以代码为准，待评审会确认。
 
+## 查询参数枚举（缺陷 P1-1 答复）
+
+`openapi.yaml` 由脚本按注解生成，只记录路由 / 鉴权 / 幂等，**不含查询参数**；查询参数取值以本表为准。
+
+| 接口 | 参数 | 合法值 | 缺省 |
+| --- | --- | --- | --- |
+| `GET /api/v1/feeds` | `type` | `recommend` / `follow` / `school` | `recommend` |
+
+- `recommend` 推荐流、`follow` 关注流、`school` 同校流（未做 L3 时返回空列表，不退化推荐）。
+- 其他取值（含 `1` / `2` / `3` / `post` / `demand` / `goods`）返回 `1001`，消息里直接带合法值：
+  `type 仅支持 recommend/follow/school，当前值：xxx`。
+- 运行时 Swagger（`/doc.html`）已通过 `@Parameter` 标注枚举，字段级以 `openapi.full.json` 为准。
+
+## 距离口径（缺陷 P1-3 答复）
+
+| 接口 | 字段 | 说明 |
+| --- | --- | --- |
+| `GET /api/v1/users/{id}/card` | `distanceKm` / `distance` / `distanceTier` | 与"附近的人"同源（Redis GEO） |
+| `GET /api/v1/nearby/users` | `distanceKm` / `distance` | 同上，格式化规则只留一份 |
+
+- `distance` 是展示文案（`251m` / `1.1km`），`distanceKm` 是公里数值，`distanceTier` 是档位。
+- 档位（含边界）：`1km内` → `3km内` → `10km内` → `10km以上`。
+- 任一方未上报定位、或两人不在同一城市：返回 `null`，前端显示"附近"，**不要用 mock 距离顶替**。
+- 定位只存 Redis GEO（`geo:online:{cityCode}`）+ `geo:user:city` 对照表，MySQL 没有坐标列，种子数据灌不出距离。
+
 ## 重新生成契约
 
 ```bash

@@ -31,6 +31,15 @@ public interface MatchService {
      */
     List<NearbyUser> nearbySelf(Long userId, String cityCode, Double radiusKm, Integer gender);
 
+    /**
+     * 两人之间的距离（公里），供名片等单点查询使用。
+     *
+     * <p>与 {@link #nearbySelf} 同源（Redis GEO），保证"附近的人 251m"和"名片 251m"一致。
+     * 任一方未上报定位、或两人不在同一城市 GEO key 下时返回 {@code null}——
+     * 算不出来就说"未知"，不能用前端 mock 顶替成一个假距离。</p>
+     */
+    Double distanceKmBetween(Long me, Long target);
+
     /** 我的搭子：user_low/user_high 任一为我的匹配，按匹配时间倒序游标 */
     List<MatchItem> listMatches(Long userId, String cursor, int size);
 
