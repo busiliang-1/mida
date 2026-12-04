@@ -15,7 +15,10 @@
 #   docker compose -f docker-compose-dev.yml ps
 #
 # 首次启动会自动执行初始化 SQL，按文件名顺序：
-#   01-底座表 → 02-quartz → 03~09 业务表（M1~M7）
+#   01-底座表 → 02-quartz → 03~15 业务表（M1~M12，含 M1 邮箱登录增量）
+#
+# ⚠️ 新增迁移脚本必须同时在这里挂载，否则新库永远缺这一批列/表，
+#    接口报 Unknown column 然后 500。scripts/ci/check_sql_bootstrap.py 会检查这一点。
 
 name: mida-dev
 
@@ -57,38 +60,74 @@ services:
         bind:
           create_host_path: false
       - type: bind
+        source: ../../sql/mate/M1__auth_email_login.sql
+        target: /docker-entrypoint-initdb.d/04-M1__auth_email_login.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ../../sql/mate/M2__match.sql
-        target: /docker-entrypoint-initdb.d/04-M2__match.sql
+        target: /docker-entrypoint-initdb.d/05-M2__match.sql
         read_only: true
         bind:
           create_host_path: false
       - type: bind
         source: ../../sql/mate/M3__im.sql
-        target: /docker-entrypoint-initdb.d/05-M3__im.sql
+        target: /docker-entrypoint-initdb.d/06-M3__im.sql
         read_only: true
         bind:
           create_host_path: false
       - type: bind
         source: ../../sql/mate/M4__trade.sql
-        target: /docker-entrypoint-initdb.d/06-M4__trade.sql
+        target: /docker-entrypoint-initdb.d/07-M4__trade.sql
         read_only: true
         bind:
           create_host_path: false
       - type: bind
         source: ../../sql/mate/M5__moment.sql
-        target: /docker-entrypoint-initdb.d/07-M5__moment.sql
+        target: /docker-entrypoint-initdb.d/08-M5__moment.sql
         read_only: true
         bind:
           create_host_path: false
       - type: bind
         source: ../../sql/mate/M6__risk.sql
-        target: /docker-entrypoint-initdb.d/08-M6__risk.sql
+        target: /docker-entrypoint-initdb.d/09-M6__risk.sql
         read_only: true
         bind:
           create_host_path: false
       - type: bind
         source: ../../sql/mate/M7__goods.sql
-        target: /docker-entrypoint-initdb.d/09-M7__goods.sql
+        target: /docker-entrypoint-initdb.d/10-M7__goods.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../sql/mate/M8__closure.sql
+        target: /docker-entrypoint-initdb.d/11-M8__closure.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../sql/mate/M9__wallet_flow_nullable.sql
+        target: /docker-entrypoint-initdb.d/12-M9__wallet_flow_nullable.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../sql/mate/M10__group_manage.sql
+        target: /docker-entrypoint-initdb.d/13-M10__group_manage.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../sql/mate/M11__credit_log.sql
+        target: /docker-entrypoint-initdb.d/14-M11__credit_log.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../sql/mate/M12__auth_identity_mask.sql
+        target: /docker-entrypoint-initdb.d/15-M12__auth_identity_mask.sql
         read_only: true
         bind:
           create_host_path: false

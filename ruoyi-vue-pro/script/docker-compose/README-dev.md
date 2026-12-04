@@ -28,7 +28,7 @@ docker compose -f docker-compose-dev.yml down -v
 | MySQL | `127.0.0.1:3307`，用户 `root`，**空密码** |
 | 库名 | `ruoyi-vue-pro` |
 | Redis | `127.0.0.1:6379`，无密码 |
-| 表数 | 91 张（底座 59 + 业务 32） |
+| 表数 | 94 张（底座 59 + 业务 35） |
 
 > ⚠️ MySQL 用 **3307** 不是 3306，避免与本机已有实例冲突。
 > 要改回 3306：`MYSQL_PORT=3306 docker compose -f docker-compose-dev.yml up -d`
@@ -38,15 +38,21 @@ docker compose -f docker-compose-dev.yml down -v
 首次启动（数据卷为空）时按文件名顺序自动执行：
 
 ```
-01-ruoyi-vue-pro.sql   底座表（59 张）
-02-quartz.sql         定时任务表
-03-M1__auth.sql       sys_user / auth_record
-04-M2__match.sql      mate_demand / mate_signup / mate_like / mate_match
-05-M3__im.sql         im_session / im_message / im_session_member / im_blacklist / notify_record
-06-M4__trade.sql      wallet_* / trade_split_order / member_* / recon_diff
-07-M5__moment.sql     moment_* / user_follow / homepage_config
-08-M6__risk.sql       risk_report / risk_event / risk_blacklist
-09-M7__goods.sql      goods_item / goods_order / goods_category
+01-ruoyi-vue-pro.sql                底座表（48 张）
+02-quartz.sql                       定时任务表（11 张）
+03-M1__auth.sql                     sys_user / auth_record
+04-M1__auth_email_login.sql         sys_user 邮箱登录增量列
+05-M2__match.sql                    mate_demand / mate_signup / mate_like / mate_match
+06-M3__im.sql                       im_session / im_message / im_session_member / im_blacklist / notify_record
+07-M4__trade.sql                    wallet_* / trade_split_order / member_* / recon_diff
+08-M5__moment.sql                   moment_* / user_follow / homepage_config
+09-M6__risk.sql                     risk_report / risk_event / risk_blacklist
+10-M7__goods.sql                    goods_item / goods_order / goods_category
+11-M8__closure.sql                  密码/支付密码/二手支付/充值单/支付流水（含 goods_item 4 列）
+12-M9__wallet_flow_nullable.sql     wallet_flow.transfer_id 放开可空
+13-M10__group_manage.sql            im_session.name
+14-M11__credit_log.sql              mate_credit_log
+15-M12__auth_identity_mask.sql      auth_record 脱敏姓名/证件号
 ```
 
 **验证表是否建全：**
@@ -54,8 +60,49 @@ docker compose -f docker-compose-dev.yml down -v
 ```bash
 docker exec mida-dev-mysql-1 mysql -u root -N -e \
   "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='ruoyi-vue-pro';"
-# 期望 91
+# 期望 94
 ```
+
+顺带验证"容易漏主的列"是否到位（缺一个就会 500）：
+
+```bash
+docker exec mida-dev-mysql-1 mysql -u root -N -e "
+SELECT 'goods_item', COUNT(*) FROM information_schema.columns
+  WHERE table_schema='ruoyi-vue-pro' AND table_name='goods_item'
+    AND column_name IN ('original_price','item_condition','city_code','view_count')
+UNION ALL
+SELECT 'sys_user_密码列', COUNT(*) FROM information_schema.columns
+  WHERE table_schema='ruoyi-vue-pro' AND table_name='sys_user'
+    AND column_name IN ('password','pay_password','email_hash');"
+# 期望 4 和 3
+```
+
+## 存量数据卷：补迁移（不删数据）
+
+初始化脚本只在**数据卷为空**时执行。如果库是早前建的（比如只跑到 M7），
+新加的迁移不会自动补上，表现就是接口 500 + `Unknown column 'xxx'`。
+
+M1__auth_email_login / M8 / M10 / M12 都已改成可重复执行（先查 `information_schema` 再决定是否 ALTER），
+所以直接把全部增量脚本按顺序重放一遍即可，重复跑不会报 Duplicate column：
+
+```bash
+cd ruoyi-vue-pro/script/docker-compose
+
+for f in ../sql/mate/M1__auth_email_login.sql \
+         ../sql/mate/M8__closure.sql \
+         ../sql/mate/M9__wallet_flow_nullable.sql \
+         ../sql/mate/M10__group_manage.sql \
+         ../sql/mate/M11__credit_log.sql \
+         ../sql/mate/M12__auth_identity_mask.sql; do
+  echo "== $f"
+  docker exec -i mida-dev-mysql-1 mysql -uroot ruoyi-vue-pro < "$f" || exit 1
+done
+```
+
+补完按上面的 `期望 94` 和列检查复核一次。
+
+> 注意：`M1__auth.sql`~`M7__goods.sql` 是纯 `CREATE TABLE IF NOT EXISTS`，重放也安全，
+> 但表结构变更没人回填存量数据，所以只在新库首次初始化时依赖它们。
 
 ## 后端怎么连
 
