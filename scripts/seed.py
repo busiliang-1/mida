@@ -103,7 +103,7 @@ def run_sql(sql: str, container: bool, opts: dict, database: str | None = None):
     db = database if database is not None else opts["db"]
     if container:
         cmd = ["docker", "exec", "-i", CONTAINER, "mysql",
-               "-u", opts["user"], "--default-character-set=utf8mb4"]
+               "-u", opts["user"], "--default-character-set=utf8mb4", "-N"]
         if opts["password"]:
             cmd.append(f"-p{opts['password']}")
         if db:
@@ -112,7 +112,7 @@ def run_sql(sql: str, container: bool, opts: dict, database: str | None = None):
                               encoding="utf-8", errors="replace")
     else:
         cmd = ["mysql", "-h", opts["host"], "-P", str(opts["port"]),
-               "-u", opts["user"], "--default-character-set=utf8mb4"]
+               "-u", opts["user"], "--default-character-set=utf8mb4", "-N"]
         if opts["password"]:
             cmd.append(f"-p{opts['password']}")
         if db:
@@ -191,7 +191,11 @@ def check_counts(container: bool, opts: dict, strict: bool = False) -> int:
         if "\t" not in line:
             continue
         name, cnt = line.split("\t", 1)
-        actual[name.strip()] = int(cnt)
+        name, cnt = name.strip(), cnt.strip()
+        # mysql 客户端可能打表头（如 "sys_user  COUNT(*)"），跳过非数字行
+        if not cnt.isdigit():
+            continue
+        actual[name] = int(cnt)
 
     bad = []
     for t, exp in EXPECTED.items():
