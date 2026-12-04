@@ -68,6 +68,12 @@ if (USE_MOCK) {
 }
 
 instance.interceptors.request.use((config) => {
+  // 统一拦截空 ID：相对路径里出现 //（如 /users//card）说明有参数没填，
+  // 与其让后端返回 401/400，不如在请求层直接拒绝（前端甲建议 6）。
+  const path = config.url ?? ''
+  if (path.includes('//') && !/^[a-z][a-z\d+.-]*:\/\//i.test(path)) {
+    throw new ApiError(1001, '请求路径含空 ID，已拦截')
+  }
   // baseURL 显式留空的请求（接口清单外的文件服务等）按 url 原样发，不再套 /api/v1
   if (config.baseURL === undefined) {
     config.baseURL = getApiBase()
