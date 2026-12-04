@@ -109,6 +109,10 @@ async function onPublish() {
   bottom: 80px;
   box-shadow: 0 4px 12px rgba(255, 107, 53, 0.4);
 }
+/* 悬浮挂售按钮是 fixed，不留白会盖住列表最后一张卡片（测试端 P2-1 同类问题） */
+.page {
+  padding-bottom: 88px;
+}
 .goods-skeleton {
   padding: 10px 12px;
 }

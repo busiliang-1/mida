@@ -13,11 +13,14 @@ export class ApiError extends Error {
 
   constructor(code: number, message: string, traceId?: string) {
     super(message)
-    this.code = code
+    // 实测复核 P1-2：后端未登录返回 HTTP 200 + body.code=401（契约约定 1002）。
+    // 在错误对象层归一为 1002，让 isUnauthorized / 文案 / 后续跳登录判断口径一致，
+    // 与前端甲 request.js 的 status===401 || code===1002 兼容逻辑对齐。
+    this.code = code === 401 ? 1002 : code
     this.traceId = traceId
-    this.isDuplicate = code === 2001
-    this.isAuthInsufficient = code === 1003
-    this.isUnauthorized = code === 1002
+    this.isDuplicate = this.code === 2001
+    this.isAuthInsufficient = this.code === 1003
+    this.isUnauthorized = this.code === 1002
   }
 }
 
