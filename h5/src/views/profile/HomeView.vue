@@ -158,6 +158,7 @@ async function load(): Promise<void> {
   active.value = 'posts'
   try {
     const id = routeId.value
+    if (!id) return // 路由未给出用户 ID：直接落空态，不发 /users//card 这类请求
     if (id === 'me') {
       const profile = await userStore.ensureProfile()
       if (!profile) return // 未登录：finally 关闭 loading，落空态

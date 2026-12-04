@@ -1,5 +1,6 @@
 // M1 用户资料/认证接口（内容页所需最小集 #5–#9）
 import { http } from '@/api/request'
+import { ApiError } from '@/utils/error'
 import type { UserProfile, UserCard } from '@/api/types'
 
 /** #5 提交认证（1实名 L2 / 2学校 L3） */
@@ -36,7 +37,9 @@ export function updateMyProfile(body: {
   return http.put('/users/profile', body)
 }
 
-/** #9 他人名片（脱敏） */
+/** #9 他人名片（脱敏）；空 ID 直接拒绝，避免拼出 /users//card */
 export function getUserCard(id: string): Promise<UserCard> {
-  return http.get(`/users/${id}/card`)
+  const userId = String(id ?? '').trim()
+  if (!userId) return Promise.reject(new ApiError(1001, '用户 ID 不能为空'))
+  return http.get(`/users/${userId}/card`)
 }
