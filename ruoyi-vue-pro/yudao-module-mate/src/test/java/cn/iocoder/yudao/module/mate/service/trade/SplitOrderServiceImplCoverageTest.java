@@ -325,7 +325,7 @@ class SplitOrderServiceImplCoverageTest {
             mockMembers();
 
             ServiceException ex = assertThrows(ServiceException.class,
-                    () -> splitService.confirm(OUTSIDER, SPLIT_ID, true));
+                    () -> splitService.confirm(OUTSIDER, SPLIT_ID, true, "123456"));
             assertEquals(1004, ex.getCode());
         }
 
@@ -335,7 +335,7 @@ class SplitOrderServiceImplCoverageTest {
             when(splitOrderMapper.selectById(SPLIT_ID)).thenReturn(split(3));
             mockMembers();
 
-            Integer status = splitService.confirm(MEMBER_A, SPLIT_ID, true);
+            Integer status = splitService.confirm(MEMBER_A, SPLIT_ID, true, "123456");
 
             assertEquals(3, status);
             verify(transferService, never()).create(anyLong(), any(), anyString());
@@ -347,7 +347,7 @@ class SplitOrderServiceImplCoverageTest {
             when(splitOrderMapper.selectById(SPLIT_ID)).thenReturn(split(4));
             mockMembers();
 
-            Integer status = splitService.confirm(MEMBER_A, SPLIT_ID, true);
+            Integer status = splitService.confirm(MEMBER_A, SPLIT_ID, true, "123456");
 
             assertEquals(4, status);
         }
@@ -359,7 +359,7 @@ class SplitOrderServiceImplCoverageTest {
             mockMembers();
 
             ServiceException ex = assertThrows(ServiceException.class,
-                    () -> splitService.confirm(MEMBER_A, SPLIT_ID, true));
+                    () -> splitService.confirm(MEMBER_A, SPLIT_ID, true, "123456"));
             assertEquals(2002, ex.getCode());
         }
 
@@ -369,7 +369,7 @@ class SplitOrderServiceImplCoverageTest {
             when(splitOrderMapper.selectById(SPLIT_ID)).thenReturn(split(2));
             mockMembers();
 
-            Integer status = splitService.confirm(MEMBER_B, SPLIT_ID, false);
+            Integer status = splitService.confirm(MEMBER_B, SPLIT_ID, false, "123456");
 
             assertEquals(4, status);
             verify(stringRedisTemplate).delete(anyString());
@@ -385,7 +385,7 @@ class SplitOrderServiceImplCoverageTest {
             when(setOperations.members(anyString()))
                     .thenReturn(new HashSet<>(List.of(String.valueOf(MEMBER_A))));
 
-            Integer status = splitService.confirm(MEMBER_A, SPLIT_ID, true);
+            Integer status = splitService.confirm(MEMBER_A, SPLIT_ID, true, "123456");
 
             assertEquals(2, status);
             verify(setOperations).add(anyString(), eq(String.valueOf(MEMBER_A)));
@@ -401,7 +401,7 @@ class SplitOrderServiceImplCoverageTest {
             Set<String> all = new HashSet<>(List.of(String.valueOf(MEMBER_A), String.valueOf(MEMBER_B)));
             when(setOperations.members(anyString())).thenReturn(all);
 
-            Integer status = splitService.confirm(MEMBER_A, SPLIT_ID, true);
+            Integer status = splitService.confirm(MEMBER_A, SPLIT_ID, true, "123456");
 
             assertEquals(3, status);
             // 发起人不付，2 人各拆一笔
@@ -420,7 +420,7 @@ class SplitOrderServiceImplCoverageTest {
                     .thenThrow(new ServiceException(3001, "余额不足"));
 
             assertThrows(ServiceException.class,
-                    () -> splitService.confirm(MEMBER_A, SPLIT_ID, true));
+                    () -> splitService.confirm(MEMBER_A, SPLIT_ID, true, "123456"));
 
             verify(stringRedisTemplate).delete(anyString());
         }
