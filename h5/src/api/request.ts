@@ -39,7 +39,12 @@ function migrateLegacyToken(): void {
 migrateLegacyToken()
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
+  // node（单测）/隐私模式下无 localStorage，返回 null 走未登录分支，不抛异常
+  try {
+    return localStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
 }
 
 export function setToken(token: string): void {
@@ -68,10 +73,13 @@ if (USE_MOCK) {
 }
 
 instance.interceptors.request.use((config) => {
-  // 统一拦截空 ID：相对路径里出现 //（如 /users//card）说明有参数没填，
-  // 与其让后端返回 401/400，不如在请求层直接拒绝（前端甲建议 6）。
+  // 统一拦截空 ID：相对路径里出现 //（如 /users//card）说明有参数没填（前端甲建议 6）。
+  // 核对意见 4：此分支内先判登录态——未登录用户从外链进来应拿到 1002 被送去登录页，
+  // 而不是看到「请求路径含空 ID」；已登录才报 1001。注意只在该分支判断，
+  // 不能对全部请求强制要 token，否则登录/发验证码等公开接口会被拦掉。
   const path = config.url ?? ''
   if (path.includes('//') && !/^[a-z][a-z\d+.-]*:\/\//i.test(path)) {
+    if (!getToken()) throw new ApiError(1002, '请先登录')
     throw new ApiError(1001, '请求路径含空 ID，已拦截')
   }
   // baseURL 显式留空的请求（接口清单外的文件服务等）按 url 原样发，不再套 /api/v1
