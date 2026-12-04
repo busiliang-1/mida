@@ -30,8 +30,21 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 /**
- * M4 转账准入判定表（TC-01 ~ TC-10），Mock 掉 M6 的 RiskService。
+ * M4 转账准入判定表（本地编号 TC-01 ~ TC-10），Mock 掉 M6 的 RiskService。
  *
+ * <p><b>注意编号口径</b>：本类用的是「实现向」编号，与契约
+ * {@code contract/用例/TC-转账准入.md} 的「契约向」编号<b>不完全一致</b>：
+ * <ul>
+ *   <li>本类 TC-01~06 与契约一致</li>
+ *   <li>本类 TC-07「转给自己」→ 契约归入「参数校验」组</li>
+ *   <li>本类 TC-08「幂等重放」→ 契约 TC-10a</li>
+ *   <li>本类 TC-09「撤销」→ 契约 TC-11</li>
+ *   <li>本类 TC-10「到期入账」→ 契约 TC-12</li>
+ * </ul>
+ * 契约向的判定表与边界值断言见 {@link TransferAdmissionContractTest}。
+ *
+ * <p>判定表：
+ * <pre>
  * TC-01 L2 小额低风险 → 即时到账(2)
  * TC-02 L2 中风险 → 待到账(1) + delay_until
  * TC-03 高风险 → 3003
@@ -42,6 +55,7 @@ import static org.mockito.Mockito.when;
  * TC-08 同 Idempotency-Key 重放 → 返回首次单号，不重复扣款
  * TC-09 延迟期撤销 → 3，原路退回
  * TC-10 延迟到期入账 → 2，仅入账一次
+ * </pre>
  */
 @ExtendWith(MockitoExtension.class)
 class TransferServiceImplTest {

@@ -108,7 +108,17 @@ jobs:
       - name: 单元测试
         working-directory: ruoyi-vue-pro
         # 不写 -DskipTests / -Dmaven.test.skip，测试失败即断
-        run: mvn -B -pl $MODULE surefire:test
+        #
+        # 两个 JVM 参数是必需的（已实测）：
+        #   -Djdk.attach.allowAttachSelf=true
+        #   -Dnet.bytebuddy.experimental=true
+        # mockito-inline 靠 ByteBuddy 自附加当前 JVM 来 mock final 类。
+        # 不加这两个参数时，受限环境会报
+        #   "Could not self-attach to current VM"
+        # 导致全部 @Mock 测试假失败。实测加参数后 130/130 通过。
+        run: |
+          mvn -B -pl $MODULE surefire:test \
+            -DargLine="-Djdk.attach.allowAttachSelf=true -Dnet.bytebuddy.experimental=true"
 
       - name: 环境异常提示
         if: failure() && steps.attach.outputs.ok != 'true'
@@ -188,7 +198,23 @@ jobs:
         run: python3 scripts/ci/check_contract.py
 
   # ─────────────────────────────────────────────────────────────
-  # 4. 前置脚本自检（改了脚本本身的语法错误要能被发现）
+  # 4. 种子数据校验
+  # ─────────────────────────────────────────────────────────────
+  seed:
+    name: 种子数据校验
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 静态校验（列数/唯一键/枚举/外键/状态覆盖）
+        run: python3 scripts/ci/check_seed.py
+
+  # ─────────────────────────────────────────────────────────────
+  # 5. 脚本语法检查
   # ─────────────────────────────────────────────────────────────
   scripts:
     name: 脚本语法检查
