@@ -82,9 +82,11 @@ DELETE FROM `sys_user`         WHERE user_id     BETWEEN 1000 AND 1099;
 -- 1. M1 用户与认证：30 个用户，L1 / L2 / L3 全覆盖
 -- =============================================================
 -- 手机号用固定号段 138000010xx
--- phone_hash 用固定 64 位 hex（真实环境由 HMAC-SHA256 生成，
---   种子数据只要保证唯一即可，测试用 phone 登录时由服务端重算）
--- phone_cipher 同理，仅占位
+-- phone_hash 必须是真实 HMAC-SHA256（否则登录查不到用户）：
+--   密钥取 yudao.mate.crypto.key 的默认值 mida-dev-crypto-key-2026
+--   算法：digest = SHA256(key); phone_hash = HMAC_SHA256(digest, phone)
+-- 手机号规则：1380000 + 用户ID后4位（如 1007 -> 13800001007），验证码固定 123456
+-- phone_cipher 仅占位（不影响登录，登录只按 phone_hash 等值查询）
 --
 -- 等级分布：
 --   L1（仅注册）：       1001 ~ 1006   共 6 人
@@ -100,40 +102,40 @@ INSERT INTO `sys_user`
   (user_id, nickname, phone_cipher, phone_hash, avatar_url, gender, school_id, grade,
    auth_level, credit_score, status, creator, create_time) VALUES
   -- ---------- L1：只注册，未实名 ----------
-  (1001, '小明L1',     'seed-cipher-1001', REPEAT('a1', 32), NULL, 1, NULL, NULL, 1, 600, 0, 'seed', '2026-11-01 09:00:00'),
-  (1002, '小红L1',     'seed-cipher-1002', REPEAT('a2', 32), NULL, 2, NULL, NULL, 1, 600, 0, 'seed', '2026-11-01 09:05:00'),
-  (1003, '小刚L1',     'seed-cipher-1003', REPEAT('a3', 32), NULL, 1, NULL, NULL, 1, 600, 0, 'seed', '2026-11-01 09:10:00'),
-  (1004, '被举报L1',   'seed-cipher-1004', REPEAT('a4', 32), NULL, 1, NULL, NULL, 1, 520, 0, 'seed', '2026-11-01 09:15:00'),
-  (1005, '受限L1',     'seed-cipher-1005', REPEAT('a5', 32), NULL, 1, NULL, NULL, 1, 580, 1, 'seed', '2026-11-01 09:20:00'),
-  (1006, '封禁L1',     'seed-cipher-1006', REPEAT('a6', 32), NULL, 1, NULL, NULL, 1, 400, 2, 'seed', '2026-11-01 09:25:00'),
+  (1001, '小明L1', 'seed-cipher-1001', '74d05c1e7469f5e3906d0f5a6b3e2e6cb1b37c6ca354f3af82025700e14a9f36', NULL, 1, NULL, NULL, 1, 600, 0, 'seed', '2026-11-01 09:00:00'),
+  (1002, '小红L1', 'seed-cipher-1002', '880afe7370c36efde003d2d6442a0289c5c7eba99cbb0f40f04b7c3d8ca45953', NULL, 2, NULL, NULL, 1, 600, 0, 'seed', '2026-11-01 09:05:00'),
+  (1003, '小刚L1', 'seed-cipher-1003', 'a9fda7d8322e854f5c724cd792af2f9ba2584199aee72572ce8eda7c98bd7ce3', NULL, 1, NULL, NULL, 1, 600, 0, 'seed', '2026-11-01 09:10:00'),
+  (1004, '被举报L1', 'seed-cipher-1004', '20240b6a545e7d5d10cf54b2c8527a3134446a2940ef5bd78dacf703e7452d6e', NULL, 1, NULL, NULL, 1, 520, 0, 'seed', '2026-11-01 09:15:00'),
+  (1005, '受限L1', 'seed-cipher-1005', '1288445eb0dda8ad6f91527b7bb4759378cda78c168caeda2702a6b83eba63ad', NULL, 1, NULL, NULL, 1, 580, 1, 'seed', '2026-11-01 09:20:00'),
+  (1006, '封禁L1', 'seed-cipher-1006', '34a15055c273400e12613baf7c756f642f3c9d66dbc8ead4c94ba81b327477c6', NULL, 1, NULL, NULL, 1, 400, 2, 'seed', '2026-11-01 09:25:00'),
 
   -- ---------- L2：实名通过 ----------
-  (1007, '张三L2',     'seed-cipher-1007', REPEAT('b1', 32), NULL, 1, NULL, 2023, 2, 620, 0, 'seed', '2026-11-02 10:00:00'),
-  (1008, '李四L2',     'seed-cipher-1008', REPEAT('b2', 32), NULL, 2, NULL, 2023, 2, 615, 0, 'seed', '2026-11-02 10:05:00'),
-  (1009, '王五L2',     'seed-cipher-1009', REPEAT('b3', 32), NULL, 1, NULL, 2022, 2, 630, 0, 'seed', '2026-11-02 10:10:00'),
-  (1010, '赵六L2',     'seed-cipher-1010', REPEAT('b4', 32), NULL, 2, NULL, 2024, 2, 610, 0, 'seed', '2026-11-02 10:15:00'),
-  (1011, '钱七L2',     'seed-cipher-1011', REPEAT('b5', 32), NULL, 1, NULL, 2023, 2, 605, 0, 'seed', '2026-11-02 10:20:00'),
-  (1012, '孙八L2',     'seed-cipher-1012', REPEAT('b6', 32), NULL, 2, NULL, 2022, 2, 640, 0, 'seed', '2026-11-02 10:25:00'),
-  (1013, '周九L2',     'seed-cipher-1013', REPEAT('b7', 32), NULL, 1, NULL, 2024, 2, 600, 0, 'seed', '2026-11-02 10:30:00'),
-  (1014, '吴十L2',     'seed-cipher-1014', REPEAT('b8', 32), NULL, 2, NULL, 2023, 2, 612, 0, 'seed', '2026-11-02 10:35:00'),
-  (1015, '郑十一L2',   'seed-cipher-1015', REPEAT('b9', 32), NULL, 1, NULL, 2022, 2, 625, 0, 'seed', '2026-11-02 10:40:00'),
-  (1016, '王十二L2',   'seed-cipher-1016', REPEAT('ba', 32), NULL, 2, NULL, 2024, 2, 607, 0, 'seed', '2026-11-02 10:45:00'),
-  (1017, '冯十三L2',   'seed-cipher-1017', REPEAT('bb', 32), NULL, 1, NULL, 2023, 2, 618, 0, 'seed', '2026-11-02 10:50:00'),
-  (1018, '陈十四L2',   'seed-cipher-1018', REPEAT('bc', 32), NULL, 2, NULL, 2022, 2, 601, 0, 'seed', '2026-11-02 10:55:00'),
-  (1019, '褚十五L2',   'seed-cipher-1019', REPEAT('bd', 32), NULL, 1, NULL, 2023, 2, 590, 1, 'seed', '2026-11-02 11:00:00'),
-  (1020, '卫十六L2',   'seed-cipher-1020', REPEAT('be', 32), NULL, 2, NULL, 2024, 2, 380, 2, 'seed', '2026-11-02 11:05:00'),
-  (1021, '蒋十七L2',   'seed-cipher-1021', REPEAT('bf', 32), NULL, 1, NULL, 2022, 2, 622, 0, 'seed', '2026-11-02 11:10:00'),
-  (1022, '沈十八L2',   'seed-cipher-1022', REPEAT('c1', 32), NULL, 2, NULL, 2023, 2, 611, 0, 'seed', '2026-11-02 11:15:00'),
+  (1007, '张三L2', 'seed-cipher-1007', '3f7b1b6891f2e206c373f24efc284fa7dd205f1467984699480ddffa2d841df9', NULL, 1, NULL, 2023, 2, 620, 0, 'seed', '2026-11-02 10:00:00'),
+  (1008, '李四L2', 'seed-cipher-1008', '694ab3c6227a15610699eca33bb8c1f70200a94c3609e76453eebd448a7e4649', NULL, 2, NULL, 2023, 2, 615, 0, 'seed', '2026-11-02 10:05:00'),
+  (1009, '王五L2', 'seed-cipher-1009', '3fbd78d1844fff8b1a95d52bd0ea962cfec5f75af5c613d0500cc0ea1443ab2a', NULL, 1, NULL, 2022, 2, 630, 0, 'seed', '2026-11-02 10:10:00'),
+  (1010, '赵六L2', 'seed-cipher-1010', 'aae6ef26d329ce9f9d8232a106cc05b5aa4e8b08fb57be7abcc86066e0169727', NULL, 2, NULL, 2024, 2, 610, 0, 'seed', '2026-11-02 10:15:00'),
+  (1011, '钱七L2', 'seed-cipher-1011', '6b2926485952ccc6fceac88ef0000fd950a5510507cb53f67e85de4a69c5f578', NULL, 1, NULL, 2023, 2, 605, 0, 'seed', '2026-11-02 10:20:00'),
+  (1012, '孙八L2', 'seed-cipher-1012', 'a4f98d84ae3160eaf495f76c54da2bd7e57bde6ef7462d4e6d5edc48c747f928', NULL, 2, NULL, 2022, 2, 640, 0, 'seed', '2026-11-02 10:25:00'),
+  (1013, '周九L2', 'seed-cipher-1013', 'd3ed97f5882c4a1b47418dec59f985427abd09872799590be9c4c27db345391a', NULL, 1, NULL, 2024, 2, 600, 0, 'seed', '2026-11-02 10:30:00'),
+  (1014, '吴十L2', 'seed-cipher-1014', '44d208c44889f50659bbaf2fd9b5d66ab8977a4904f22fc1592e8ddea8a45234', NULL, 2, NULL, 2023, 2, 612, 0, 'seed', '2026-11-02 10:35:00'),
+  (1015, '郑十一L2', 'seed-cipher-1015', '899df98fa22ebb19121fde79d5c952ff9ae748393a8e20515dea994a390e1112', NULL, 1, NULL, 2022, 2, 625, 0, 'seed', '2026-11-02 10:40:00'),
+  (1016, '王十二L2', 'seed-cipher-1016', '1674e2fb287f6b751a62db90085d3fdff3fb60194911573cd80ffdd441be92df', NULL, 2, NULL, 2024, 2, 607, 0, 'seed', '2026-11-02 10:45:00'),
+  (1017, '冯十三L2', 'seed-cipher-1017', 'c3023cb8e23062542235379c66975fc73b5643ca7de498e836eab0dd9625bd51', NULL, 1, NULL, 2023, 2, 618, 0, 'seed', '2026-11-02 10:50:00'),
+  (1018, '陈十四L2', 'seed-cipher-1018', '0262ec334bb6d4ea83749460017f1c3b817332ea96c3a6aea6f70101c5bf618b', NULL, 2, NULL, 2022, 2, 601, 0, 'seed', '2026-11-02 10:55:00'),
+  (1019, '褚十五L2', 'seed-cipher-1019', '204eb00d6101fc77a137f4bed3a3bbb9cbdea85ee93b2bdf4fe4e069133c0257', NULL, 1, NULL, 2023, 2, 590, 1, 'seed', '2026-11-02 11:00:00'),
+  (1020, '卫十六L2', 'seed-cipher-1020', 'fcb71df2b19adc774acb0bb2279622b6bb59b0bda5f8a241ad8769311b814a22', NULL, 2, NULL, 2024, 2, 380, 2, 'seed', '2026-11-02 11:05:00'),
+  (1021, '蒋十七L2', 'seed-cipher-1021', '28a61fcb2790c8d0c24ae2e8f120849a92a3bdc33204452e49761b7d4761f3c9', NULL, 1, NULL, 2022, 2, 622, 0, 'seed', '2026-11-02 11:10:00'),
+  (1022, '沈十八L2', 'seed-cipher-1022', '15e5938f9c3a1af77b2f21f47cd57ddb59ae386df9fa315fd8cb59f682f2c98c', NULL, 2, NULL, 2023, 2, 611, 0, 'seed', '2026-11-02 11:15:00'),
 
   -- ---------- L3：学校认证通过（可挂售二手）----------
-  (1023, '韩十九L3',   'seed-cipher-1023', REPEAT('c2', 32), NULL, 1, 1001, 2022, 3, 660, 0, 'seed', '2026-11-03 09:00:00'),
-  (1024, '杨二十L3',   'seed-cipher-1024', REPEAT('c3', 32), NULL, 2, 1001, 2023, 3, 655, 0, 'seed', '2026-11-03 09:05:00'),
-  (1025, '朱二一L3',   'seed-cipher-1025', REPEAT('c4', 32), NULL, 1, 1001, 2024, 3, 650, 0, 'seed', '2026-11-03 09:10:00'),
-  (1026, '秦二二L3',   'seed-cipher-1026', REPEAT('c5', 32), NULL, 2, 1002, 2022, 3, 645, 0, 'seed', '2026-11-03 09:15:00'),
-  (1027, '尤二三L3',   'seed-cipher-1027', REPEAT('c6', 32), NULL, 1, 1002, 2023, 3, 670, 0, 'seed', '2026-11-03 09:20:00'),
-  (1028, '许二四L3',   'seed-cipher-1028', REPEAT('c7', 32), NULL, 2, 1002, 2024, 3, 635, 0, 'seed', '2026-11-03 09:25:00'),
-  (1029, '何二五L3',   'seed-cipher-1029', REPEAT('c8', 32), NULL, 1, 1001, 2022, 3, 680, 0, 'seed', '2026-11-03 09:30:00'),
-  (1030, '吕二六L3',   'seed-cipher-1030', REPEAT('c9', 32), NULL, 2, 1002, 2023, 3, 640, 0, 'seed', '2026-11-03 09:35:00');
+  (1023, '韩十九L3', 'seed-cipher-1023', '3a8be52d0b2bf4d0567990ab3331ad6b052bf758da4654dee52d48fcaef737c2', NULL, 1, 1001, 2022, 3, 660, 0, 'seed', '2026-11-03 09:00:00'),
+  (1024, '杨二十L3', 'seed-cipher-1024', 'e21968f54db936bbc3e8a96b230b02fc20c9198fbd04a31e170bc9a418150fdb', NULL, 2, 1001, 2023, 3, 655, 0, 'seed', '2026-11-03 09:05:00'),
+  (1025, '朱二一L3', 'seed-cipher-1025', '28a51fea530afab865aa3ac13bdfb66cc5f05160527e7383f46d40110588675a', NULL, 1, 1001, 2024, 3, 650, 0, 'seed', '2026-11-03 09:10:00'),
+  (1026, '秦二二L3', 'seed-cipher-1026', 'ed6a54b57fbac57e0fb059179c8064edb7f9d84b8da2bce03de1269f58e97d23', NULL, 2, 1002, 2022, 3, 645, 0, 'seed', '2026-11-03 09:15:00'),
+  (1027, '尤二三L3', 'seed-cipher-1027', 'f7651b28bb14d7a3b657089aab4430fdeb636c847d1f9e4805c6e618e753ae60', NULL, 1, 1002, 2023, 3, 670, 0, 'seed', '2026-11-03 09:20:00'),
+  (1028, '许二四L3', 'seed-cipher-1028', '1912ff944bcc08dce45594e3e29fb4b6a3db8c99dba933860cf09fbb2a6c2dac', NULL, 2, 1002, 2024, 3, 635, 0, 'seed', '2026-11-03 09:25:00'),
+  (1029, '何二五L3', 'seed-cipher-1029', '131a387930c04f20abefdeae0769debcb9aa6121b71d94ad75fe150d4ddaad7e', NULL, 1, 1001, 2022, 3, 680, 0, 'seed', '2026-11-03 09:30:00'),
+  (1030, '吕二六L3', 'seed-cipher-1030', '90b1d52087be3c4a5f915afba2f47c6aad50cda3aed3be56ba9db97c6e8a71f3', NULL, 2, 1002, 2023, 3, 640, 0, 'seed', '2026-11-03 09:35:00');
 
 -- =============================================================
 -- 2. 认证记录：覆盖 verify_result 1通过 / 2不通过 / 3待人工
