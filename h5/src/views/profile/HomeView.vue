@@ -92,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showSuccessToast } from 'vant'
 import FeedCard from '@/components/FeedCard.vue'
@@ -102,13 +102,15 @@ import { getUserCard } from '@/api/modules/user'
 import { useUserStore } from '@/stores/user'
 import type { HomepageData, UserProfile } from '@/api/types'
 import { toastError } from '@/utils/error'
+import { normalizeHomepageData, resolveHomepageModules } from '@/utils/homepage'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
-const routeId = String(route.params.id ?? '')
-const isSelf = computed(() => routeId === 'me')
+// /user/me 是独立静态路由，没有 params.id；按路径判定本人，避免误走他人主页分支
+const routeId = computed(() => String(route.params.id ?? (route.path === '/user/me' ? 'me' : '')))
+const isSelf = computed(() => routeId.value === 'me')
 // 自检页仅 dev/test 可见，与 router 的环境判断保持一致
 const showBridgeCheck = import.meta.env.DEV || import.meta.env.MODE === 'test'
 
@@ -130,34 +132,52 @@ const distance = ref('')
 const selfProfile = ref<UserProfile | null>(null)
 
 const initial = computed(() => (nickname.value || '用').slice(0, 1))
-const signature = computed(() => data.value.config.signature ?? selfProfile.value?.signature ?? '')
+const signature = computed(() => data.value.config?.signature ?? selfProfile.value?.signature ?? '')
 const metaLine = computed(() => [schoolName.value, distance.value].filter(Boolean).join(' · '))
 
-/** #56 的 modules_json：缺省视为全部开启，显式 false 才隐藏 */
-const showPosts = computed(() => data.value.config.modulesJson?.posts !== false)
-const showGoods = computed(() => data.value.config.modulesJson?.goods !== false)
+/** #56 的 modulesJson：兼容后端默认 {modules,order} 与前端布尔对象两种结构 */
+const modules = computed(() => resolveHomepageModules(data.value.config?.modulesJson))
+const showPosts = computed(() => modules.value.posts)
+const showGoods = computed(() => modules.value.goods)
 
-onMounted(async () => {
+// 路由复用同一组件时 onMounted 不会重跑：监听 id 变化，清空旧状态后重新加载。
+let loadEpoch = 0
+async function load(): Promise<void> {
+  const epoch = ++loadEpoch
+  loading.value = true
+  loaded.value = false
+  data.value = normalizeHomepageData(null)
+  targetId.value = ''
+  nickname.value = ''
+  avatar.value = ''
+  authLevel.value = 0
+  schoolName.value = ''
+  distance.value = ''
+  selfProfile.value = null
+  followed.value = false
+  active.value = 'posts'
   try {
-    if (isSelf.value) {
+    const id = routeId.value
+    if (id === 'me') {
       const profile = await userStore.ensureProfile()
-      if (!profile) return // 未登录：落到空态，不硬报错
+      if (!profile) return // 未登录：finally 关闭 loading，落空态
+      if (epoch !== loadEpoch) return
       selfProfile.value = profile
       targetId.value = profile.userId
       nickname.value = profile.nickname
       avatar.value = profile.avatarUrl ?? ''
       authLevel.value = profile.authLevel
-      data.value = await getHomepage(profile.userId)
+      data.value = normalizeHomepageData(await getHomepage(profile.userId))
       loaded.value = true
       return
     }
 
     // 他人主页：#56 只返回 config/posts/goods，昵称/等级/学校取自 #9 名片
-    targetId.value = routeId
     const [cardRes, homeRes] = await Promise.allSettled([
-      getUserCard(routeId),
-      getHomepage(routeId),
+      getUserCard(id),
+      getHomepage(id),
     ])
+    if (epoch !== loadEpoch) return
     if (cardRes.status === 'fulfilled') {
       const card = cardRes.value
       nickname.value = card.nickname
@@ -167,22 +187,28 @@ onMounted(async () => {
       avatar.value = card.avatarUrl ?? ''
     } else {
       // 名片需 L2，等级不够时降级展示，不阻断主页渲染
-      nickname.value = `用户 ${routeId.slice(-4)}`
+      nickname.value = `用户 ${id.slice(-4)}`
     }
     if (homeRes.status === 'fulfilled') {
-      data.value = homeRes.value
-      loaded.value = true
+      data.value = normalizeHomepageData(homeRes.value)
     } else {
-      throw homeRes.reason
+      // 主页数据失败也保留名片信息与空模块，不再卡在加载中
+      toastError(homeRes.reason)
+      data.value = normalizeHomepageData(null)
     }
+    targetId.value = id
+    loaded.value = true
   } catch (e) {
-    toastError(e)
+    if (epoch === loadEpoch) toastError(e)
   } finally {
+    if (epoch !== loadEpoch) return
     loading.value = false
     // 发布模块被关掉时，默认落到「二手」tab，避免空白页
     if (!showPosts.value && showGoods.value) active.value = 'goods'
   }
-})
+}
+
+watch(routeId, () => { void load() }, { immediate: true })
 
 async function onFollow() {
   if (!targetId.value) return

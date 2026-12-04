@@ -98,17 +98,16 @@ export interface GoodsDetail {
   }
 }
 
+/** 与后端 OrderVO 一致：列表本身不含商品标题/封面，需按 goodsId 补查商品详情 */
 export interface GoodsOrder {
   orderId: string
   orderNo: string
   goodsId: string
-  goodsTitle: string
-  cover: string
-  price: string
   buyerId: string
   sellerId: string
+  amount: string
   status: number
-  createdAt: string
+  createTime: string
 }
 
 /** 会员套餐 */

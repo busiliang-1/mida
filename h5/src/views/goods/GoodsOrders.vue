@@ -9,10 +9,16 @@
 
     <div class="order-list">
       <div v-for="o in list" :key="o.orderId" class="order-card mida-card" @click="openGoods(o.goodsId)">
-        <van-image :src="o.cover" fit="cover" class="order-card__cover" />
+        <van-image
+          v-if="goodsInfo(o.goodsId).cover"
+          :src="goodsInfo(o.goodsId).cover"
+          fit="cover"
+          class="order-card__cover"
+        />
+        <div v-else class="order-card__cover order-card__cover--empty">暂无实拍图</div>
         <div class="order-card__body">
-          <div class="order-card__title">{{ o.goodsTitle }}</div>
-          <div class="order-card__price">¥{{ o.price }}</div>
+          <div class="order-card__title">{{ goodsInfo(o.goodsId).title || `商品 ${o.goodsId}` }}</div>
+          <div class="order-card__price">¥{{ goodsInfo(o.goodsId).price || o.amount }}</div>
           <div class="order-card__meta">
             <van-tag plain>{{ statusText(o.status) }}</van-tag>
             <van-button
@@ -40,10 +46,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showSuccessToast } from 'vant'
-import { getGoodsOrders, confirmGoodsOrder } from '@/api/modules/goods'
+import { getGoodsOrders, confirmGoodsOrder, getGoodsDetail } from '@/api/modules/goods'
 import { useCursorList } from '@/composables/useCursorList'
 import type { GoodsOrder } from '@/api/types'
 import { toastError } from '@/utils/error'
@@ -60,6 +66,35 @@ function statusText(status: number): string {
   const m: Record<number, string> = { 0: '待确认', 1: '已完成', 2: '已取消' }
   return m[status] ?? '待确认'
 }
+
+// 后端 OrderVO 不含商品标题/封面：按 goodsId 补查详情，按 id 缓存避免重复请求。
+// 查询失败时落空结果，不再反复打接口；价格回退到订单的 amount。
+interface GoodsBrief { title: string; cover: string; price: string }
+const goodsBriefs = ref<Record<string, GoodsBrief>>({})
+const requested = new Set<string>()
+
+function goodsInfo(id: string): GoodsBrief {
+  return goodsBriefs.value[id] ?? { title: '', cover: '', price: '' }
+}
+
+watch(list, async (rows) => {
+  const ids = Array.from(new Set(rows.map((o) => String(o.goodsId)).filter(Boolean)))
+    .filter((id) => !requested.has(id))
+  ids.forEach((id) => requested.add(id))
+  await Promise.all(ids.map(async (id) => {
+    try {
+      const detail = await getGoodsDetail(id)
+      const goods = detail?.goods
+      goodsBriefs.value[id] = {
+        title: String(goods?.title ?? ''),
+        cover: String(goods?.cover ?? ''),
+        price: String(goods?.price ?? ''),
+      }
+    } catch {
+      goodsBriefs.value[id] = { title: '', cover: '', price: '' }
+    }
+  }))
+})
 
 function onRoleChange() {
   reset()
@@ -110,6 +145,14 @@ async function onConfirm(o: GoodsOrder) {
   height: 80px;
   border-radius: 8px;
   flex-shrink: 0;
+}
+.order-card__cover--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #ff9a76, #ffd0b5);
+  color: #fff;
+  font-size: 11px;
 }
 .order-card__body {
   flex: 1;

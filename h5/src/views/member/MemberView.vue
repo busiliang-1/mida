@@ -66,8 +66,8 @@ onMounted(async () => {
   try {
     await userStore.loadProfile()
     const res = await getMemberPackages()
-    packages.value = res.list
-    if (res.list.length) selected.value = res.list[0]
+    packages.value = res
+    if (res.length) selected.value = res[0]
   } catch (e) {
     toastError(e)
   }

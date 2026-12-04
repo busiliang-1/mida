@@ -1,30 +1,38 @@
+// 与后端 MemberPackageEnum 对齐：packageId 1/2/3、名称/价格/月数一律以后端为准。
+// planId/days/originalPrice 仅用于前端甲 Mock 种子的内部状态流转，不提交给后端。
 export const MEMBER_PLANS = [
   {
     planId: 'monthly',
-    name: '月卡',
+    packageId: 1,
+    name: '基础会员',
     days: 30,
-    price: 18,
-    originalPrice: 25,
-    unit: '约 0.60 元/天',
+    months: 1,
+    price: 9.9,
+    originalPrice: 9.9,
+    unit: '约 0.33 元/天',
     tag: ''
   },
   {
     planId: 'quarterly',
-    name: '季卡',
+    packageId: 2,
+    name: '进阶会员',
     days: 90,
-    price: 48,
-    originalPrice: 75,
-    unit: '约 0.53 元/天',
+    months: 3,
+    price: 25.9,
+    originalPrice: 25.9,
+    unit: '约 0.29 元/天',
     tag: '最受欢迎'
   },
   {
     planId: 'annual',
-    name: '年卡',
+    packageId: 3,
+    name: '年度会员',
     days: 365,
-    price: 168,
-    originalPrice: 300,
-    unit: '约 0.46 元/天',
-    tag: '省 132 元'
+    months: 12,
+    price: 88,
+    originalPrice: 88,
+    unit: '约 0.24 元/天',
+    tag: ''
   }
 ]
 

@@ -2,6 +2,7 @@
 // 业务代码与接口层完全不感知 Mock；关掉 VITE_MOCK 即回到真实接口。
 import { handleMock } from './handler'
 import { MEMBER_PLANS } from '@/constants/membership'
+import { toBenefitTexts } from '@/utils/memberPackage'
 
 type AnyObj = Record<string, any>
 
@@ -10,6 +11,14 @@ const PATH_ALIAS: Record<string, string> = {
   '/member-packages': '/membership',
   '/member-orders': '/membership/orders',
   '/value-added-orders': '/payments',
+}
+
+function parseBody(config: AnyObj): AnyObj {
+  let body = config.data ?? config.body
+  if (typeof body === 'string' && body) {
+    try { body = JSON.parse(body) } catch { body = {} }
+  }
+  return body && typeof body === 'object' ? body : {}
 }
 
 function aliasUrl(url: string): string {
@@ -93,27 +102,30 @@ function toGoodsItem(item: AnyObj): AnyObj {
   }
 }
 
-/** 前端甲会员套餐 → 我方 MemberPackage */
+/** 后端 PackageVO / 前端甲 Mock 套餐 → 我方 MemberPackage（packageId 统一为整数） */
 function toPackage(item: AnyObj): AnyObj {
   const days = Number(item.days || 30)
   return {
-    packageId: String(item.planId || 'monthly'),
+    packageId: Number(item.packageId ?? MEMBER_PLANS.find((p: AnyObj) => p.planId === item.planId)?.packageId ?? 1),
     name: item.name || '',
-    durationMonth: Math.round(days / 30),
+    durationMonth: Number(item.months ?? item.durationMonth ?? Math.round(days / 30)),
     price: String(item.price ?? '0'),
-    benefits: item.benefits || [],
+    benefits: toBenefitTexts(item.benefits),
   }
 }
 
-/** 前端甲 goodsOrder → 我方订单（status: 他 2待付/4待收/5完成 → 我 0待确认/1完成/2取消） */
+/** 前端甲 goodsOrder → 后端 OrderVO 字段（不含标题/封面，前端按 goodsId 补查商品详情） */
 function toOrder(item: AnyObj): AnyObj {
   const raw = Number((item as AnyObj).rawStatus ?? item.status ?? 0)
   return {
     orderId: String(item.orderId || ''),
+    orderNo: String(item.orderNo || ''),
     goodsId: String(item.goodsId || item.itemId || ''),
-    role: Number(item.role || 1),
+    buyerId: String(item.buyerId || ''),
+    sellerId: String(item.sellerId || ''),
+    amount: String(item.amount ?? item.price ?? '0'),
     status: raw === 0 ? 0 : raw === 1 ? 1 : 2,
-    createdAt: toDateTime(item.createdAt || item.createTime),
+    createTime: toDateTime(item.createTime || item.createdAt),
   }
 }
 
@@ -145,9 +157,16 @@ function adaptResponse(data: AnyObj, method: string, originalUrl: string): AnyOb
     } else if (url === '/goods-orders' && d?.list) {
       d = { ...d, list: d.list.map(toOrder) }
     } else if (url === '/membership') {
-      // 前端甲的 /membership 返回会员状态，套餐来自常量 MEMBER_PLANS；
-      // 我方 getMemberPackages 期待 {list}，这里从常量注入。
+      // 前端甲的 /membership 返回会员状态；套餐按后端 MemberPackageEnum
+      // 从常量注入 {list}（getMemberPackages 同时兼容数组与 {list}）。
       d = { list: MEMBER_PLANS.map(toPackage) }
+    } else if (url === '/member-orders' && method === 'POST' && d?.order) {
+      // 前端甲下单返回 {order,membership}，我方 #44 只要订单三字段
+      d = {
+        orderNo: d.order.orderNo,
+        amount: String(d.order.amount ?? '0'),
+        status: Number(d.order.status ?? 0),
+      }
     } else if (url === '/users/profile' && d) {
       d = { ...d, signature: d.signature || '', authLevel: Number(d.authLevel || 1) }
     } else if (/^\/users\/[^/]+\/homepage$/.test(url) && d) {
@@ -180,6 +199,19 @@ export function handleMockBridged(config: AnyObj): AnyObj {
   // 套餐列表：前端甲从常量读取、没有对应接口，直接在适配层伪造响应
   if (clean === '/member-packages') {
     return { code: 0, data: { list: MEMBER_PLANS.map(toPackage) }, msg: '' }
+  }
+
+  // 会员下单：我方按后端口径传整数 packageId，Mock 内部仍用 planId 找套餐
+  if (clean === '/member-orders' && method === 'POST') {
+    const body = parseBody(config)
+    const plan = MEMBER_PLANS.find((p: AnyObj) => Number(p.packageId) === Number(body.packageId))
+      ?? MEMBER_PLANS[0]
+    const envelope = handleMock({
+      ...config,
+      url: '/membership/orders',
+      data: { ...body, planId: plan.planId },
+    })
+    return adaptResponse(envelope, method, originalUrl)
   }
 
   const url = aliasUrl(originalUrl)
