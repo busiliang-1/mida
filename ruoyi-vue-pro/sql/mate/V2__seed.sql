@@ -645,18 +645,18 @@ INSERT INTO `goods_category` (category_id, name, sort_no) VALUES
 INSERT INTO `goods_item`
   (goods_id, seller_id, title, category, price, description, images, status, version,
    creator, create_time) VALUES
-  (8001, 1023, '高数教材 第七版',  '教材', 25.00, '九成新，无笔记',       '["seed/2026/11/g8001-1.jpg"]', 0, 0, 'seed', '2026-11-25 10:00:00'),
-  (8002, 1024, '机械键盘 87键',    '数码', 180.00,'青轴，用了一学期',     '["seed/2026/11/g8002-1.jpg","seed/2026/11/g8002-2.jpg"]', 0, 0, 'seed', '2026-11-25 11:00:00'),
-  (8003, 1025, '冬季外套 L码',     '生活', 80.00, '穿过两次',             '["seed/2026/11/g8003-1.jpg"]', 0, 0, 'seed', '2026-11-26 09:00:00'),
-  (8004, 1026, '台灯',            '其他', 30.00, '功能正常',             '["seed/2026/11/g8004-1.jpg"]', 0, 0, 'seed', '2026-11-26 10:00:00'),
+  (8001, 1023, '高数教材 第七版',  '教材', 25.00, '九成新，无笔记',       '["data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzRhOTBkOSIvPjx0ZXh0IHg9IjIwMCIgeT0iMjAwIiBmb250LXNpemU9IjUyIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0iY2VudHJhbCIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuaVmeadkDwvdGV4dD48L3N2Zz4="]', 0, 0, 'seed', '2026-11-25 10:00:00'),
+  (8002, 1024, '机械键盘 87键',    '数码', 180.00,'青轴，用了一学期',     '["data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzdiNjhlZSIvPjx0ZXh0IHg9IjIwMCIgeT0iMjAwIiBmb250LXNpemU9IjUyIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0iY2VudHJhbCIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPumUruebmDwvdGV4dD48L3N2Zz4="]', 0, 0, 'seed', '2026-11-25 11:00:00'),
+  (8003, 1025, '冬季外套 L码',     '生活', 80.00, '穿过两次',             '["data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iI2ZmOGM0MiIvPjx0ZXh0IHg9IjIwMCIgeT0iMjAwIiBmb250LXNpemU9IjUyIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0iY2VudHJhbCIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuWkluWllzwvdGV4dD48L3N2Zz4="]', 0, 0, 'seed', '2026-11-26 09:00:00'),
+  (8004, 1026, '台灯',            '其他', 30.00, '功能正常',             '["data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iI2Y1YTYyMyIvPjx0ZXh0IHg9IjIwMCIgeT0iMjAwIiBmb250LXNpemU9IjUyIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0iY2VudHJhbCIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuWPsOeBrzwvdGV4dD48L3N2Zz4="]', 0, 0, 'seed', '2026-11-26 10:00:00'),
   -- 已锁定（有人下单待确认）
-  (8005, 1027, 'iPad 保护壳',      '数码', 45.00, '全新未拆',             '["seed/2026/11/g8005-1.jpg"]', 1, 1, 'seed', '2026-11-27 09:00:00'),
+  (8005, 1027, 'iPad 保护壳',      '数码', 45.00, '全新未拆',             '["data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzUwYzg3OCIvPjx0ZXh0IHg9IjIwMCIgeT0iMjAwIiBmb250LXNpemU9IjUyIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0iY2VudHJhbCIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuS/neaKpOWjszwvdGV4dD48L3N2Zz4="]', 1, 1, 'seed', '2026-11-27 09:00:00'),
   -- 已完成
-  (8006, 1028, '大学英语词汇书',   '教材', 15.00, '有少量笔记',           '["seed/2026/11/g8006-1.jpg"]', 2, 2, 'seed', '2026-11-24 10:00:00'),
+  (8006, 1028, '大学英语词汇书',   '教材', 15.00, '有少量笔记',           '["data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzRhOTBkOSIvPjx0ZXh0IHg9IjIwMCIgeT0iMjAwIiBmb250LXNpemU9IjUyIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0iY2VudHJhbCIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuivjeaxh+S5pjwvdGV4dD48L3N2Zz4="]', 2, 2, 'seed', '2026-11-24 10:00:00'),
   -- 已下架
-  (8007, 1029, '旧耳机',          '数码', 20.00, '已卖出',               '["seed/2026/11/g8007-1.jpg"]', 3, 1, 'seed', '2026-11-23 10:00:00'),
+  (8007, 1029, '旧耳机',          '数码', 20.00, '已卖出',               '["data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iIzliNTliNiIvPjx0ZXh0IHg9IjIwMCIgeT0iMjAwIiBmb250LXNpemU9IjUyIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0iY2VudHJhbCIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuiAs+acujwvdGV4dD48L3N2Zz4="]', 3, 1, 'seed', '2026-11-23 10:00:00'),
   -- 在售（待审，用于测敏感词挂售被拒的对照）
-  (8008, 1030, '体育用品一批',     '其他', 60.00, '低价出',               '["seed/2026/11/g8008-1.jpg"]', 0, 0, 'seed', '2026-11-28 09:00:00');
+  (8008, 1030, '体育用品一批',     '其他', 60.00, '低价出',               '["data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj48cmVjdCB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgZmlsbD0iI2U3NGMzYyIvPjx0ZXh0IHg9IjIwMCIgeT0iMjAwIiBmb250LXNpemU9IjUyIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0iY2VudHJhbCIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuS9k+iCsjwvdGV4dD48L3N2Zz4="]', 0, 0, 'seed', '2026-11-28 09:00:00');
 
 -- goods_order.status: 0待确认 1已完成 2已取消
 INSERT INTO `goods_order`
