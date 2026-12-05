@@ -61,13 +61,13 @@ public class AppMomentPostController {
     }
 
     @Schema(name = "MomentPostVO")
-    public record PostVO(Long postId, Long userId, String nickname, String avatarUrl, String content,
+    public record PostVO(Long postId, @Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, String content,
                          Integer topicId, List<String> images, Integer auditStatus, Integer publishStatus,
                          Integer visibleScope, Long likeCount, Long commentCount, Long collectCount,
                          Boolean liked, Boolean collected, LocalDateTime createTime) {
     }
 
-    public record CommentVO(Long commentId, Long userId, String nickname, String content, Long parentId,
+    public record CommentVO(Long commentId, @Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String content, Long parentId,
                             Integer auditStatus, LocalDateTime createTime) {
     }
 

@@ -47,3 +47,6 @@ __pycache__/
 
 # 本地测试报告（scripts/report.py 生成的静态页面）
 reports/
+
+# B-7 图片上传落盘目录（本地运行产物，不进版本库）
+uploads/

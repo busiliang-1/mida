@@ -13,6 +13,158 @@
   ],
   "tags": [],
   "paths": {
+    "/api/v1/users/profile": {
+      "get": {
+        "tags": [
+          "用户端 - 用户资料与名片"
+        ],
+        "summary": "本人资料",
+        "operationId": "profile",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultProfileVO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "用户端 - 用户资料与名片"
+        ],
+        "summary": "更新本人资料（昵称/头像）",
+        "operationId": "updateProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdateProfileReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultProfileVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}": {
+      "get": {
+        "tags": [
+          "用户端 - IM 会话"
+        ],
+        "summary": "会话详情 + 成员",
+        "operationId": "getSession",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultSessionDetailVO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "用户端 - IM 会话"
+        ],
+        "summary": "修改群名（仅群主）",
+        "operationId": "renameGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "用户端 - IM 会话"
+        ],
+        "summary": "解散群聊（仅群主）",
+        "operationId": "dissolveGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/homepages/config": {
       "put": {
         "tags": [
@@ -37,6 +189,270 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CommonResultUpdateRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demands/{id}": {
+      "get": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "需求详情",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultMateDemandDO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "编辑需求（仅发起者，审核中/招募中可改）",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDemandReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "删除需求（仅发起者，已成团/进行中不可删）",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/profile": {
+      "get": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "本人资料与等级",
+        "operationId": "profile_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultProfileRespVO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "更新本人资料",
+        "operationId": "updateProfile_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthUpdateProfileReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password": {
+      "get": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "是否已设置登录密码",
+        "operationId": "passwordState",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultPasswordStateRespVO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "设置/修改登录密码",
+        "operationId": "setPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPasswordReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/risk/report/review": {
+      "put": {
+        "tags": [
+          "管理后台 - 风控"
+        ],
+        "summary": "处置举报",
+        "operationId": "review",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminRiskReviewReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/auth-records/review": {
+      "put": {
+        "tags": [
+          "管理后台 - 认证审核"
+        ],
+        "summary": "审核认证记录(通过/驳回)",
+        "operationId": "review_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAuthRecordReviewReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
                 }
               }
             }
@@ -103,49 +519,18 @@
         }
       }
     },
-    "/admin-api/mate/risk/report/review": {
+    "/admin-api/mate/demand/review": {
       "put": {
         "tags": [
-          "管理后台 - 风控"
+          "管理后台 - 需求审核"
         ],
-        "summary": "处置举报",
-        "operationId": "review",
+        "summary": "审核需求(通过/驳回)",
+        "operationId": "review_2",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReviewReqVO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultBoolean"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/admin-api/mate/auth-record/review": {
-      "put": {
-        "tags": [
-          "管理后台 - 认证审核"
-        ],
-        "summary": "审核认证记录(通过/驳回)",
-        "operationId": "review_1",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReviewReqVO"
+                "$ref": "#/components/schemas/AdminDemandReviewReqVO"
               }
             }
           },
@@ -186,7 +571,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CallbackReqVO"
+                "$ref": "#/components/schemas/ImCallbackReqVO"
               }
             }
           },
@@ -198,7 +583,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultCallbackRespVO"
+                  "$ref": "#/components/schemas/CommonResultImCallbackRespVO"
                 }
               }
             }
@@ -206,144 +591,20 @@
         }
       }
     },
-    "/app-api/mate/report/create": {
+    "/api/v1/wallet/recharges": {
       "post": {
         "tags": [
-          "用户端 - 举报"
+          "用户端 - 钱包"
         ],
-        "summary": "提交举报",
-        "operationId": "create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReportReqVO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultLong"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/match/swipes": {
-      "post": {
-        "tags": [
-          "用户端 - 匹配与附近"
-        ],
-        "summary": "滑动喜欢/跳过",
-        "operationId": "swipe",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SwipeReqVO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultSwipeRespVO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/match/location": {
-      "post": {
-        "tags": [
-          "用户端 - 匹配与附近"
-        ],
-        "summary": "上报定位",
-        "operationId": "location",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LocationReqVO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultBoolean"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/demand/{id}/signups": {
-      "get": {
-        "tags": [
-          "用户端 - 搭子需求"
-        ],
-        "summary": "报名列表",
-        "operationId": "signups",
+        "summary": "钱包充值（校验支付密码，立即到账并写资金流水与支付记录）",
+        "operationId": "recharge",
         "parameters": [
           {
-            "name": "id",
-            "in": "path",
+            "name": "Idempotency-Key",
+            "in": "header",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultListMateSignupDO"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "用户端 - 搭子需求"
-        ],
-        "summary": "报名",
-        "operationId": "signup",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
+              "type": "string"
             }
           }
         ],
@@ -351,69 +612,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SignupReqVO"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultLong"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/demand/{id}/formation": {
-      "post": {
-        "tags": [
-          "用户端 - 搭子需求"
-        ],
-        "summary": "手动成团",
-        "operationId": "formation",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultBoolean"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/demand/create": {
-      "post": {
-        "tags": [
-          "用户端 - 搭子需求"
-        ],
-        "summary": "发布需求单",
-        "operationId": "create_1",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateDemandReqVO"
+                "$ref": "#/components/schemas/RechargeReqVO"
               }
             }
           },
@@ -425,131 +624,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultLong"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/auth/verifications": {
-      "post": {
-        "tags": [
-          "用户端 - 认证"
-        ],
-        "summary": "提交实名(L2)/学校(L3)认证",
-        "operationId": "submitVerification",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VerificationReqVO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultLong"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/auth/sms-codes": {
-      "post": {
-        "tags": [
-          "用户端 - 认证"
-        ],
-        "summary": "发送验证码",
-        "operationId": "sendSmsCode",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SmsReqVO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultBoolean"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/auth/sessions": {
-      "post": {
-        "tags": [
-          "用户端 - 认证"
-        ],
-        "summary": "登录签发令牌",
-        "operationId": "login",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginReqVO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultTokenRespVO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/auth/registrations": {
-      "post": {
-        "tags": [
-          "用户端 - 认证"
-        ],
-        "summary": "手机号注册(L1)",
-        "operationId": "register",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterReqVO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultLong"
+                  "$ref": "#/components/schemas/CommonResultRechargeRespVO"
                 }
               }
             }
@@ -660,6 +735,37 @@
         }
       }
     },
+    "/api/v1/users/location": {
+      "post": {
+        "tags": [
+          "用户端 - 用户资料与名片"
+        ],
+        "summary": "上报定位（附近的人以此为中心）",
+        "operationId": "reportLocation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserLocationReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/transfers": {
       "get": {
         "tags": [
@@ -714,7 +820,7 @@
           "用户端 - 转账"
         ],
         "summary": "发起转账（准入判定 + 风控）",
-        "operationId": "create_2",
+        "operationId": "create",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -729,7 +835,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateReqVO"
+                "$ref": "#/components/schemas/TransferCreateReqVO"
               }
             }
           },
@@ -741,7 +847,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultCreateRespVO"
+                  "$ref": "#/components/schemas/CommonResultTransferCreateRespVO"
                 }
               }
             }
@@ -919,7 +1025,213 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultConfirmRespVO"
+                  "$ref": "#/components/schemas/CommonResultSplitConfirmRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "tags": [
+          "用户端 - IM 会话"
+        ],
+        "summary": "会话列表（含未读数）",
+        "operationId": "listSessions",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultCursorResultSessionVO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "用户端 - IM 会话"
+        ],
+        "summary": "发起单聊（两人之间幂等复用）",
+        "operationId": "createSession",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImSessionCreateReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultImSessionCreateRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}/quit": {
+      "post": {
+        "tags": [
+          "用户端 - IM 会话"
+        ],
+        "summary": "退出群聊（群主需先解散）",
+        "operationId": "quitGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}/members": {
+      "post": {
+        "tags": [
+          "用户端 - IM 会话"
+        ],
+        "summary": "拉人进群（任意成员可拉）",
+        "operationId": "addMembers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMembersReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultMemberChangeRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/groups": {
+      "post": {
+        "tags": [
+          "用户端 - IM 会话"
+        ],
+        "summary": "创建群聊（建群者为群主）",
+        "operationId": "createGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultImSessionCreateRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports": {
+      "post": {
+        "tags": [
+          "用户端 - 举报"
+        ],
+        "summary": "提交举报",
+        "operationId": "create_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultLong"
                 }
               }
             }
@@ -948,7 +1260,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PublishReqVO"
+                "$ref": "#/components/schemas/PostPublishReqVO"
               }
             }
           },
@@ -960,7 +1272,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultPublishRespVO"
+                  "$ref": "#/components/schemas/CommonResultPostPublishRespVO"
                 }
               }
             }
@@ -1190,6 +1502,76 @@
         }
       }
     },
+    "/api/v1/payments": {
+      "get": {
+        "tags": [
+          "支付回调 / 订单状态"
+        ],
+        "summary": "我的支付记录（游标分页）",
+        "operationId": "records",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultCursorResultPayRecordVO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "支付回调 / 订单状态"
+        ],
+        "summary": "支付订单（校验支付密码，成功后立即生效并生成支付记录）",
+        "operationId": "pay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultPayRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/payment-callbacks": {
       "post": {
         "tags": [
@@ -1211,7 +1593,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CallbackReqVO"
+                "$ref": "#/components/schemas/PaymentCallbackReqVO"
               }
             }
           },
@@ -1223,7 +1605,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultCallbackRespVO"
+                  "$ref": "#/components/schemas/CommonResultPaymentCallbackRespVO"
                 }
               }
             }
@@ -1310,12 +1692,92 @@
         }
       }
     },
+    "/api/v1/membership/orders": {
+      "get": {
+        "tags": [
+          "用户端 - 会员"
+        ],
+        "summary": "我的会员订单（游标）",
+        "operationId": "myMemberOrders",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultCursorResultMemberOrderVO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "用户端 - 会员"
+        ],
+        "summary": "会员中心下单（可选带支付密码立即生效）",
+        "operationId": "createMembershipOrder",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMembershipOrderReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultOrderRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/member-orders": {
       "post": {
         "tags": [
           "用户端 - 会员"
         ],
-        "summary": "创建会员订单（返回收银台链接）",
+        "summary": "创建会员订单（按 packageId，返回收银台链接）",
         "operationId": "createMemberOrder",
         "parameters": [
           {
@@ -1351,12 +1813,74 @@
         }
       }
     },
+    "/api/v1/matches/swipes": {
+      "post": {
+        "tags": [
+          "用户端 - 匹配与附近"
+        ],
+        "summary": "滑动喜欢/跳过",
+        "operationId": "swipe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwipeReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultSwipeRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matches/location": {
+      "post": {
+        "tags": [
+          "用户端 - 匹配与附近"
+        ],
+        "summary": "上报定位",
+        "operationId": "location",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchLocationReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/goods": {
       "get": {
         "tags": [
           "用户端 - 二手交易"
         ],
-        "summary": "二手列表（分类筛选 + 游标）",
+        "summary": "二手列表（分类/城市/关键字 + 排序 + 游标；mine=1 只看自己的）",
         "operationId": "list_1",
         "parameters": [
           {
@@ -1365,6 +1889,39 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "cityCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
             }
           },
           {
@@ -1392,7 +1949,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultCursorResultGoodsVO"
+                  "$ref": "#/components/schemas/CommonResultCursorResultGoodsDetailVO"
                 }
               }
             }
@@ -1419,7 +1976,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PublishReqVO"
+                "$ref": "#/components/schemas/GoodsPublishReqVO"
               }
             }
           },
@@ -1431,7 +1988,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultPublishRespVO"
+                  "$ref": "#/components/schemas/CommonResultGoodsPublishRespVO"
                 }
               }
             }
@@ -1444,7 +2001,7 @@
         "tags": [
           "用户端 - 二手交易"
         ],
-        "summary": "二手下单（需 L2，乐观锁防重复）",
+        "summary": "二手下单（需 L2，乐观锁防重复，3 分钟内需完成支付）",
         "operationId": "createOrder",
         "parameters": [
           {
@@ -1479,7 +2036,421 @@
         }
       }
     },
+    "/api/v1/goods-orders/{no}/shipping": {
+      "post": {
+        "tags": [
+          "用户端 - 二手订单"
+        ],
+        "summary": "卖家发货/当面交付（仅已支付订单）",
+        "operationId": "shipping",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultGoodsOrderConfirmRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/goods-orders/{no}/receipt": {
+      "post": {
+        "tags": [
+          "用户端 - 二手订单"
+        ],
+        "summary": "买家确认收货（商品置已完成，发 goods.sold）",
+        "operationId": "receipt_1",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultGoodsOrderConfirmRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/goods-orders/{no}/cancellation": {
+      "post": {
+        "tags": [
+          "用户端 - 二手订单"
+        ],
+        "summary": "买家取消订单（仅待支付可取消，商品放回在售）",
+        "operationId": "cancellation",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelReqVO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultGoodsOrderConfirmRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/upload": {
+      "post": {
+        "tags": [
+          "用户端 - 文件"
+        ],
+        "summary": "上传图片（需 L2；jpg/png/gif/webp，单张 ≤5MB）",
+        "operationId": "upload",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultFileUploadRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demands": {
+      "get": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "需求广场(游标分页，sort=latest/hot/soon)",
+        "operationId": "page",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          },
+          {
+            "name": "cityCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "activityType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultCursorResultMateDemandDO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "发布需求单",
+        "operationId": "create_2",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDemandReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultLong"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demands/{id}/submission": {
+      "post": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "提交草稿审核（草稿 → 审核中，仅发起者）",
+        "operationId": "submit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demands/{id}/signups": {
+      "get": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "报名列表（发起者与已报名者可见，用于跟进拼单进度）",
+        "operationId": "signups",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultListMateSignupDO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "报名",
+        "operationId": "signup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupReqVO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultLong"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demands/{id}/formation": {
+      "post": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "手动成团",
+        "operationId": "formation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/blacklists": {
+      "get": {
+        "tags": [
+          "用户端 - IM 拉黑"
+        ],
+        "summary": "我的黑名单",
+        "operationId": "list_2",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBlacklistListVO"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "用户端 - IM 拉黑"
@@ -1510,7 +2481,344 @@
         }
       }
     },
-    "/admin-api/mate/risk/score": {
+    "/api/v1/auth/verifications": {
+      "get": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "我的认证记录（历史一直保留，游标分页）",
+        "operationId": "verifications",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultCursorResultAuthRecordDO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "提交实名(L2)/学校(L3)认证",
+        "operationId": "submitVerification",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultLong"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sms-codes": {
+      "post": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "发送验证码",
+        "operationId": "sendSmsCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmsReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/sessions": {
+      "post": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "登录签发令牌",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultTokenRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/registrations": {
+      "post": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "手机号注册(L1)",
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultLong"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/pay-password": {
+      "get": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "是否已设置支付密码",
+        "operationId": "payPasswordState",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultPasswordStateRespVO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "设置/修改支付密码（6 位数字）",
+        "operationId": "setPayPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPayPasswordReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password-sessions": {
+      "post": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "手机号 + 密码登录（注册仍走短信验证码）",
+        "operationId": "loginByPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordLoginReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultTokenRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email-sessions": {
+      "post": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "QQ邮箱登录",
+        "operationId": "loginByEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailLoginReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultTokenRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email-codes": {
+      "post": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "发送QQ邮箱验证码",
+        "operationId": "sendEmailCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/email-bind-sessions": {
+      "post": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "QQ邮箱首次登录，绑定手机号账号",
+        "operationId": "bindEmailAndLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailBindReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultTokenRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/risk/score": {
       "post": {
         "tags": [
           "管理后台 - 风控"
@@ -1541,7 +2849,7 @@
         }
       }
     },
-    "/admin-api/mate/risk/blacklist/add": {
+    "/api/v1/admin/risk/blacklist/add": {
       "post": {
         "tags": [
           "管理后台 - 风控"
@@ -1572,7 +2880,7 @@
         }
       }
     },
-    "/admin-api/mate/risk/audit/reload": {
+    "/api/v1/admin/risk/audit/reload": {
       "post": {
         "tags": [
           "管理后台 - 风控"
@@ -1603,7 +2911,7 @@
         }
       }
     },
-    "/admin-api/mate/risk/audit/check": {
+    "/api/v1/admin/risk/audit/check": {
       "post": {
         "tags": [
           "管理后台 - 风控"
@@ -1627,57 +2935,6 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CommonResultAuditResult"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/demand/{id}/signups/{signupId}": {
-      "patch": {
-        "tags": [
-          "用户端 - 搭子需求"
-        ],
-        "summary": "审核报名(触发成团)",
-        "operationId": "review_2",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "signupId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReviewReqVO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultBoolean"
                 }
               }
             }
@@ -1762,7 +3019,7 @@
         "tags": [
           "用户端 - 二手订单"
         ],
-        "summary": "线下确认完成（发 goods.sold，无资金托管）",
+        "summary": "确认完成（兼容旧线下流程：等价于买家确认收货）",
         "operationId": "confirm_1",
         "parameters": [
           {
@@ -1789,7 +3046,58 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultConfirmRespVO"
+                  "$ref": "#/components/schemas/CommonResultGoodsOrderConfirmRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demands/{id}/signups/{signupId}": {
+      "patch": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "审核报名(触发成团)",
+        "operationId": "review_3",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "signupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppDemandSignupReviewReqVO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultBoolean"
                 }
               }
             }
@@ -1830,194 +3138,6 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CommonResultHandleRespVO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/match/nearby": {
-      "get": {
-        "tags": [
-          "用户端 - 匹配与附近"
-        ],
-        "summary": "附近的人",
-        "operationId": "nearby",
-        "parameters": [
-          {
-            "name": "cityCode",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "longitude",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "number",
-              "format": "double"
-            }
-          },
-          {
-            "name": "latitude",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "number",
-              "format": "double"
-            }
-          },
-          {
-            "name": "radius",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "number",
-              "format": "double"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultListNearbyUser"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/demand/page": {
-      "get": {
-        "tags": [
-          "用户端 - 搭子需求"
-        ],
-        "summary": "需求广场",
-        "operationId": "page",
-        "parameters": [
-          {
-            "name": "pageNo",
-            "in": "query",
-            "description": "页码，从 1 开始",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "description": "页码，从 1 开始",
-              "example": 1,
-              "minimum": 1
-            },
-            "example": 1
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "description": "每页条数，最大值为 200",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "description": "每页条数，最大值为 200",
-              "example": 10,
-              "maximum": 200,
-              "minimum": 1
-            },
-            "example": 10
-          },
-          {
-            "name": "cityCode",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "activityType",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultPageResultMateDemandDO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/demand/get": {
-      "get": {
-        "tags": [
-          "用户端 - 搭子需求"
-        ],
-        "summary": "需求详情",
-        "operationId": "get_1",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultMateDemandDO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/app-api/mate/auth/profile": {
-      "get": {
-        "tags": [
-          "用户端 - 认证"
-        ],
-        "summary": "本人资料与等级",
-        "operationId": "profile",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultProfileRespVO"
                 }
               }
             }
@@ -2078,6 +3198,210 @@
         }
       }
     },
+    "/api/v1/users/{id}/card": {
+      "get": {
+        "tags": [
+          "用户端 - 用户资料与名片"
+        ],
+        "summary": "他人名片（含是否已拉黑 / 距离档位）",
+        "operationId": "card",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultCardVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/search": {
+      "get": {
+        "tags": [
+          "用户端 - 用户资料与名片"
+        ],
+        "summary": "搜索用户（昵称模糊 / 用户ID精确）",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultUserBriefPageVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/following": {
+      "get": {
+        "tags": [
+          "用户端 - 用户资料与名片"
+        ],
+        "summary": "我关注的人",
+        "operationId": "following",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultUserBriefPageVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/followers": {
+      "get": {
+        "tags": [
+          "用户端 - 用户资料与名片"
+        ],
+        "summary": "关注我的人",
+        "operationId": "followers",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultUserBriefPageVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/credit": {
+      "get": {
+        "tags": [
+          "用户端 - 用户资料与名片"
+        ],
+        "summary": "我的信用分详情（分数/等级/变动明细/规则）",
+        "operationId": "credit",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultCreditDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/transfers/{no}": {
       "get": {
         "tags": [
@@ -2101,7 +3425,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultDetailRespVO"
+                  "$ref": "#/components/schemas/CommonResultTransferDetailRespVO"
                 }
               }
             }
@@ -2133,80 +3457,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultDetailRespVO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/sessions": {
-      "get": {
-        "tags": [
-          "用户端 - IM 会话"
-        ],
-        "summary": "会话列表（含未读数）",
-        "operationId": "listSessions",
-        "parameters": [
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "size",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 20
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultCursorResultSessionVO"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/sessions/{id}": {
-      "get": {
-        "tags": [
-          "用户端 - IM 会话"
-        ],
-        "summary": "会话详情 + 成员",
-        "operationId": "getSession",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultSessionDetailVO"
+                  "$ref": "#/components/schemas/CommonResultSplitDetailRespVO"
                 }
               }
             }
@@ -2238,7 +3489,38 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultDetailRespVO"
+                  "$ref": "#/components/schemas/CommonResultPostDetailRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/{orderNo}": {
+      "get": {
+        "tags": [
+          "支付回调 / 订单状态"
+        ],
+        "summary": "支付前查询：金额 / 标题 / 状态 / 剩余支付时间",
+        "operationId": "payable",
+        "parameters": [
+          {
+            "name": "orderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultPayableRespVO"
                 }
               }
             }
@@ -2277,6 +3559,94 @@
         }
       }
     },
+    "/api/v1/nearby/users": {
+      "get": {
+        "tags": [
+          "用户端 - 附近的人"
+        ],
+        "summary": "附近的人（以我上次上报的定位为中心）",
+        "operationId": "nearbyUsers",
+        "parameters": [
+          {
+            "name": "cityCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "radius",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "gender",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultNearbyVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/membership": {
+      "get": {
+        "tags": [
+          "用户端 - 会员"
+        ],
+        "summary": "会员中心：我的会员状态 + 套餐",
+        "operationId": "myMembership",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultMembershipVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/member-packages": {
       "get": {
         "tags": [
@@ -2291,6 +3661,105 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CommonResultListPackageVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matches": {
+      "get": {
+        "tags": [
+          "用户端 - 匹配与附近"
+        ],
+        "summary": "我的搭子（双向匹配列表，含剩余滑动次数）",
+        "operationId": "myMatches",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultMatchListVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/matches/nearby": {
+      "get": {
+        "tags": [
+          "用户端 - 匹配与附近"
+        ],
+        "summary": "附近的人（指定坐标）",
+        "operationId": "nearby",
+        "parameters": [
+          {
+            "name": "cityCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "longitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "latitude",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
+            "name": "radius",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultListNearbyUser"
                 }
               }
             }
@@ -2322,7 +3791,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultDetailRespVO"
+                  "$ref": "#/components/schemas/CommonResultGoodsDetailRespVO"
                 }
               }
             }
@@ -2335,7 +3804,7 @@
         "tags": [
           "用户端 - 二手订单"
         ],
-        "summary": "我的二手订单（买/卖）",
+        "summary": "我的二手订单（role=1 买入 / 2 卖出）",
         "operationId": "myOrders",
         "parameters": [
           {
@@ -2345,6 +3814,14 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -2380,20 +3857,83 @@
         }
       }
     },
+    "/api/v1/goods-orders/{no}": {
+      "get": {
+        "tags": [
+          "用户端 - 二手订单"
+        ],
+        "summary": "二手订单详情",
+        "operationId": "get_4",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultOrderVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/static/{filename}": {
+      "get": {
+        "tags": [
+          "用户端 - 文件"
+        ],
+        "summary": "读取已上传的图片（公开，供 <img> 直接引用）",
+        "operationId": "download",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/feeds": {
       "get": {
         "tags": [
           "用户端 - 信息流"
         ],
         "summary": "双列信息流（recommend/follow/school，游标分页）",
+        "description": "type 只支持 recommend / follow / school 三个取值，缺省 recommend；其他取值返回 1001 且消息里带合法值列表",
         "operationId": "feed",
         "parameters": [
           {
             "name": "type",
             "in": "query",
+            "description": "信息流类型：recommend 推荐 / follow 关注 / school 同校",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "default": "recommend",
+              "enum": [
+                "recommend",
+                "follow",
+                "school"
+              ]
             }
           },
           {
@@ -2422,6 +3962,38 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CommonResultCursorResultFeedItemVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demands/{id}/progress": {
+      "get": {
+        "tags": [
+          "用户端 - 搭子需求"
+        ],
+        "summary": "拼单进度（可轮询）",
+        "operationId": "progress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultProgressRespVO"
                 }
               }
             }
@@ -2469,13 +4041,169 @@
         }
       }
     },
+    "/api/v1/auth/verifications/{recordId}": {
+      "get": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "认证进度查询",
+        "operationId": "verificationProgress",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultAuthRecordDO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/identity": {
+      "get": {
+        "tags": [
+          "用户端 - 认证"
+        ],
+        "summary": "我的实名状态",
+        "operationId": "identity",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultIdentityRespVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/risk/report/page": {
+      "get": {
+        "tags": [
+          "管理后台 - 风控"
+        ],
+        "summary": "举报工单队列(游标)",
+        "operationId": "reportPage",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultCursorResultRiskReportDO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/risk/event/list": {
+      "get": {
+        "tags": [
+          "管理后台 - 风控"
+        ],
+        "summary": "风险事件审计",
+        "operationId": "eventList",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultListRiskEventDO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/risk/audit/dict-version": {
+      "get": {
+        "tags": [
+          "管理后台 - 风控"
+        ],
+        "summary": "敏感词库版本",
+        "operationId": "dictVersion",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultMapStringObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/recon-diffs": {
       "get": {
         "tags": [
           "内部 - 对账差错"
         ],
         "summary": "对账差错列表（游标）",
-        "operationId": "list_2",
+        "operationId": "list_3",
         "parameters": [
           {
             "name": "X-Internal-Token",
@@ -2520,6 +4248,56 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CommonResultCursorResultReconDiffVO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/auth-records/page": {
+      "get": {
+        "tags": [
+          "管理后台 - 认证审核"
+        ],
+        "summary": "认证审核队列(游标)",
+        "operationId": "page_1",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          },
+          {
+            "name": "verifyResult",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommonResultCursorResultAuthRecordDO"
                 }
               }
             }
@@ -2585,13 +4363,13 @@
         }
       }
     },
-    "/admin-api/mate/risk/report/page": {
+    "/admin-api/mate/demand/page": {
       "get": {
         "tags": [
-          "管理后台 - 风控"
+          "管理后台 - 需求审核"
         ],
-        "summary": "举报工单队列",
-        "operationId": "reportPage",
+        "summary": "需求审核队列",
+        "operationId": "page_2",
         "parameters": [
           {
             "name": "pageNo",
@@ -2638,7 +4416,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultPageResultRiskReportDO"
+                  "$ref": "#/components/schemas/CommonResultPageResultMateDemandDO"
                 }
               }
             }
@@ -2646,17 +4424,26 @@
         }
       }
     },
-    "/admin-api/mate/risk/event/list": {
-      "get": {
+    "/api/v1/sessions/{id}/members/{userId}": {
+      "delete": {
         "tags": [
-          "管理后台 - 风控"
+          "用户端 - IM 会话"
         ],
-        "summary": "风险事件审计",
-        "operationId": "eventList",
+        "summary": "踢人出群（仅群主）",
+        "operationId": "removeMember",
         "parameters": [
           {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
             "name": "userId",
-            "in": "query",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "integer",
@@ -2670,7 +4457,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultListRiskEventDO"
+                  "$ref": "#/components/schemas/CommonResultMemberChangeRespVO"
                 }
               }
             }
@@ -2678,71 +4465,21 @@
         }
       }
     },
-    "/admin-api/mate/risk/audit/dict-version": {
-      "get": {
+    "/api/v1/demands/{id}/participation": {
+      "delete": {
         "tags": [
-          "管理后台 - 风控"
+          "用户端 - 搭子需求"
         ],
-        "summary": "敏感词库版本",
-        "operationId": "dictVersion",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommonResultMapStringObject"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/admin-api/mate/auth-record/page": {
-      "get": {
-        "tags": [
-          "管理后台 - 认证审核"
-        ],
-        "summary": "认证审核队列",
-        "operationId": "page_1",
+        "summary": "退出需求（报名者退出，成团后退出一律回到招募中）",
+        "operationId": "quit",
         "parameters": [
           {
-            "name": "pageNo",
-            "in": "query",
-            "description": "页码，从 1 开始",
+            "name": "id",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "integer",
-              "format": "int32",
-              "description": "页码，从 1 开始",
-              "example": 1,
-              "minimum": 1
-            },
-            "example": 1
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "description": "每页条数，最大值为 200",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "description": "每页条数，最大值为 200",
-              "example": 10,
-              "maximum": 200,
-              "minimum": 1
-            },
-            "example": 10
-          },
-          {
-            "name": "verifyResult",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
+              "format": "int64"
             }
           }
         ],
@@ -2752,7 +4489,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommonResultPageResultAuthRecordDO"
+                  "$ref": "#/components/schemas/CommonResultBoolean"
                 }
               }
             }
@@ -2792,7 +4529,7 @@
         }
       }
     },
-    "/admin-api/mate/risk/blacklist/remove": {
+    "/api/v1/admin/risk/blacklist/remove": {
       "delete": {
         "tags": [
           "管理后台 - 风控"
@@ -2827,6 +4564,22 @@
   },
   "components": {
     "schemas": {
+      "AddMembersReqVO": {
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "userIds"
+        ]
+      },
       "AddWordReqVO": {
         "type": "object",
         "properties": {
@@ -2836,6 +4589,76 @@
         },
         "required": [
           "word"
+        ]
+      },
+      "AdminAuthRecordReviewReqVO": {
+        "type": "object",
+        "properties": {
+          "recordId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "schoolId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "action",
+          "recordId"
+        ]
+      },
+      "AdminDemandReviewReqVO": {
+        "type": "object",
+        "properties": {
+          "demandId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "action",
+          "demandId"
+        ]
+      },
+      "AdminRiskReviewReqVO": {
+        "type": "object",
+        "properties": {
+          "reportId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "action",
+          "reportId"
+        ]
+      },
+      "AppDemandSignupReviewReqVO": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "action"
         ]
       },
       "AuditCheckReqVO": {
@@ -2930,6 +4753,12 @@
           "materialDigest": {
             "type": "string"
           },
+          "realNameMask": {
+            "type": "string"
+          },
+          "idCardMask": {
+            "type": "string"
+          },
           "reportNo": {
             "type": "string"
           },
@@ -2946,6 +4775,59 @@
           },
           "operator": {
             "type": "string"
+          }
+        }
+      },
+      "AuthUpdateProfileReqVO": {
+        "type": "object",
+        "properties": {
+          "nickname": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 0
+          },
+          "avatarUrl": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "signature": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "nickname"
+        ]
+      },
+      "BlacklistItemVO": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": "string"
+          },
+          "authLevel": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BlacklistListVO": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlacklistItemVO"
+            }
           }
         }
       },
@@ -2988,33 +4870,13 @@
           }
         }
       },
-      "CallbackReqVO": {
+      "CancelReqVO": {
         "type": "object",
         "properties": {
-          "bizNo": {
+          "reason": {
             "type": "string",
-            "minLength": 1
-          },
-          "cardType": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "senderId": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        "required": [
-          "bizNo",
-          "cardType",
-          "senderId"
-        ]
-      },
-      "CallbackRespVO": {
-        "type": "object",
-        "properties": {
-          "allow": {
-            "type": "boolean"
+            "maxLength": 64,
+            "minLength": 0
           }
         }
       },
@@ -3024,6 +4886,60 @@
           "card": {
             "type": "object",
             "additionalProperties": {}
+          }
+        }
+      },
+      "CardVO": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": "string"
+          },
+          "authLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "schoolId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "creditScore": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gender": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "followedBy": {
+            "type": "boolean"
+          },
+          "mutual": {
+            "type": "boolean"
+          },
+          "distanceKm": {
+            "type": "number",
+            "format": "double"
+          },
+          "distance": {
+            "type": "string"
+          },
+          "distanceTier": {
+            "type": "string"
           }
         }
       },
@@ -3074,7 +4990,8 @@
           },
           "userId": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度"
           },
           "nickname": {
             "type": "string"
@@ -3111,6 +5028,36 @@
           }
         }
       },
+      "CommonResultAuthRecordDO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AuthRecordDO"
+          }
+        }
+      },
+      "CommonResultBlacklistListVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/BlacklistListVO"
+          }
+        }
+      },
       "CommonResultBlockRespVO": {
         "type": "object",
         "properties": {
@@ -3141,21 +5088,6 @@
           }
         }
       },
-      "CommonResultCallbackRespVO": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "msg": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/CallbackRespVO"
-          }
-        }
-      },
       "CommonResultCardRespVO": {
         "type": "object",
         "properties": {
@@ -3168,6 +5100,21 @@
           },
           "data": {
             "$ref": "#/components/schemas/CardRespVO"
+          }
+        }
+      },
+      "CommonResultCardVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CardVO"
           }
         }
       },
@@ -3201,21 +5148,6 @@
           }
         }
       },
-      "CommonResultConfirmRespVO": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "msg": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/ConfirmRespVO"
-          }
-        }
-      },
       "CommonResultCreateOrderRespVO": {
         "type": "object",
         "properties": {
@@ -3231,7 +5163,7 @@
           }
         }
       },
-      "CommonResultCreateRespVO": {
+      "CommonResultCreditDetail": {
         "type": "object",
         "properties": {
           "code": {
@@ -3242,7 +5174,7 @@
             "type": "string"
           },
           "data": {
-            "$ref": "#/components/schemas/CreateRespVO"
+            "$ref": "#/components/schemas/CreditDetail"
           }
         }
       },
@@ -3258,6 +5190,21 @@
           },
           "data": {
             "$ref": "#/components/schemas/CursorResultAuditItemVO"
+          }
+        }
+      },
+      "CommonResultCursorResultAuthRecordDO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CursorResultAuthRecordDO"
           }
         }
       },
@@ -3291,7 +5238,7 @@
           }
         }
       },
-      "CommonResultCursorResultGoodsVO": {
+      "CommonResultCursorResultGoodsDetailVO": {
         "type": "object",
         "properties": {
           "code": {
@@ -3302,7 +5249,37 @@
             "type": "string"
           },
           "data": {
-            "$ref": "#/components/schemas/CursorResultGoodsVO"
+            "$ref": "#/components/schemas/CursorResultGoodsDetailVO"
+          }
+        }
+      },
+      "CommonResultCursorResultMateDemandDO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CursorResultMateDemandDO"
+          }
+        }
+      },
+      "CommonResultCursorResultMemberOrderVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CursorResultMemberOrderVO"
           }
         }
       },
@@ -3336,6 +5313,21 @@
           }
         }
       },
+      "CommonResultCursorResultPayRecordVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CursorResultPayRecordVO"
+          }
+        }
+      },
       "CommonResultCursorResultReconDiffVO": {
         "type": "object",
         "properties": {
@@ -3348,6 +5340,21 @@
           },
           "data": {
             "$ref": "#/components/schemas/CursorResultReconDiffVO"
+          }
+        }
+      },
+      "CommonResultCursorResultRiskReportDO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CursorResultRiskReportDO"
           }
         }
       },
@@ -3381,21 +5388,6 @@
           }
         }
       },
-      "CommonResultDetailRespVO": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "msg": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/DetailRespVO"
-          }
-        }
-      },
       "CommonResultDisposeRespVO": {
         "type": "object",
         "properties": {
@@ -3411,6 +5403,21 @@
           }
         }
       },
+      "CommonResultFileUploadRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/FileUploadRespVO"
+          }
+        }
+      },
       "CommonResultFollowRespVO": {
         "type": "object",
         "properties": {
@@ -3423,6 +5430,51 @@
           },
           "data": {
             "$ref": "#/components/schemas/FollowRespVO"
+          }
+        }
+      },
+      "CommonResultGoodsDetailRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GoodsDetailRespVO"
+          }
+        }
+      },
+      "CommonResultGoodsOrderConfirmRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GoodsOrderConfirmRespVO"
+          }
+        }
+      },
+      "CommonResultGoodsPublishRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GoodsPublishRespVO"
           }
         }
       },
@@ -3453,6 +5505,51 @@
           },
           "data": {
             "$ref": "#/components/schemas/HomepageVO"
+          }
+        }
+      },
+      "CommonResultIdentityRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/IdentityRespVO"
+          }
+        }
+      },
+      "CommonResultImCallbackRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ImCallbackRespVO"
+          }
+        }
+      },
+      "CommonResultImSessionCreateRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ImSessionCreateRespVO"
           }
         }
       },
@@ -3591,6 +5688,21 @@
           }
         }
       },
+      "CommonResultMatchListVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MatchListVO"
+          }
+        }
+      },
       "CommonResultMateDemandDO": {
         "type": "object",
         "properties": {
@@ -3603,6 +5715,51 @@
           },
           "data": {
             "$ref": "#/components/schemas/MateDemandDO"
+          }
+        }
+      },
+      "CommonResultMemberChangeRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MemberChangeRespVO"
+          }
+        }
+      },
+      "CommonResultMembershipVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MembershipVO"
+          }
+        }
+      },
+      "CommonResultNearbyVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/NearbyVO"
           }
         }
       },
@@ -3651,7 +5808,7 @@
           }
         }
       },
-      "CommonResultPageResultAuthRecordDO": {
+      "CommonResultOrderVO": {
         "type": "object",
         "properties": {
           "code": {
@@ -3662,7 +5819,7 @@
             "type": "string"
           },
           "data": {
-            "$ref": "#/components/schemas/PageResultAuthRecordDO"
+            "$ref": "#/components/schemas/OrderVO"
           }
         }
       },
@@ -3681,7 +5838,7 @@
           }
         }
       },
-      "CommonResultPageResultRiskReportDO": {
+      "CommonResultPasswordStateRespVO": {
         "type": "object",
         "properties": {
           "code": {
@@ -3692,7 +5849,52 @@
             "type": "string"
           },
           "data": {
-            "$ref": "#/components/schemas/PageResultRiskReportDO"
+            "$ref": "#/components/schemas/PasswordStateRespVO"
+          }
+        }
+      },
+      "CommonResultPayRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PayRespVO"
+          }
+        }
+      },
+      "CommonResultPayableRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PayableRespVO"
+          }
+        }
+      },
+      "CommonResultPaymentCallbackRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PaymentCallbackRespVO"
           }
         }
       },
@@ -3711,6 +5913,36 @@
           }
         }
       },
+      "CommonResultPostDetailRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PostDetailRespVO"
+          }
+        }
+      },
+      "CommonResultPostPublishRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PostPublishRespVO"
+          }
+        }
+      },
       "CommonResultProfileRespVO": {
         "type": "object",
         "properties": {
@@ -3726,7 +5958,7 @@
           }
         }
       },
-      "CommonResultPublishRespVO": {
+      "CommonResultProfileVO": {
         "type": "object",
         "properties": {
           "code": {
@@ -3737,7 +5969,22 @@
             "type": "string"
           },
           "data": {
-            "$ref": "#/components/schemas/PublishRespVO"
+            "$ref": "#/components/schemas/ProfileVO"
+          }
+        }
+      },
+      "CommonResultProgressRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ProgressRespVO"
           }
         }
       },
@@ -3753,6 +6000,21 @@
           },
           "data": {
             "$ref": "#/components/schemas/RecallRespVO"
+          }
+        }
+      },
+      "CommonResultRechargeRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RechargeRespVO"
           }
         }
       },
@@ -3801,6 +6063,36 @@
           }
         }
       },
+      "CommonResultSplitConfirmRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SplitConfirmRespVO"
+          }
+        }
+      },
+      "CommonResultSplitDetailRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SplitDetailRespVO"
+          }
+        }
+      },
       "CommonResultStatusRespVO": {
         "type": "object",
         "properties": {
@@ -3846,6 +6138,36 @@
           }
         }
       },
+      "CommonResultTransferCreateRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TransferCreateRespVO"
+          }
+        }
+      },
+      "CommonResultTransferDetailRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TransferDetailRespVO"
+          }
+        }
+      },
       "CommonResultUpdateRespVO": {
         "type": "object",
         "properties": {
@@ -3858,6 +6180,21 @@
           },
           "data": {
             "$ref": "#/components/schemas/UpdateRespVO"
+          }
+        }
+      },
+      "CommonResultUserBriefPageVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/UserBriefPageVO"
           }
         }
       },
@@ -3896,20 +6233,14 @@
         "properties": {
           "confirm": {
             "type": "boolean"
+          },
+          "payPassword": {
+            "type": "string"
           }
         },
         "required": [
           "confirm"
         ]
-      },
-      "ConfirmRespVO": {
-        "type": "object",
-        "properties": {
-          "splitStatus": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
       },
       "CreateDemandReqVO": {
         "type": "object",
@@ -3973,6 +6304,28 @@
           "title"
         ]
       },
+      "CreateGroupReqVO": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "memberIds",
+          "name"
+        ]
+      },
       "CreateMemberOrderReqVO": {
         "type": "object",
         "properties": {
@@ -3990,6 +6343,20 @@
           "packageId"
         ]
       },
+      "CreateMembershipOrderReqVO": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string"
+          },
+          "payPassword": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "planId"
+        ]
+      },
       "CreateOrderRespVO": {
         "type": "object",
         "properties": {
@@ -3999,53 +6366,99 @@
           "status": {
             "type": "integer",
             "format": "int32"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "payDeadline": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
-      "CreateReqVO": {
+      "CreditDetail": {
         "type": "object",
         "properties": {
-          "payeeId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "sessionId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "amount": {
-            "type": "number",
-            "minimum": 0.01
-          },
-          "scene": {
+          "score": {
             "type": "integer",
             "format": "int32"
           },
-          "remark": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 0
-          }
-        },
-        "required": [
-          "amount",
-          "payeeId",
-          "scene"
-        ]
-      },
-      "CreateRespVO": {
-        "type": "object",
-        "properties": {
-          "transferNo": {
+          "level": {
             "type": "string"
           },
-          "status": {
+          "levelDesc": {
+            "type": "string"
+          },
+          "nextLevelScore": {
             "type": "integer",
             "format": "int32"
           },
-          "delayUntil": {
+          "nextLevelGap": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditItem"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditRule"
+            }
+          }
+        }
+      },
+      "CreditItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "delta": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "afterScore": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bizType": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createTime": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CreditRule": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "delta": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "desc": {
+            "type": "string"
           }
         }
       },
@@ -4056,6 +6469,23 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AuditItemVO"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CursorResultAuthRecordDO": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthRecordDO"
             }
           },
           "nextCursor": {
@@ -4100,13 +6530,47 @@
           }
         }
       },
-      "CursorResultGoodsVO": {
+      "CursorResultGoodsDetailVO": {
         "type": "object",
         "properties": {
           "list": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GoodsVO"
+              "$ref": "#/components/schemas/GoodsDetailVO"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CursorResultMateDemandDO": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MateDemandDO"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CursorResultMemberOrderVO": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberOrderVO"
             }
           },
           "nextCursor": {
@@ -4151,6 +6615,23 @@
           }
         }
       },
+      "CursorResultPayRecordVO": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayRecordVO"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
       "CursorResultReconDiffVO": {
         "type": "object",
         "properties": {
@@ -4158,6 +6639,23 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReconDiffVO"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CursorResultRiskReportDO": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskReportDO"
             }
           },
           "nextCursor": {
@@ -4202,17 +6700,6 @@
           }
         }
       },
-      "DetailRespVO": {
-        "type": "object",
-        "properties": {
-          "transfer": {
-            "$ref": "#/components/schemas/TransferVO"
-          },
-          "outgoing": {
-            "type": "boolean"
-          }
-        }
-      },
       "DisposeReqVO": {
         "type": "object",
         "properties": {
@@ -4234,6 +6721,62 @@
             "type": "boolean"
           }
         }
+      },
+      "EmailBindReqVO": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1
+          },
+          "emailCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1
+          },
+          "smsCode": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "email",
+          "emailCode",
+          "phone",
+          "smsCode"
+        ]
+      },
+      "EmailLoginReqVO": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "email"
+        ]
+      },
+      "EmailReqVO": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "email"
+        ]
       },
       "FeedItemVO": {
         "type": "object",
@@ -4289,6 +6832,21 @@
           }
         }
       },
+      "FileUploadRespVO": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "FillTotalReqVO": {
         "type": "object",
         "properties": {
@@ -4309,7 +6867,151 @@
           }
         }
       },
-      "GoodsVO": {
+      "GoodsDetailRespVO": {
+        "type": "object",
+        "properties": {
+          "goods": {
+            "$ref": "#/components/schemas/GoodsDetailVO"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/SellerVO"
+          }
+        }
+      },
+      "GoodsDetailVO": {
+        "type": "object",
+        "properties": {
+          "goodsId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sellerId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          },
+          "originalPrice": {
+            "type": "number"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "cityCode": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "viewCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GoodsOrderConfirmRespVO": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GoodsPublishReqVO": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 0
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 0
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "originalPrice": {
+            "type": "number"
+          },
+          "condition": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 0
+          },
+          "cityCode": {
+            "type": "string",
+            "maxLength": 12,
+            "minLength": 0
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 0
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "category",
+          "price",
+          "title"
+        ]
+      },
+      "GoodsPublishRespVO": {
+        "type": "object",
+        "properties": {
+          "goodsId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "HandleRespVO": {
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HomepageGoodsVO": {
         "type": "object",
         "properties": {
           "goodsId": {
@@ -4337,11 +7039,41 @@
           }
         }
       },
-      "HandleRespVO": {
+      "HomepagePostVO": {
         "type": "object",
         "properties": {
-          "updated": {
-            "type": "boolean"
+          "postId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "content": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "auditStatus": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publishStatus": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "likeCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "commentCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -4383,14 +7115,145 @@
           "posts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PostVO"
+              "$ref": "#/components/schemas/HomepagePostVO"
             }
           },
           "goods": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GoodsVO"
+              "$ref": "#/components/schemas/HomepageGoodsVO"
             }
+          }
+        }
+      },
+      "IdentityRespVO": {
+        "type": "object",
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          },
+          "realNameMask": {
+            "type": "string"
+          },
+          "idCardMask": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expireAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pendingChange": {
+            "type": "boolean"
+          },
+          "pendingRecordId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ImCallbackReqVO": {
+        "type": "object",
+        "properties": {
+          "bizNo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cardType": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "senderId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "bizNo",
+          "cardType",
+          "senderId"
+        ]
+      },
+      "ImCallbackRespVO": {
+        "type": "object",
+        "properties": {
+          "allow": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ImSessionCreateReqVO": {
+        "type": "object",
+        "properties": {
+          "targetId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "demandId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "matchId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "targetId"
+        ]
+      },
+      "ImSessionCreateRespVO": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": "string"
+          },
+          "authLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "schoolId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gender": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "distanceKm": {
+            "type": "number",
+            "format": "double"
+          },
+          "distance": {
+            "type": "string"
           }
         }
       },
@@ -4406,7 +7269,45 @@
           }
         }
       },
-      "LocationReqVO": {
+      "LoginReqVO": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "phone"
+        ]
+      },
+      "MatchListVO": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchVO"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "remainQuota": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MatchLocationReqVO": {
         "type": "object",
         "properties": {
           "longitude": {
@@ -4427,22 +7328,44 @@
           "longitude"
         ]
       },
-      "LoginReqVO": {
+      "MatchVO": {
         "type": "object",
         "properties": {
-          "phone": {
-            "type": "string",
-            "minLength": 1
+          "matchId": {
+            "type": "integer",
+            "format": "int64"
           },
-          "code": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": "string"
+          },
+          "authLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "schoolId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sessionId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
             "type": "string",
-            "minLength": 1
+            "format": "date-time"
           }
-        },
-        "required": [
-          "code",
-          "phone"
-        ]
+        }
       },
       "MateDemandDO": {
         "type": "object",
@@ -4524,6 +7447,10 @@
           "status": {
             "type": "integer",
             "format": "int32"
+          },
+          "remindFlag": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -4572,6 +7499,60 @@
           }
         }
       },
+      "MemberChangeRespVO": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MemberOrderVO": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "packageId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "payDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "MemberVO": {
         "type": "object",
         "properties": {
@@ -4586,6 +7567,34 @@
           "lastReadSeq": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "MembershipVO": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "expireAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hasPayPassword": {
+            "type": "boolean"
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackageVO"
+            }
           }
         }
       },
@@ -4629,6 +7638,79 @@
           "createdTime": {
             "type": "string",
             "format": "date-time"
+          },
+          "senderNickname": {
+            "type": "string"
+          },
+          "senderAvatarUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "MomentPostVO": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "topicId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "auditStatus": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "publishStatus": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "visibleScope": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "likeCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "commentCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "collectCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "liked": {
+            "type": "boolean"
+          },
+          "collected": {
+            "type": "boolean"
+          },
+          "createTime": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -4653,6 +7735,30 @@
           "distanceKm": {
             "type": "number",
             "format": "double"
+          },
+          "avatarUrl": {
+            "type": "string"
+          },
+          "gender": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "NearbyVO": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
           }
         }
       },
@@ -4680,6 +7786,10 @@
           },
           "payUrl": {
             "type": "string"
+          },
+          "payDeadline": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -4721,6 +7831,14 @@
             "type": "integer",
             "format": "int32"
           },
+          "payDeadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "createTime": {
             "type": "string",
             "format": "date-time"
@@ -4734,6 +7852,9 @@
             "type": "integer",
             "format": "int32"
           },
+          "planId": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -4741,8 +7862,15 @@
             "type": "integer",
             "format": "int32"
           },
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
           "price": {
             "type": "number"
+          },
+          "unit": {
+            "type": "string"
           },
           "benefits": {
             "type": "object",
@@ -4751,28 +7879,6 @@
             }
           }
         }
-      },
-      "PageResultAuthRecordDO": {
-        "type": "object",
-        "description": "分页结果",
-        "properties": {
-          "total": {
-            "type": "integer",
-            "format": "int64",
-            "description": "总量"
-          },
-          "list": {
-            "type": "array",
-            "description": "数据",
-            "items": {
-              "$ref": "#/components/schemas/AuthRecordDO"
-            }
-          }
-        },
-        "required": [
-          "list",
-          "total"
-        ]
       },
       "PageResultMateDemandDO": {
         "type": "object",
@@ -4796,27 +7902,179 @@
           "total"
         ]
       },
-      "PageResultRiskReportDO": {
+      "PasswordLoginReqVO": {
         "type": "object",
-        "description": "分页结果",
         "properties": {
-          "total": {
-            "type": "integer",
-            "format": "int64",
-            "description": "总量"
+          "phone": {
+            "type": "string",
+            "minLength": 1
           },
-          "list": {
-            "type": "array",
-            "description": "数据",
-            "items": {
-              "$ref": "#/components/schemas/RiskReportDO"
-            }
+          "password": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
-          "list",
-          "total"
+          "password",
+          "phone"
         ]
+      },
+      "PasswordStateRespVO": {
+        "type": "object",
+        "properties": {
+          "set": {
+            "type": "boolean"
+          },
+          "frozen": {
+            "type": "boolean"
+          },
+          "freezeSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remainAttempts": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PayRecordVO": {
+        "type": "object",
+        "properties": {
+          "payNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PayReqVO": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "payPassword": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "orderNo",
+          "payPassword"
+        ]
+      },
+      "PayRespVO": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "payNo": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "orderStatus": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PayableRespVO": {
+        "type": "object",
+        "properties": {
+          "orderNo": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "orderType": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "payDeadline": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PaymentCallbackReqVO": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "order_no": {
+            "type": "string",
+            "minLength": 1
+          },
+          "trade_no": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "amount",
+          "event_id",
+          "occurred_at",
+          "order_no",
+          "status",
+          "trade_no"
+        ]
+      },
+      "PaymentCallbackRespVO": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "PerAmountRespVO": {
         "type": "object",
@@ -4826,41 +8084,61 @@
           }
         }
       },
-      "PostVO": {
+      "PostDetailRespVO": {
+        "type": "object",
+        "properties": {
+          "post": {
+            "$ref": "#/components/schemas/MomentPostVO"
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentVO"
+            }
+          },
+          "commentCursor": {
+            "type": "string"
+          },
+          "commentHasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PostPublishReqVO": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 0
+            }
+          },
+          "topicId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "PostPublishRespVO": {
         "type": "object",
         "properties": {
           "postId": {
             "type": "integer",
             "format": "int64"
           },
-          "content": {
-            "type": "string"
-          },
-          "images": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "auditStatus": {
             "type": "integer",
             "format": "int32"
-          },
-          "publishStatus": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "likeCount": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "commentCount": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "createTime": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },
@@ -4869,7 +8147,8 @@
         "properties": {
           "userId": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度"
           },
           "nickname": {
             "type": "string"
@@ -4895,41 +8174,68 @@
           }
         }
       },
-      "PublishReqVO": {
+      "ProfileVO": {
         "type": "object",
         "properties": {
-          "content": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 0
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度"
           },
-          "images": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 255,
-              "minLength": 0
-            }
+          "nickname": {
+            "type": "string"
           },
-          "topicId": {
+          "avatarUrl": {
+            "type": "string"
+          },
+          "authLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "schoolId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "creditScore": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gender": {
             "type": "integer",
             "format": "int32"
           }
-        },
-        "required": [
-          "content"
-        ]
+        }
       },
-      "PublishRespVO": {
+      "ProgressRespVO": {
         "type": "object",
         "properties": {
-          "postId": {
+          "demandId": {
             "type": "integer",
             "format": "int64"
           },
-          "auditStatus": {
+          "status": {
             "type": "integer",
             "format": "int32"
+          },
+          "needCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "joinedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lack": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -4938,6 +8244,40 @@
         "properties": {
           "recalled": {
             "type": "boolean"
+          }
+        }
+      },
+      "RechargeReqVO": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "payPassword": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "amount",
+          "payPassword"
+        ]
+      },
+      "RechargeRespVO": {
+        "type": "object",
+        "properties": {
+          "rechargeNo": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "available": {
+            "type": "number"
+          },
+          "payNo": {
+            "type": "string"
           }
         }
       },
@@ -4990,12 +8330,27 @@
           "phone"
         ]
       },
+      "RenameReqVO": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "ReportReqVO": {
         "type": "object",
         "properties": {
           "targetType": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "maximum": 6,
+            "minimum": 1
           },
           "targetId": {
             "type": "integer",
@@ -5003,7 +8358,9 @@
           },
           "reason": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
           },
           "evidenceRef": {
             "type": "string"
@@ -5013,23 +8370,6 @@
           "reason",
           "targetId",
           "targetType"
-        ]
-      },
-      "ReviewReqVO": {
-        "type": "object",
-        "properties": {
-          "reportId": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "action": {
-            "type": "integer",
-            "format": "int32"
-          }
-        },
-        "required": [
-          "action",
-          "reportId"
         ]
       },
       "RiskEventDO": {
@@ -5166,6 +8506,30 @@
           "userId"
         ]
       },
+      "SellerVO": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "authLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "schoolId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "creditScore": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SendReqVO": {
         "type": "object",
         "properties": {
@@ -5272,8 +8636,68 @@
           "unreadCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "peerUserId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "peerNickname": {
+            "type": "string"
+          },
+          "peerAvatarUrl": {
+            "type": "string"
+          },
+          "peerAuthLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastSenderId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastSenderNickname": {
+            "type": "string"
+          },
+          "lastContent": {
+            "type": "string"
+          },
+          "stranger": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
           }
         }
+      },
+      "SetPasswordReqVO": {
+        "type": "object",
+        "properties": {
+          "oldPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "newPassword"
+        ]
+      },
+      "SetPayPasswordReqVO": {
+        "type": "object",
+        "properties": {
+          "oldPayPassword": {
+            "type": "string"
+          },
+          "newPayPassword": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "newPayPassword"
+        ]
       },
       "SignupReqVO": {
         "type": "object",
@@ -5294,6 +8718,63 @@
         "required": [
           "phone"
         ]
+      },
+      "SplitConfirmRespVO": {
+        "type": "object",
+        "properties": {
+          "splitStatus": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SplitDetailRespVO": {
+        "type": "object",
+        "properties": {
+          "splitId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "splitNo": {
+            "type": "string"
+          },
+          "demandId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "initiatorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "perAmount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "confirmedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
       },
       "StatusRespVO": {
         "type": "object",
@@ -5338,7 +8819,8 @@
         "properties": {
           "userId": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度"
           },
           "accessToken": {
             "type": "string"
@@ -5349,6 +8831,70 @@
           "expiresTime": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TransferCreateReqVO": {
+        "type": "object",
+        "properties": {
+          "payeeId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessionId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "scene": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "payPassword": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 0
+          },
+          "remark": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "amount",
+          "payPassword",
+          "payeeId",
+          "scene"
+        ]
+      },
+      "TransferCreateRespVO": {
+        "type": "object",
+        "properties": {
+          "transferNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delayUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TransferDetailRespVO": {
+        "type": "object",
+        "properties": {
+          "transfer": {
+            "$ref": "#/components/schemas/TransferVO"
+          },
+          "outgoing": {
+            "type": "boolean"
           }
         }
       },
@@ -5398,6 +8944,56 @@
           }
         }
       },
+      "UpdateDemandReqVO": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "activityType": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "locationName": {
+            "type": "string"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "cityCode": {
+            "type": "string"
+          },
+          "needCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "genderLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "authLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "feeMode": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
       "UpdateReqVO": {
         "type": "object",
         "properties": {
@@ -5422,6 +9018,95 @@
         "properties": {
           "updated": {
             "type": "boolean"
+          }
+        }
+      },
+      "UserBriefPageVO": {
+        "type": "object",
+        "properties": {
+          "list": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserBriefVO"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UserBriefVO": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "avatarUrl": {
+            "type": "string"
+          },
+          "authLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gender": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "followedBy": {
+            "type": "boolean"
+          },
+          "mutual": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UserLocationReqVO": {
+        "type": "object",
+        "properties": {
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "cityCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cityCode",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "UserUpdateProfileReqVO": {
+        "type": "object",
+        "properties": {
+          "nickname": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 0
+          },
+          "avatarUrl": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
           }
         }
       },

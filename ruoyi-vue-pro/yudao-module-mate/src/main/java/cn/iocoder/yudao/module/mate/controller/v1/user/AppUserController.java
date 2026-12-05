@@ -58,7 +58,7 @@ public class AppUserController {
     @Resource
     private CreditService creditService;
 
-    public record ProfileVO(Long userId, String nickname, String avatarUrl, Integer authLevel,
+    public record ProfileVO(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, Integer authLevel,
                             Integer schoolId, Integer creditScore, Integer gender) {
     }
 
@@ -70,7 +70,7 @@ public class AppUserController {
     public record LocationReqVO(@NotNull Double longitude, @NotNull Double latitude, @NotNull String cityCode) {
     }
 
-    public record CardVO(Long userId, String nickname, String avatarUrl, Integer authLevel, Integer schoolId,
+    public record CardVO(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, Integer authLevel, Integer schoolId,
                          Integer creditScore, Integer gender, Boolean blocked,
                          // 关系状态：我关注他 / 他关注我 / 互关=搭子
                          Boolean following, Boolean followedBy, Boolean mutual,
@@ -78,7 +78,7 @@ public class AppUserController {
                          Double distanceKm, String distance, String distanceTier) {
     }
 
-    public record UserBriefVO(Long userId, String nickname, String avatarUrl, Integer authLevel, Integer gender,
+    public record UserBriefVO(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, Integer authLevel, Integer gender,
                               Boolean following, Boolean followedBy, Boolean mutual, Boolean blocked) {
     }
 

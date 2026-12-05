@@ -6,6 +6,7 @@ import cn.iocoder.yudao.module.mate.framework.web.DistanceText;
 import cn.iocoder.yudao.module.mate.service.match.MatchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,7 +35,7 @@ public class AppNearbyController {
     public record NearbyVO(List<Item> list, String nextCursor, boolean hasMore) {
     }
 
-    public record Item(Long userId, String nickname, String avatarUrl, Integer authLevel, Integer schoolId,
+    public record Item(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, Integer authLevel, Integer schoolId,
                        Integer gender, Double distanceKm, String distance) {
     }
 

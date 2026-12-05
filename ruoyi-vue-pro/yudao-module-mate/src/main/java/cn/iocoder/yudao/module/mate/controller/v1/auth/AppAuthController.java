@@ -43,8 +43,8 @@ public class AppAuthController {
     public record LoginReqVO(@NotBlank String phone, @NotBlank String code) {}
     public record VerificationReqVO(@NotNull Integer authType, String materialDigest,
                                     String reportNo, String realName, String idCard) {}
-    public record TokenRespVO(Long userId, String accessToken, String refreshToken, java.time.LocalDateTime expiresTime) {}
-    public record ProfileRespVO(Long userId, String nickname, Integer authLevel, Integer schoolId,
+    public record TokenRespVO(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String accessToken, String refreshToken, java.time.LocalDateTime expiresTime) {}
+    public record ProfileRespVO(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, Integer authLevel, Integer schoolId,
                                 Integer creditScore, Integer gender, String avatarUrl) {}
     @Schema(name = "AuthUpdateProfileReqVO")
     public record UpdateProfileReqVO(@NotBlank @Size(max = 32) String nickname,

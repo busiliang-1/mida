@@ -95,16 +95,18 @@ class GoodsServiceImplTest {
     }
 
     @Test
-    void duplicateActiveOrderRejected() {
+    void buyerWithActiveOrderCanStillOrder() {
+        // B-10 决策：完全放开"买家只能一个进行中订单"；防刷单由商品乐观锁承担
         when(authService.getAuthLevel(BUYER)).thenReturn(2);
         when(goodsItemMapper.selectById(GOODS_ID)).thenReturn(goods(0, 0));
         when(goodsOrderMapper.selectByNo(anyString())).thenReturn(null);
-        when(goodsOrderMapper.countActiveByBuyer(BUYER)).thenReturn(1L);
+        when(goodsItemMapper.lock(GOODS_ID, 0)).thenReturn(1);
+        lenient().when(goodsOrderMapper.insert(any(GoodsOrderDO.class))).thenReturn(1);
 
-        ServiceException ex = assertThrows(ServiceException.class,
-                () -> goodsService.createOrder(BUYER, GOODS_ID, "key-2"));
+        GoodsService.OrderResult result = goodsService.createOrder(BUYER, GOODS_ID, "key-2");
 
-        assertEquals(2002, ex.getCode());
+        assertEquals(GoodsOrderStatusEnum.WAIT_PAY.getStatus(), result.status());
+        verify(goodsOrderMapper).insert(any(GoodsOrderDO.class));
     }
 
     @Test
@@ -112,7 +114,6 @@ class GoodsServiceImplTest {
         when(authService.getAuthLevel(BUYER)).thenReturn(2);
         when(goodsItemMapper.selectById(GOODS_ID)).thenReturn(goods(0, 3));
         when(goodsOrderMapper.selectByNo(anyString())).thenReturn(null);
-        when(goodsOrderMapper.countActiveByBuyer(BUYER)).thenReturn(0L);
         when(goodsItemMapper.lock(GOODS_ID, 3)).thenReturn(0); // 别人先改过 version
 
         ServiceException ex = assertThrows(ServiceException.class,
@@ -127,7 +128,6 @@ class GoodsServiceImplTest {
         when(authService.getAuthLevel(BUYER)).thenReturn(2);
         when(goodsItemMapper.selectById(GOODS_ID)).thenReturn(goods(0, 0));
         when(goodsOrderMapper.selectByNo(anyString())).thenReturn(null);
-        when(goodsOrderMapper.countActiveByBuyer(BUYER)).thenReturn(0L);
         when(goodsItemMapper.lock(GOODS_ID, 0)).thenReturn(1);
         lenient().when(goodsOrderMapper.insert(any(GoodsOrderDO.class))).thenReturn(1);
 
