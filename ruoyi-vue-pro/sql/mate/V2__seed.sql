@@ -591,10 +591,10 @@ INSERT INTO `user_follow`
 INSERT INTO `homepage_config`
   (config_id, user_id, cover_key, signature, modules_json, creator, create_time) VALUES
   (7601, 1007, 'seed/cover/u1007.jpg', '爱运动爱生活',
-   '[{"key":"posts","name":"我的发布","enabled":true,"order":1},{"key":"goods","name":"我的二手","enabled":true,"order":2},{"key":"collects","name":"我的收藏","enabled":true,"order":3}]',
+   '{"modules":["posts","goods","collects"],"order":["posts","goods","collects"]}',
    'seed', '2026-11-22 21:00:00'),
   (7602, 1023, 'seed/cover/u1023.jpg', '二手好物出清中',
-   '[{"key":"goods","name":"我的二手","enabled":true,"order":1},{"key":"posts","name":"我的发布","enabled":true,"order":2}]',
+   '{"modules":["goods","posts"],"order":["goods","posts"]}',
    'seed', '2026-11-25 10:00:00');
 
 -- =============================================================

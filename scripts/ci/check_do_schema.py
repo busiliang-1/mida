@@ -47,20 +47,40 @@ def camel_to_snake(name: str) -> str:
 
 
 def load_from_ddl() -> dict:
-    """从 SQL 文件解析 {表: {列}}"""
+    """从 SQL 文件解析 {表: {列}}
+
+    必须同时识别两种写法：
+      1. CREATE TABLE ... ( `col` ... )      —— 基线建表
+      2. ALTER TABLE ... ADD COLUMN `col`    —— 增量补列（M8+ 常用）
+
+    只认 CREATE 会漏掉所有增量列，导致大量误报。
+    """
     create_re = re.compile(
         r"CREATE TABLE (?:IF NOT EXISTS )?`(\w+)`\s*\((.*?)\)\s*ENGINE", re.S)
+    alter_re = re.compile(
+        r"ALTER TABLE `(\w+)`(.*?);", re.S | re.I)
+    add_col_re = re.compile(r"ADD\s+COLUMN\s+`(\w+)`", re.I)
     col_re = re.compile(r"^\s*`(\w+)`\s+[A-Za-z]", re.M)
+
     tables = {}
     for f in sorted(SQL_DIR.glob("M*__*.sql")):
         text = f.read_text(encoding="utf-8")
+
+        # 1. CREATE TABLE
         for m in create_re.finditer(text):
             tname, body = m.group(1), m.group(2)
             cols = set(col_re.findall(body))
-            # 去掉索引声明误匹配
             cols -= {"PRIMARY", "UNIQUE", "KEY", "INDEX", "CONSTRAINT"}
             if cols:
                 tables.setdefault(tname, set()).update(cols)
+
+        # 2. ALTER TABLE ... ADD COLUMN
+        for m in alter_re.finditer(text):
+            tname, body = m.group(1), m.group(2)
+            added = set(add_col_re.findall(body))
+            if added:
+                tables.setdefault(tname, set()).update(added)
+
     return tables
 
 
