@@ -3,6 +3,7 @@
 // 返回 { url, name, size }，静态地址公开可读。走统一请求层即可自动带
 // Authorization / tenant-id / Idempotency-Key，业务侧只取 url 交给发帖/挂售。
 import { request } from '@/api/request'
+import { getApiOrigin } from '@/api/base'
 import { ApiError } from '@/utils/error'
 
 const FILE_PATH = '/api/v1/files/upload'
@@ -37,5 +38,12 @@ export async function uploadImage(file: File): Promise<string> {
 
   const url = typeof payload === 'string' ? payload : payload?.url
   if (!url) throw new ApiError(5001, '图片上传失败')
-  return url
+  return resolveAssetUrl(url)
+}
+
+/** 后端可能返回相对路径（/api/v1/files/static/...）：浏览器能解析，
+ *  但 Capacitor 壳内页面是 http://localhost，需按运行时 API 地址拼成绝对地址。 */
+export function resolveAssetUrl(url: string): string {
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) return url
+  return `${getApiOrigin()}${url.startsWith('/') ? '' : '/'}${url}`
 }

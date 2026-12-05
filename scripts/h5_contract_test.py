@@ -7,13 +7,17 @@
 
 可复现命令（仓库根目录）：
   API_BASE=http://127.0.0.1:48080 python3 scripts/h5_contract_test.py
+  若库里没有 admin/admin123，用前端甲的审核员账号：
+  REVIEWER_USERNAME=authreviewer REVIEWER_PASSWORD=<pwd> API_BASE=http://127.0.0.1:48080 python3 scripts/h5_contract_test.py
 
-环境（前端甲 2026-12-05 提供）：
-  - 后端 http://localhost:48080，所有请求头 tenant-id: 1（脚本统一注入）
+环境（前端甲 2026-12-05 首轮 + 复验对账修正）：
+  - 后端 http://localhost:48080，所有请求 tenant-id: 1（脚本统一注入）
   - 登录：POST /api/v1/auth/sms-codes {phone} → POST /api/v1/auth/sessions {phone, code:"123456"}
-  - 内部审核队列需 X-Internal-Token: dev-mida-internal-token
-  - Redis 重启后旧 token 失效，重新登录即可（不是接口坏）
-  - 名片 distanceKm 返回 null 属于正常（取不到距离不返假数据）
+  - 本地后端不自动注册：登录报 1001001 时脚本自动 POST /api/v1/auth/registrations 再登（前端甲复验确认）
+  - 认证审核（/api/v1/admin/auth-records/review）必须用**后台 JWT**；
+    X-Internal-Token 只覆盖 audit-queues / 对账回调 / IM 回调，不能用于审核（前端甲复验确认）
+  - 上传返回的 url 是相对路径（/api/v1/files/static/...），脚本拼 BASE 后再请求
+  - Redis 重启后旧 token 失效，重新登录即可；名片 distanceKm=null 正常
 
 注意：会写入测试数据，只在本地/测试库执行。
 """
@@ -27,11 +31,12 @@ import urllib.parse
 import urllib.request
 
 BASE = os.environ.get("API_BASE", "http://127.0.0.1:48080").rstrip("/")
-INTERNAL_TOKEN = os.environ.get("INTERNAL_TOKEN", "dev-mida-internal-token")
+REVIEWER_USERNAME = os.environ.get("REVIEWER_USERNAME", "admin")
+REVIEWER_PASSWORD = os.environ.get("REVIEWER_PASSWORD", "admin123")
 PASS, FAIL = [], []
 
 
-def req(method, path, body=None, token=None, idem=False, headers=None, raw=False):
+def req(method, path, body=None, token=None, idem=False, headers=None):
     url = BASE + path
     data = None if body is None else json.dumps(body).encode("utf-8")
     r = urllib.request.Request(url, data=data, method=method)
@@ -45,8 +50,7 @@ def req(method, path, body=None, token=None, idem=False, headers=None, raw=False
         r.add_header(k, v)
     try:
         with urllib.request.urlopen(r, timeout=15) as resp:
-            text = resp.read().decode("utf-8")
-            return text if raw else json.loads(text)
+            return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         text = e.read().decode("utf-8")
         try:
@@ -63,10 +67,27 @@ def check(name, cond, detail=""):
           (("  -> " + str(detail)[:400]) if detail else ""))
 
 
+def admin_login():
+    """后台 JWT：审核接口的鉴权方式（X-Internal-Token 对该接口无效）。"""
+    r = req("POST", "/admin-api/system/auth/login",
+            {"username": REVIEWER_USERNAME, "password": REVIEWER_PASSWORD})
+    if r.get("code") == 0 and r.get("data", {}).get("accessToken"):
+        return r["data"]["accessToken"]
+    return None
+
+
 def login(phone):
+    """短信码 + 会话；本地库不自动注册时，登录失败自动注册再登（前端甲复验口径）。"""
     sms = req("POST", "/api/v1/auth/sms-codes", {"phone": phone})
     if sms.get("code") != 0:
         return None, sms
+    session = req("POST", "/api/v1/auth/sessions", {"phone": phone, "code": "123456"})
+    if session.get("code") == 0:
+        return session["data"]["accessToken"], session
+    reg = req("POST", "/api/v1/auth/registrations",
+              {"phone": phone, "code": "123456", "nickname": "契约测试"}, idem=True)
+    if reg.get("code") != 0:
+        return None, {"login": session, "registration": reg}
     session = req("POST", "/api/v1/auth/sessions", {"phone": phone, "code": "123456"})
     if session.get("code") != 0:
         return None, session
@@ -117,10 +138,17 @@ miss = [p for p in need_paths if p not in paths and (p + "/{id}") not in paths]
 check("OpenAPI 路径覆盖（唯一判定依据）", not miss, "缺失: %s" % miss if miss else "共 %d 条路径" % len(paths))
 check("文件上传路径在 OpenAPI 中", "/api/v1/files/upload" in paths)
 
-print("\n=== 登录（sms-codes + sessions） ===")
+print("\n=== 后台 JWT（审核接口鉴权） ===")
+admin_token = admin_login()
+check("后台登录拿 JWT（审核用）", bool(admin_token), "账号=%s" % REVIEWER_USERNAME)
+if not admin_token:
+    print("后台登录失败：请用 REVIEWER_USERNAME/REVIEWER_PASSWORD 指定审核员账号（如 authreviewer）")
+    sys.exit(1)
+
+print("\n=== 登录（sms-codes + sessions，失败自动注册） ===")
 phone = "139%08d" % (int(time.time()) % 100000000)
 token, detail = login(phone)
-check("短信码 + 会话登录", bool(token), detail)
+check("短信码 + 会话登录（含注册兜底）", bool(token), detail)
 if not token:
     print("登录失败，后续用例无法执行")
     sys.exit(1)
@@ -129,7 +157,7 @@ prof = req("GET", "/api/v1/auth/profile", token=token)
 check("GET /auth/profile 契约", prof.get("code") == 0 and
       isinstance(prof.get("data"), dict) and "authLevel" in prof["data"], prof)
 
-print("\n=== L3 认证（内部审核队列带 X-Internal-Token） ===")
+print("\n=== L3 认证（审核用后台 JWT，非 X-Internal-Token） ===")
 req("POST", "/api/v1/auth/verifications",
     {"authType": 1, "realName": "张三", "idCard": "110101200001011234",
      "materialDigest": "h5-" + uuid.uuid4().hex[:8]}, token, idem=True)
@@ -139,14 +167,13 @@ school = req("POST", "/api/v1/auth/verifications",
 record_id = school.get("data")
 check("学校认证提交", bool(record_id), school)
 review = req("PUT", "/api/v1/admin/auth-records/review",
-             {"recordId": record_id, "action": 1, "schoolId": 1}, token,
-             headers={"X-Internal-Token": INTERNAL_TOKEN})
-check("内部审核通过（X-Internal-Token）", review.get("code") == 0, review)
+             {"recordId": record_id, "action": 1, "schoolId": 1}, admin_token)
+check("认证审核通过（后台 JWT）", review.get("code") == 0, review)
 prof = req("GET", "/api/v1/auth/profile", token=token)
 l3 = prof.get("data", {}).get("authLevel") == 3
 check("升到 L3", l3, prof.get("data"))
 if not l3:
-    print("未拿到 L3，挂售/订单用例将失败，请检查审核 token 与库数据")
+    print("未拿到 L3，挂售用例将失败，请检查审核账号权限与库数据")
 
 print("\n=== 图片上传（POST /api/v1/files/upload） ===")
 up = upload_png(token)
@@ -154,11 +181,13 @@ check("上传返回 {url,name,size}", up.get("code") == 0 and
       isinstance(up.get("data"), dict) and all(k in up["data"] for k in ("url", "name", "size")), up)
 url = (up.get("data") or {}).get("url")
 if url:
+    # 接口返回相对路径，前端拼 base；urllib 不认相对路径，这里显式拼接
+    static_url = url if url.startswith(("http://", "https://")) else BASE + ("" if url.startswith("/") else "/") + url
     try:
-        with urllib.request.urlopen(url, timeout=10) as resp:
-            check("静态地址公开可读", resp.status == 200)
+        with urllib.request.urlopen(static_url, timeout=10) as resp:
+            check("静态地址公开可读（相对路径拼 base）", resp.status == 200, static_url)
     except Exception as e:
-        check("静态地址公开可读", False, str(e))
+        check("静态地址公开可读（相对路径拼 base）", False, str(e))
 
 print("\n=== 内容模块 ===")
 post = req("POST", "/api/v1/posts",
@@ -187,15 +216,17 @@ if user_id:
     # distanceKm 为 null 是正常的（前端甲确认：距离取不到就不返假数据）
     check("GET /users/{id}/card（L2 可见，distanceKm 可 null）", card.get("code") == 0, card)
 
+# 我方 h5 的举报只发 targetType=2（动态）与 5（二手），需求举报 6 不是我方契约。
+# 上一版误把动态举报标成"需求 targetType=6"却传 post_id，被前端甲复验指出。
 report = req("POST", "/api/v1/reports",
-             {"targetType": 6, "targetId": str(post_id or "1"), "reason": 5}, token, idem=True)
-check("POST /reports（需求 targetType=6）", report.get("code") == 0, report)
+             {"targetType": 2, "targetId": str(post_id or "1"), "reason": 5}, token, idem=True)
+check("POST /reports（动态 targetType=2，我方 h5 实际口径）", report.get("code") == 0, report)
 
 print("\n=== 二手模块 ===")
 goods = req("POST", "/api/v1/goods",
             {"title": "h5 联调闲置", "description": "联调", "price": 10,
-             "images": [url] if url else [], "categoryId": 1}, token, idem=True)
-check("POST /goods 挂售（需 L3）", goods.get("code") == 0, goods)
+             "images": [url] if url else [], "category": "书籍"}, token, idem=True)
+check("POST /goods 挂售（需 L3，category 为字符串）", goods.get("code") == 0, goods)
 gl = req("GET", "/api/v1/goods?size=10", token=token)
 check("GET /goods 列表", gl.get("code") == 0, gl)
 orders = req("GET", "/api/v1/goods-orders?size=10", token=token)
@@ -210,9 +241,12 @@ if isinstance(pkg_list, dict):
 check("套餐 packageId 为整数", isinstance(pkg_list, list) and bool(pkg_list) and
       isinstance(pkg_list[0].get("packageId"), int), pkg_list)
 if isinstance(pkg_list, list) and pkg_list:
+    p0 = pkg_list[0]
+    duration = int(p0.get("durationMonth") or p0.get("months") or 1)
+    # /member-orders 必填 durationMonth（前端甲复验）；前端甲主线另走 /membership/orders {planId}，两条并存
     mo = req("POST", "/api/v1/member-orders",
-             {"packageId": pkg_list[0]["packageId"]}, token, idem=True)
-    check("POST /member-orders", mo.get("code") == 0, mo)
+             {"packageId": p0["packageId"], "durationMonth": duration}, token, idem=True)
+    check("POST /member-orders（packageId + durationMonth）", mo.get("code") == 0, mo)
 
 print("\n=== 未登录码（h5 error.ts 401→1002 归一） ===")
 anon = req("GET", "/api/v1/users/profile")
