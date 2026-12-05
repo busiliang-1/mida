@@ -390,27 +390,29 @@ class SplitOrderServiceImplCoverageTest {
             assertEquals(2, status);
             verify(setOperations).add(anyString(), eq(String.valueOf(MEMBER_A)));
             verify(stringRedisTemplate).expire(anyString(), any(Duration.class));
-            verify(transferService, never()).create(anyLong(), any(), anyString());
+            // lily 12-04 改：确认即当场扣自己那份（payOwnShare），不是等全员确认才一起扣
+            verify(transferService, times(1)).create(eq(MEMBER_A), any(), anyString());
         }
 
         @Test
-        @DisplayName("全部确认 → 拆 N 笔转账，状态 3")
+        @DisplayName("全部确认 → 状态 3（每人各自确认时扣自己那份）")
         void allConfirmed() {
             when(splitOrderMapper.selectById(SPLIT_ID)).thenReturn(split(2));
             mockMembers();
+            // MEMBER_A 确认后集合里已有 A、B → 视为凑齐
             Set<String> all = new HashSet<>(List.of(String.valueOf(MEMBER_A), String.valueOf(MEMBER_B)));
             when(setOperations.members(anyString())).thenReturn(all);
 
             Integer status = splitService.confirm(MEMBER_A, SPLIT_ID, true, "123456");
 
-            assertEquals(3, status);
-            // 发起人不付，2 人各拆一笔
-            verify(transferService, times(2)).create(anyLong(), any(), anyString());
+            assertEquals(3, status, "A、B 都已确认 → 整单完成");
+            // 本次只扣 A 自己那份，B 的在 B 确认时已扣
+            verify(transferService, times(1)).create(eq(MEMBER_A), any(), anyString());
             assertEquals(3, captureUpdated().getStatus().intValue(), "全确认后状态应为 3");
         }
 
         @Test
-        @DisplayName("拆单失败 → 清空确认位并抛异常（允许改天重试）")
+        @DisplayName("扣款失败 → 抛异常且不写确认位（保证可重试）")
         void transferFailure() {
             when(splitOrderMapper.selectById(SPLIT_ID)).thenReturn(split(2));
             mockMembers();
@@ -419,10 +421,15 @@ class SplitOrderServiceImplCoverageTest {
             when(transferService.create(anyLong(), any(), anyString()))
                     .thenThrow(new ServiceException(3001, "余额不足"));
 
-            assertThrows(ServiceException.class,
+            ServiceException ex = assertThrows(ServiceException.class,
                     () -> splitService.confirm(MEMBER_A, SPLIT_ID, true, "123456"));
+            assertEquals(3001, ex.getCode());
 
-            verify(stringRedisTemplate).delete(anyString());
+            // lily 12-04 改：顺序是「先扣款、再记已确认」，
+            // 扣款抛异常时根本走不到 opsForSet().add，因此不需要回删，
+            // 也不会在 Redis 里留下"已确认"的脏状态 —— 用户可直接重试。
+            verify(setOperations, never()).add(anyString(), anyString());
+            verify(stringRedisTemplate, never()).delete(anyString());
         }
     }
 }

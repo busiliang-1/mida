@@ -5,7 +5,6 @@ import cn.iocoder.yudao.module.mate.dal.dataobject.trade.MemberOrderDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.trade.TradePayNotifyDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.MemberOrderMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.TradePayNotifyMapper;
-import cn.iocoder.yudao.module.mate.enums.trade.MemberPackageEnum;
 import cn.iocoder.yudao.module.mate.event.MemberOrderPaidEvent;
 import cn.iocoder.yudao.module.mate.framework.trade.MockPayChannel;
 import org.junit.jupiter.api.DisplayName;
@@ -58,9 +57,18 @@ class MemberOrderServiceImplCoverageTest {
     private MockPayChannel payChannel;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    /** lily 12-04 重构：套餐改为从 MemberPlanService 读取，不再用 MemberPackageEnum */
+    @Mock
+    private MemberPlanService memberPlanService;
 
     @InjectMocks
     private MemberOrderServiceImpl memberOrderService;
+
+    /** 构造一个基础套餐：1 个月 · 9.90 元 */
+    private MemberPlanService.Plan plan(int packageId) {
+        return new MemberPlanService.Plan(packageId, "monthly", "基础会员", 30, 1,
+                new BigDecimal("9.90"), null, "");
+    }
 
     private MemberOrderDO order(int status, String amount) {
         return MemberOrderDO.builder()
@@ -78,11 +86,14 @@ class MemberOrderServiceImplCoverageTest {
     // ================= 套餐列表 =================
 
     @Test
-    @DisplayName("listPackages 返回全部套餐（3 个）")
+    @DisplayName("listPackages 返回套餐列表（来自 MemberPlanService）")
     void listPackages() {
+        when(memberPlanService.listPlans())
+                .thenReturn(List.of(plan(1), plan(2), plan(3)));
+
         List<MemberOrderService.PackageItem> list = memberOrderService.listPackages();
 
-        assertEquals(MemberPackageEnum.values().length, list.size());
+        assertEquals(3, list.size());
         assertTrue(list.stream().anyMatch(p -> p.packageId() == 1));
     }
 
@@ -95,6 +106,7 @@ class MemberOrderServiceImplCoverageTest {
         @Test
         @DisplayName("套餐不存在 → 1001")
         void invalidPackage() {
+            when(memberPlanService.get(999)).thenReturn(null);
             ServiceException ex = assertThrows(ServiceException.class,
                     () -> memberOrderService.createMemberOrder(USER, 999, 1, "k1"));
             assertEquals(1001, ex.getCode());
@@ -103,6 +115,7 @@ class MemberOrderServiceImplCoverageTest {
         @Test
         @DisplayName("缺幂等键 → 1001")
         void blankKey() {
+            when(memberPlanService.get(1)).thenReturn(plan(1));
             ServiceException ex = assertThrows(ServiceException.class,
                     () -> memberOrderService.createMemberOrder(USER, 1, 1, "  "));
             assertEquals(1001, ex.getCode());
@@ -111,6 +124,7 @@ class MemberOrderServiceImplCoverageTest {
         @Test
         @DisplayName("时长 <=0 或 >36 → 1001")
         void invalidMonths() {
+            when(memberPlanService.get(1)).thenReturn(plan(1));
             assertThrows(ServiceException.class,
                     () -> memberOrderService.createMemberOrder(USER, 1, 0, "k1"));
             assertThrows(ServiceException.class,
@@ -120,6 +134,7 @@ class MemberOrderServiceImplCoverageTest {
         @Test
         @DisplayName("正常下单 → 状态 0 待支付，金额按时长比例")
         void success() {
+            when(memberPlanService.get(1)).thenReturn(plan(1));
             when(memberOrderMapper.selectByNo(anyString())).thenReturn(null);
             when(memberOrderMapper.insert(any(MemberOrderDO.class))).thenReturn(1);
             when(payChannel.checkoutUrl(anyString(), any())).thenReturn("https://mock-pay.local/cashier");
@@ -136,6 +151,7 @@ class MemberOrderServiceImplCoverageTest {
         @Test
         @DisplayName("重复幂等键 → 返回已有订单")
         void idempotent() {
+            when(memberPlanService.get(1)).thenReturn(plan(1));
             when(memberOrderMapper.selectByNo(anyString())).thenReturn(order(0, "9.90"));
             when(payChannel.checkoutUrl(anyString(), any())).thenReturn("url");
 
@@ -149,6 +165,7 @@ class MemberOrderServiceImplCoverageTest {
         @Test
         @DisplayName("并发撞唯一键 → 回查返回")
         void concurrent() {
+            when(memberPlanService.get(1)).thenReturn(plan(1));
             when(memberOrderMapper.selectByNo(anyString()))
                     .thenReturn(null)
                     .thenReturn(order(0, "9.90"));
@@ -215,7 +232,7 @@ class MemberOrderServiceImplCoverageTest {
             memberOrderService.handleCallback("sig", cmd("SUCCESS"), "{}");
 
             verify(memberBenefitService, never()).issue(anyLong(), anyString(), any(), any());
-            verify(memberOrderMapper, never()).updateById(any(MemberOrderDO.class));
+            verify(memberOrderMapper, never()).markPaid(anyLong(), anyString(), any(), any());
             verify(eventPublisher, never()).publishEvent(any());
         }
 
@@ -239,7 +256,7 @@ class MemberOrderServiceImplCoverageTest {
 
             memberOrderService.handleCallback("sig", cmd("CLOSED"), "{}");
 
-            verify(memberOrderMapper, never()).updateById(any(MemberOrderDO.class));
+            verify(memberOrderMapper, never()).markPaid(anyLong(), anyString(), any(), any());
             verify(memberBenefitService, never()).issue(anyLong(), anyString(), any(), any());
         }
 
@@ -291,10 +308,12 @@ class MemberOrderServiceImplCoverageTest {
             when(memberOrderMapper.selectByNo(anyString())).thenReturn(order(0, "9.90"));
             when(memberBenefitService.nextExpireAt(eq(USER), anyInt()))
                     .thenReturn(LocalDateTime.now().plusMonths(1));
+            // lily 12-04 改：结算走 CAS 的 markPaid（防止并发重复入账），不再是 updateById
+            when(memberOrderMapper.markPaid(anyLong(), anyString(), any(), any())).thenReturn(1);
 
             memberOrderService.handleCallback("sig", cmd("SUCCESS"), "{}");
 
-            verify(memberOrderMapper).updateById(any(MemberOrderDO.class));
+            verify(memberOrderMapper).markPaid(eq(6201L), anyString(), any(), any());
             verify(memberBenefitService).issue(eq(USER), eq(ORDER_NO), any(), any());
             verify(eventPublisher).publishEvent(any(MemberOrderPaidEvent.class));
         }
@@ -307,12 +326,14 @@ class MemberOrderServiceImplCoverageTest {
             when(payNotifyMapper.insert(any(TradePayNotifyDO.class))).thenReturn(1);
             when(memberOrderMapper.selectByNo(anyString())).thenReturn(order(0, "9.90"));
             when(memberBenefitService.nextExpireAt(eq(USER), anyInt())).thenReturn(originalExpiry);
+            when(memberOrderMapper.markPaid(anyLong(), anyString(), any(), any())).thenReturn(1);
 
             memberOrderService.handleCallback("sig", cmd("SUCCESS"), "{}");
 
-            ArgumentCaptor<MemberOrderDO> cap = ArgumentCaptor.forClass(MemberOrderDO.class);
-            verify(memberOrderMapper).updateById(cap.capture());
-            assertEquals(originalExpiry, cap.getValue().getExpireAt(),
+            // 结算走 markPaid(orderId, payNo, paidAmount, expireAt)，expireAt 是第 4 个参数
+            ArgumentCaptor<LocalDateTime> expCap = ArgumentCaptor.forClass(LocalDateTime.class);
+            verify(memberOrderMapper).markPaid(anyLong(), anyString(), any(), expCap.capture());
+            assertEquals(originalExpiry, expCap.getValue(),
                     "expireAt 必须来自 nextExpireAt（原到期），不是 now()+时长");
         }
     }

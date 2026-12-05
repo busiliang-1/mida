@@ -73,10 +73,17 @@ class TransferAdmissionContractTest {
     // ---------------------------------------------------------------
     @ParameterizedTest(name = "{0}")
     @CsvSource({
-            // TC-01 低风险 + 小额 → 即时入账
-            "TC-01 低风险即时到账,      2, 100.00,   0, 0, true,  0.00,    0, 2",
+            // 2026-12-05 变更：新增「收款方确认收款」环节后，
+            // 所有转账一律先落 PENDING_SETTLE(1)，靠 delayUntil 区分是否延迟：
+            //   低风险 → delayUntil=null（可立即确认）
+            //   中/高风险 → delayUntil=now+24h（必须等到期）
+            // 下面第 9 列「是否延迟」替代了原来的「期望状态」。
+            //
+            // 列：用例 | 等级 | 金额 | 风险 | advice | 余额充足 | 今日已转出 | 期望码 | 是否延迟
+            // TC-01 低风险 + 小额 → 待到账、不延迟（收款方确认即到账）
+            "TC-01 低风险不延迟,        2, 100.00,   0, 0, true,  0.00,    0,    0",
             // TC-02 大额(>200) → 中风险延迟 24h
-            "TC-02 大额延迟到账,        2, 300.00,   1, 1, true,  0.00,    0, 1",
+            "TC-02 大额延迟24h,         2, 300.00,   1, 1, true,  0.00,    0,    1",
             // TC-03 黑名单 → 高风险拦截
             "TC-03 黑名单拦截,          2, 150.00,   2, 2, true,  0.00,    3003, -1",
             // TC-04 余额不足 → 3001
@@ -85,8 +92,8 @@ class TransferAdmissionContractTest {
             "TC-05 单笔超限,            2, 2000.01,  1, 1, true,  0.00,    3002, -1",
             // TC-06 ★ 守护：L1 + 超限 → 必须 1003 而不是 3002
             "TC-06 L1超限先判等级,      1, 2000.01,  1, 1, true,  0.00,    1003, -1",
-            // TC-07 恰好等于单笔上限 → 通过（边界内）
-            "TC-07 恰好等于单笔上限,    2, 2000.00,  1, 1, true,  0.00,    0, 1",
+            // TC-07 恰好等于单笔上限 → 通过；风险=1 仍要延迟
+            "TC-07 恰好等于上限,        2, 2000.00,  1, 1, true,  0.00,    0,    1",
             // TC-08 日累计超限：已转 4600，再转 500 → 5100 > 5000 → 3002
             "TC-08 日累计超限,          2, 500.00,   0, 0, true,  4600.00, 3002, -1",
             // TC-09 金额为零 → 1001
@@ -94,7 +101,7 @@ class TransferAdmissionContractTest {
     })
     @DisplayName("判定表：按短路顺序返回对应码")
     void admissionTable(String tc, int level, String amount, int riskLevel, int advice,
-                        boolean balanceEnough, String usedToday, int expectCode, int expectStatus) {
+                        boolean balanceEnough, String usedToday, int expectCode, int expectDelayed) {
         // 等级
         lenient().when(authService.getAuthLevel(PAYER)).thenReturn(level);
         // 幂等：无历史单
@@ -136,13 +143,18 @@ class TransferAdmissionContractTest {
         }
 
         TransferService.CreateResult result = transferService.create(PAYER, cmd, "key-" + tc);
-        assertEquals(expectStatus, result.status(), tc + " 状态不符");
+        // 2026-12-05 变更：不论风险高低，状态一律 PENDING_SETTLE，
+        // 由 delayUntil 区分「可立即确认」与「必须等 24h」。
+        assertEquals(TransferStatusEnum.PENDING_SETTLE.getStatus(), result.status(),
+                tc + " 转账一律先落待到账");
 
-        if (expectStatus == TransferStatusEnum.PENDING_SETTLE.getStatus()) {
+        if (expectDelayed == 1) {
             assertNotNull(result.delayUntil(), tc + " 延迟到账必须写 delayUntil");
             LocalDateTime expectDelay = LocalDateTime.now().plusHours(DELAY_HOURS);
             assertTrue(Math.abs(java.time.Duration.between(result.delayUntil(), expectDelay).toMinutes()) < 2,
                     tc + " 延迟时长应为 " + DELAY_HOURS + " 小时，实际 " + result.delayUntil());
+        } else {
+            assertNull(result.delayUntil(), tc + " 低风险不应设延迟");
         }
     }
 

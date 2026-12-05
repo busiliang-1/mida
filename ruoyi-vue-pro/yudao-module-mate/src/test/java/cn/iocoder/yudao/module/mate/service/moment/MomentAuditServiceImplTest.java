@@ -5,6 +5,7 @@ import cn.iocoder.yudao.module.mate.dal.dataobject.moment.MomentCommentDO;
 import cn.iocoder.yudao.module.mate.dal.dataobject.moment.MomentPostDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.AuditQueueRow;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.MomentAuditMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.MomentCommentMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.MomentPostMapper;
 import cn.iocoder.yudao.module.mate.enums.moment.AuditStatusEnum;
@@ -53,6 +54,9 @@ class MomentAuditServiceImplTest {
     private MomentPostMapper momentPostMapper;
     @Mock
     private MomentCommentMapper momentCommentMapper;
+    /** 审核队列要回填发布者昵称，chen4-xiu 12-03 新增的依赖 */
+    @Mock
+    private SysUserMapper sysUserMapper;
 
     @InjectMocks
     private MomentAuditServiceImpl momentAuditService;

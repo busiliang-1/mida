@@ -4,6 +4,7 @@ import cn.iocoder.yudao.framework.common.exception.ServiceException;
 import cn.iocoder.yudao.module.mate.dal.dataobject.trade.WalletTransferDO;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.WalletFlowMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.trade.WalletTransferMapper;
+import cn.iocoder.yudao.module.mate.enums.trade.TransferStatusEnum;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.mate.service.risk.RiskService;
 import cn.iocoder.yudao.module.mate.service.risk.SensitiveWordService;
@@ -20,6 +21,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -81,7 +85,8 @@ class TransferServiceImplTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({
-            "TC-01 低风险即时到账, 2, 100.00, 0, 0, false, false, 0, 2",
+            // 2026-12-05 变更：转账一律先落 PENDING_SETTLE(1)，第 9 列改为「是否延迟」
+            "TC-01 低风险不延迟, 2, 100.00, 0, 0, false, false, 0, 0",
             "TC-02 中风险延迟到账, 2, 300.00, 1, 1, false, false, 0, 1",
             "TC-03 高风险拦截, 2, 100.00, 2, 2, false, false, 3003, -1",
             "TC-04 余额不足, 2, 100.00, 0, 0, false, true, 3001, -1",
@@ -90,7 +95,7 @@ class TransferServiceImplTest {
             "TC-07 转给自己, 2, 100.00, 0, 0, true, false, 1001, -1"
     })
     void admission(String tc, int level, String amount, int riskLevel, int advice,
-                   boolean selfTransfer, boolean debitFail, int expectCode, int expectStatus) {
+                   boolean selfTransfer, boolean debitFail, int expectCode, int expectDelayed) {
         Long payeeId = selfTransfer ? PAYER : PAYEE;
         lenient().when(authService.getAuthLevel(PAYER)).thenReturn(level);
         lenient().when(transferMapper.selectByNo(anyString())).thenReturn(null);
@@ -114,7 +119,7 @@ class TransferServiceImplTest {
         lenient().when(transferMapper.markSettledFromWaiting(anyLong())).thenReturn(1);
 
         TransferService.CreateCmd cmd = new TransferService.CreateCmd(payeeId, 9001L,
-                new BigDecimal(amount), 1, "午饭");
+                new BigDecimal(amount), 1, null, "午饭");
         if (expectCode != 0) {
             ServiceException ex = assertThrows(ServiceException.class,
                     () -> transferService.create(PAYER, cmd, "key-" + tc));
@@ -122,10 +127,14 @@ class TransferServiceImplTest {
             return;
         }
         TransferService.CreateResult result = transferService.create(PAYER, cmd, "key-" + tc);
-        assertEquals(expectStatus, result.status());
-        if (expectStatus == 1) {
+        assertEquals(TransferStatusEnum.PENDING_SETTLE.getStatus(), result.status(),
+                tc + " 转账一律先落待到账");
+        if (expectDelayed == 1) {
             // 延迟到账必须写 delay_until，定时任务才有扫描依据
-            assertEquals(true, result.delayUntil() != null && result.delayUntil().isAfter(LocalDateTime.now()));
+            assertNotNull(result.delayUntil(), tc + " 延迟必须写 delayUntil");
+            assertTrue(result.delayUntil().isAfter(LocalDateTime.now()), tc + " delayUntil 应在未来");
+        } else {
+            assertNull(result.delayUntil(), tc + " 低风险不应设延迟");
         }
     }
 

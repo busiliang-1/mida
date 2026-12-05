@@ -74,11 +74,17 @@ class GoodsServiceImplTest {
     @Test
     void publishRequiresL3() {
         when(authService.getAuthLevel(SELLER)).thenReturn(2);
+        // 契约要求 L3：L2 应在 assertLevel 处就被拦下，不该走到敏感词校验。
+        // 若代码误放行到 assertContentPass，这里的空 mock 会抛 NPE —— 正好暴露"等级校验没生效"。
+        lenient().when(sensitiveWordService.match(anyString()))
+                .thenReturn(new SensitiveWordService.AuditResult(
+                        SensitiveWordService.AuditResult.PASS, java.util.List.of(), 1));
 
         ServiceException ex = assertThrows(ServiceException.class,
                 () -> goodsService.publish(SELLER, publishCmd()));
 
-        assertEquals(1003, ex.getCode());
+        assertEquals(1003, ex.getCode(),
+                "L2 挂售应被 @RequireAuthLevel(3) 拦下返回 1003（契约 openapi.yaml:450 写的是需 L3）");
         verify(goodsItemMapper, never()).insert(any(GoodsItemDO.class));
     }
 
