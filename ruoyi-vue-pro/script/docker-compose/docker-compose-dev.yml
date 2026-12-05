@@ -17,8 +17,12 @@
 # 首次启动会自动执行初始化 SQL，按文件名顺序：
 #   01-底座表 → 02-quartz → 03~15 业务表（M1~M12，含 M1 邮箱登录增量）
 #
+# ⚠️ initdb 只在「数据卷为空」时执行。数据卷已经存在时，新增的迁移只能靠 migrate
+#    服务补跑（下面的 services.migrate，随 up 自动执行、也可 run --rm 手动补）。
+#
 # ⚠️ 新增迁移脚本必须同时在这里挂载，否则新库永远缺这一批列/表，
 #    接口报 Unknown column 然后 500。scripts/ci/check_sql_bootstrap.py 会检查这一点。
+#    新增迁移还必须幂等（可重复执行），scripts/ci/check_sql_migrate.py 会检查。
 
 name: mida-dev
 
@@ -154,6 +158,30 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  # 迁移执行器（一次性任务，跑完退出）：把「新库初始化」升级成「老库也能跟进」
+  #   initdb 只在数据卷为空时执行，存量库永远吃不到新增的 M9~M12 —— 充值 500 就是这么来的。
+  #   这里按 mate_schema_migration 账本只跑未执行过的迁移，可反复执行。
+  #   手动补跑：docker compose -f docker-compose-dev.yml run --rm migrate
+  #   看结果：  docker compose -f docker-compose-dev.yml logs migrate
+  migrate:
+    image: mysql:8.4
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ruoyi-vue-pro}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
+    volumes:
+      # 整个迁移目录只读挂进来，遍历 M*.sql 按版本序执行
+      - ../../sql/mate:/migrations:ro
+      - ./migrate/run-migrations.sh:/migrate/run-migrations.sh:ro
+    # 覆盖镜像默认的 mysqld 入口，只当客户端用
+    entrypoint: ["sh", "/migrate/run-migrations.sh"]
 
 volumes:
   mysql-data:
