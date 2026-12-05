@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.match.DemandService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -53,6 +54,7 @@ public class AppDemandController {
                                     BigDecimal latitude, String cityCode, Integer needCount,
                                     Integer genderLimit, Integer authLimit, Integer feeMode, String description) {}
     public record SignupReqVO(String message) {}
+    @Schema(name = "AppDemandSignupReviewReqVO")
     public record ReviewReqVO(@NotNull Integer action) {}
 
     /** 报名列表：发起者要看清是谁报的名，不能只给一串 userId */
@@ -95,6 +97,14 @@ public class AppDemandController {
                 .description(reqVO.description())
                 .build();
         demandService.updateDemand(SecurityFrameworkUtils.getLoginUserId(), id, patch);
+        return success(true);
+    }
+
+    @PostMapping("/{id}/submission")
+    @Operation(summary = "提交草稿审核（草稿 → 审核中，仅发起者）")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> submit(@PathVariable("id") Long id) {
+        demandService.submitForAudit(SecurityFrameworkUtils.getLoginUserId(), id);
         return success(true);
     }
 

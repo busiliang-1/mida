@@ -228,3 +228,11 @@ jobs:
         run: |
           python3 -m py_compile scripts/*.py scripts/ci/*.py
           echo "脚本语法 OK"
+
+      # 迁移相关门禁：initdb 只对新库生效，存量库靠 migrate 执行器重放，
+      # 所以「迁移必须幂等」和「迁移必须挂进编排」都是硬约束，不能靠人记。
+      - name: 迁移脚本可重放检查
+        run: python3 scripts/ci/check_sql_migrate.py
+
+      - name: 初始化挂载检查
+        run: python3 scripts/ci/check_sql_bootstrap.py

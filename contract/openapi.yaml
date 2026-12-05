@@ -18,6 +18,10 @@ servers:
     description: 本地联调
 
 tags:
+  - name: "AdminDemandController"
+  - name: "AppImageController"
+  - name: "AppNearbyController"
+  - name: "AppUserController"
   - name: "M1 用户认证"
   - name: "M1 用户认证(后台)"
   - name: "M2 搭子匹配"
@@ -32,27 +36,27 @@ tags:
   - name: "M7 二手"
 
 paths:
-  "/admin-api/mate/auth-record/page":
+  "/admin-api/mate/demand/page":
     get:
-      tags: ["M1 用户认证(后台)"]
-      summary: "认证审核队列"
-      operationId: "AdminAuthRecordController_GET_admin-api_mate_auth-record_page"
-      x-module: "M1"
+      tags: ["AdminDemandController"]
+      summary: "需求审核队列"
+      operationId: "AdminDemandController_GET_admin-api_mate_demand_page"
+      x-module: "M0"
       x-auth: "bearer"
       x-idempotent: false
       responses:
         '200':
-          description: "认证审核队列"
+          description: "需求审核队列"
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/auth-record/review":
+  "/admin-api/mate/demand/review":
     put:
-      tags: ["M1 用户认证(后台)"]
-      summary: "审核认证记录(通过/驳回)"
-      operationId: "AdminAuthRecordController_PUT_admin-api_mate_auth-record_review"
-      x-module: "M1"
+      tags: ["AdminDemandController"]
+      summary: "审核需求(通过/驳回)"
+      operationId: "AdminDemandController_PUT_admin-api_mate_demand_review"
+      x-module: "M0"
       x-auth: "bearer"
       x-idempotent: false
       requestBody:
@@ -63,172 +67,7 @@ paths:
               type: object
       responses:
         '200':
-          description: "审核认证记录(通过/驳回)"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/risk/audit/check":
-    post:
-      tags: ["M6 风控(后台)"]
-      summary: "敏感词命中测试"
-      operationId: "AdminRiskController_POST_admin-api_mate_risk_audit_check"
-      x-module: "M6"
-      x-auth: "bearer"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "敏感词命中测试"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/risk/audit/dict-version":
-    get:
-      tags: ["M6 风控(后台)"]
-      summary: "敏感词库版本"
-      operationId: "AdminRiskController_GET_admin-api_mate_risk_audit_dict-version"
-      x-module: "M6"
-      x-auth: "bearer"
-      x-idempotent: false
-      responses:
-        '200':
-          description: "敏感词库版本"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/risk/audit/reload":
-    post:
-      tags: ["M6 风控(后台)"]
-      summary: "热加载新增敏感词"
-      operationId: "AdminRiskController_POST_admin-api_mate_risk_audit_reload"
-      x-module: "M6"
-      x-auth: "bearer"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "热加载新增敏感词"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/risk/blacklist/add":
-    post:
-      tags: ["M6 风控(后台)"]
-      summary: "加入黑名单"
-      operationId: "AdminRiskController_POST_admin-api_mate_risk_blacklist_add"
-      x-module: "M6"
-      x-auth: "bearer"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "加入黑名单"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/risk/blacklist/remove":
-    delete:
-      tags: ["M6 风控(后台)"]
-      summary: "移出黑名单"
-      operationId: "AdminRiskController_DELETE_admin-api_mate_risk_blacklist_remove"
-      x-module: "M6"
-      x-auth: "bearer"
-      x-idempotent: false
-      responses:
-        '200':
-          description: "移出黑名单"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/risk/event/list":
-    get:
-      tags: ["M6 风控(后台)"]
-      summary: "风险事件审计"
-      operationId: "AdminRiskController_GET_admin-api_mate_risk_event_list"
-      x-module: "M6"
-      x-auth: "bearer"
-      x-idempotent: false
-      responses:
-        '200':
-          description: "风险事件审计"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/risk/report/page":
-    get:
-      tags: ["M6 风控(后台)"]
-      summary: "举报工单队列"
-      operationId: "AdminRiskController_GET_admin-api_mate_risk_report_page"
-      x-module: "M6"
-      x-auth: "bearer"
-      x-idempotent: false
-      responses:
-        '200':
-          description: "举报工单队列"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/risk/report/review":
-    put:
-      tags: ["M6 风控(后台)"]
-      summary: "处置举报"
-      operationId: "AdminRiskController_PUT_admin-api_mate_risk_report_review"
-      x-module: "M6"
-      x-auth: "bearer"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "处置举报"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/admin-api/mate/risk/score":
-    post:
-      tags: ["M6 风控(后台)"]
-      summary: "风险评分(供转账准入/测试)"
-      operationId: "AdminRiskController_POST_admin-api_mate_risk_score"
-      x-module: "M6"
-      x-auth: "bearer"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "风险评分(供转账准入/测试)"
+          description: "审核需求(通过/驳回)"
           content:
             application/json:
               schema:
@@ -290,6 +129,42 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/auth-records/page":
+    get:
+      tags: ["M1 用户认证(后台)"]
+      summary: "认证审核队列(游标)"
+      operationId: "AdminAuthRecordController_GET_api_v1_admin_auth-records_page"
+      x-module: "M1"
+      x-auth: "bearer"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "认证审核队列(游标)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/auth-records/review":
+    put:
+      tags: ["M1 用户认证(后台)"]
+      summary: "审核认证记录(通过/驳回)"
+      operationId: "AdminAuthRecordController_PUT_api_v1_admin_auth-records_review"
+      x-module: "M1"
+      x-auth: "bearer"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "审核认证记录(通过/驳回)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
   "/api/v1/admin/recon-diffs":
     get:
       tags: ["M4 交易(内部)"]
@@ -347,7 +222,509 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/risk/audit/check":
+    post:
+      tags: ["M6 风控(后台)"]
+      summary: "敏感词命中测试"
+      operationId: "AdminRiskController_POST_api_v1_admin_risk_audit_check"
+      x-module: "M6"
+      x-auth: "bearer"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "敏感词命中测试"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/risk/audit/dict-version":
+    get:
+      tags: ["M6 风控(后台)"]
+      summary: "敏感词库版本"
+      operationId: "AdminRiskController_GET_api_v1_admin_risk_audit_dict-version"
+      x-module: "M6"
+      x-auth: "bearer"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "敏感词库版本"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/risk/audit/reload":
+    post:
+      tags: ["M6 风控(后台)"]
+      summary: "热加载新增敏感词"
+      operationId: "AdminRiskController_POST_api_v1_admin_risk_audit_reload"
+      x-module: "M6"
+      x-auth: "bearer"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "热加载新增敏感词"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/risk/blacklist/add":
+    post:
+      tags: ["M6 风控(后台)"]
+      summary: "加入黑名单"
+      operationId: "AdminRiskController_POST_api_v1_admin_risk_blacklist_add"
+      x-module: "M6"
+      x-auth: "bearer"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "加入黑名单"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/risk/blacklist/remove":
+    delete:
+      tags: ["M6 风控(后台)"]
+      summary: "移出黑名单"
+      operationId: "AdminRiskController_DELETE_api_v1_admin_risk_blacklist_remove"
+      x-module: "M6"
+      x-auth: "bearer"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "移出黑名单"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/risk/event/list":
+    get:
+      tags: ["M6 风控(后台)"]
+      summary: "风险事件审计"
+      operationId: "AdminRiskController_GET_api_v1_admin_risk_event_list"
+      x-module: "M6"
+      x-auth: "bearer"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "风险事件审计"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/risk/report/page":
+    get:
+      tags: ["M6 风控(后台)"]
+      summary: "举报工单队列(游标)"
+      operationId: "AdminRiskController_GET_api_v1_admin_risk_report_page"
+      x-module: "M6"
+      x-auth: "bearer"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "举报工单队列(游标)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/risk/report/review":
+    put:
+      tags: ["M6 风控(后台)"]
+      summary: "处置举报"
+      operationId: "AdminRiskController_PUT_api_v1_admin_risk_report_review"
+      x-module: "M6"
+      x-auth: "bearer"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "处置举报"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/admin/risk/score":
+    post:
+      tags: ["M6 风控(后台)"]
+      summary: "风险评分(供转账准入/测试)"
+      operationId: "AdminRiskController_POST_api_v1_admin_risk_score"
+      x-module: "M6"
+      x-auth: "bearer"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "风险评分(供转账准入/测试)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/email-bind-sessions":
+    post:
+      tags: ["M1 用户认证"]
+      summary: "QQ邮箱首次登录，绑定手机号账号"
+      operationId: "AppAuthController_POST_api_v1_auth_email-bind-sessions"
+      x-module: "M1"
+      x-auth: "public"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "QQ邮箱首次登录，绑定手机号账号"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/email-codes":
+    post:
+      tags: ["M1 用户认证"]
+      summary: "发送QQ邮箱验证码"
+      operationId: "AppAuthController_POST_api_v1_auth_email-codes"
+      x-module: "M1"
+      x-auth: "public"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "发送QQ邮箱验证码"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/email-sessions":
+    post:
+      tags: ["M1 用户认证"]
+      summary: "QQ邮箱登录"
+      operationId: "AppAuthController_POST_api_v1_auth_email-sessions"
+      x-module: "M1"
+      x-auth: "public"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "QQ邮箱登录"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/identity":
+    get:
+      tags: ["M1 用户认证"]
+      summary: "我的实名状态"
+      operationId: "AppAuthController_GET_api_v1_auth_identity"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "我的实名状态"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/password":
+    get:
+      tags: ["M1 用户认证"]
+      summary: "是否已设置登录密码"
+      operationId: "AppAuthController_GET_api_v1_auth_password"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "是否已设置登录密码"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    put:
+      tags: ["M1 用户认证"]
+      summary: "设置/修改登录密码"
+      operationId: "AppAuthController_PUT_api_v1_auth_password"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "设置/修改登录密码"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/password-sessions":
+    post:
+      tags: ["M1 用户认证"]
+      summary: "手机号 + 密码登录（注册仍走短信验证码）"
+      operationId: "AppAuthController_POST_api_v1_auth_password-sessions"
+      x-module: "M1"
+      x-auth: "public"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "手机号 + 密码登录（注册仍走短信验证码）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/pay-password":
+    get:
+      tags: ["M1 用户认证"]
+      summary: "是否已设置支付密码"
+      operationId: "AppAuthController_GET_api_v1_auth_pay-password"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "是否已设置支付密码"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      tags: ["M1 用户认证"]
+      summary: "设置/修改支付密码（6 位数字）"
+      operationId: "AppAuthController_POST_api_v1_auth_pay-password"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "设置/修改支付密码（6 位数字）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/profile":
+    get:
+      tags: ["M1 用户认证"]
+      summary: "本人资料与等级"
+      operationId: "AppAuthController_GET_api_v1_auth_profile"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "本人资料与等级"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    put:
+      tags: ["M1 用户认证"]
+      summary: "更新本人资料"
+      operationId: "AppAuthController_PUT_api_v1_auth_profile"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "更新本人资料"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/registrations":
+    post:
+      tags: ["M1 用户认证"]
+      summary: "手机号注册(L1)"
+      operationId: "AppAuthController_POST_api_v1_auth_registrations"
+      x-module: "M1"
+      x-auth: "public"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "手机号注册(L1)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/sessions":
+    post:
+      tags: ["M1 用户认证"]
+      summary: "登录签发令牌"
+      operationId: "AppAuthController_POST_api_v1_auth_sessions"
+      x-module: "M1"
+      x-auth: "public"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "登录签发令牌"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/sms-codes":
+    post:
+      tags: ["M1 用户认证"]
+      summary: "发送验证码"
+      operationId: "AppAuthController_POST_api_v1_auth_sms-codes"
+      x-module: "M1"
+      x-auth: "public"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "发送验证码"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/verifications":
+    get:
+      tags: ["M1 用户认证"]
+      summary: "我的认证记录（历史一直保留，游标分页）"
+      operationId: "AppAuthController_GET_api_v1_auth_verifications"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "我的认证记录（历史一直保留，游标分页）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      tags: ["M1 用户认证"]
+      summary: "提交实名(L2)/学校(L3)认证"
+      operationId: "AppAuthController_POST_api_v1_auth_verifications"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "提交实名(L2)/学校(L3)认证"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/auth/verifications/{recordId}":
+    get:
+      tags: ["M1 用户认证"]
+      summary: "认证进度查询"
+      operationId: "AppAuthController_GET_api_v1_auth_verifications_recordId"
+      x-module: "M1"
+      x-auth: "level1"
+      x-idempotent: false
+      parameters:
+        - name: recordId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "认证进度查询"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
   "/api/v1/blacklists":
+    get:
+      tags: ["M3 即时通讯"]
+      summary: "我的黑名单"
+      operationId: "AppImBlacklistController_GET_api_v1_blacklists"
+      x-module: "M3"
+      x-auth: "level2"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "我的黑名单"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
     post:
       tags: ["M3 即时通讯"]
       summary: "拉黑（双向阻断）"
@@ -415,6 +792,283 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/demands":
+    get:
+      tags: ["M2 搭子匹配"]
+      summary: "需求广场(游标分页，sort=latest/hot/soon)"
+      operationId: "AppDemandController_GET_api_v1_demands"
+      x-module: "M2"
+      x-auth: "bearer"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "需求广场(游标分页，sort=latest/hot/soon)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      tags: ["M2 搭子匹配"]
+      summary: "发布需求单"
+      operationId: "AppDemandController_POST_api_v1_demands"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "发布需求单"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/demands/{id}":
+    delete:
+      tags: ["M2 搭子匹配"]
+      summary: "删除需求（仅发起者，已成团/进行中不可删）"
+      operationId: "AppDemandController_DELETE_api_v1_demands_id"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "删除需求（仅发起者，已成团/进行中不可删）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    get:
+      tags: ["M2 搭子匹配"]
+      summary: "需求详情"
+      operationId: "AppDemandController_GET_api_v1_demands_id"
+      x-module: "M2"
+      x-auth: "bearer"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "需求详情"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    put:
+      tags: ["M2 搭子匹配"]
+      summary: "编辑需求（仅发起者，审核中/招募中可改）"
+      operationId: "AppDemandController_PUT_api_v1_demands_id"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "编辑需求（仅发起者，审核中/招募中可改）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/demands/{id}/formation":
+    post:
+      tags: ["M2 搭子匹配"]
+      summary: "手动成团"
+      operationId: "AppDemandController_POST_api_v1_demands_id_formation"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "手动成团"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/demands/{id}/participation":
+    delete:
+      tags: ["M2 搭子匹配"]
+      summary: "退出需求（报名者退出，成团后退出一律回到招募中）"
+      operationId: "AppDemandController_DELETE_api_v1_demands_id_participation"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "退出需求（报名者退出，成团后退出一律回到招募中）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/demands/{id}/progress":
+    get:
+      tags: ["M2 搭子匹配"]
+      summary: "拼单进度（可轮询）"
+      operationId: "AppDemandController_GET_api_v1_demands_id_progress"
+      x-module: "M2"
+      x-auth: "bearer"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "拼单进度（可轮询）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/demands/{id}/signups":
+    get:
+      tags: ["M2 搭子匹配"]
+      summary: "报名列表（发起者与已报名者可见，用于跟进拼单进度）"
+      operationId: "AppDemandController_GET_api_v1_demands_id_signups"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "报名列表（发起者与已报名者可见，用于跟进拼单进度）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      tags: ["M2 搭子匹配"]
+      summary: "报名"
+      operationId: "AppDemandController_POST_api_v1_demands_id_signups"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "报名"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/demands/{id}/signups/{signupId}":
+    patch:
+      tags: ["M2 搭子匹配"]
+      summary: "审核报名(触发成团)"
+      operationId: "AppDemandController_PATCH_api_v1_demands_id_signups_signupId"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: signupId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "审核报名(触发成团)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/demands/{id}/submission":
+    post:
+      tags: ["M2 搭子匹配"]
+      summary: "提交草稿审核（草稿 → 审核中，仅发起者）"
+      operationId: "AppDemandController_POST_api_v1_demands_id_submission"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "提交草稿审核（草稿 → 审核中，仅发起者）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
   "/api/v1/feeds":
     get:
       tags: ["M5 动态"]
@@ -430,17 +1084,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/files/static/{filename}":
+    get:
+      tags: ["AppImageController"]
+      summary: "读取已上传的图片（公开，供 <img> 直接引用）"
+      operationId: "AppImageController_GET_api_v1_files_static_filename"
+      x-module: "M0"
+      x-auth: "public"
+      x-idempotent: false
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "读取已上传的图片（公开，供 <img> 直接引用）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/files/upload":
+    post:
+      tags: ["AppImageController"]
+      summary: "上传图片（需 L2；jpg/png/gif/webp，单张 ≤5MB）"
+      operationId: "AppImageController_POST_api_v1_files_upload"
+      x-module: "M0"
+      x-auth: "level2"
+      x-idempotent: true
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 客户端生成，重试必须沿用同一个值
+          schema:
+            type: string
+            maxLength: 32
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "上传图片（需 L2；jpg/png/gif/webp，单张 ≤5MB）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
   "/api/v1/goods":
     get:
       tags: ["M7 二手"]
-      summary: "二手列表（分类筛选 + 游标）"
+      summary: "二手列表（分类/城市/关键字 + 排序 + 游标；mine=1 只看自己的）"
       operationId: "AppGoodsController_GET_api_v1_goods"
       x-module: "M7"
       x-auth: "level1"
       x-idempotent: false
       responses:
         '200':
-          description: "二手列表（分类筛选 + 游标）"
+          description: "二手列表（分类/城市/关键字 + 排序 + 游标；mine=1 只看自己的）"
           content:
             application/json:
               schema:
@@ -476,14 +1180,14 @@ paths:
   "/api/v1/goods-orders":
     get:
       tags: ["M7 二手"]
-      summary: "我的二手订单（买/卖）"
+      summary: "我的二手订单（role=1 买入 / 2 卖出）"
       operationId: "AppGoodsOrderController_GET_api_v1_goods-orders"
       x-module: "M7"
       x-auth: "level2"
       x-idempotent: false
       responses:
         '200':
-          description: "我的二手订单（买/卖）"
+          description: "我的二手订单（role=1 买入 / 2 卖出）"
           content:
             application/json:
               schema:
@@ -491,7 +1195,7 @@ paths:
   "/api/v1/goods-orders/{id}/confirm":
     patch:
       tags: ["M7 二手"]
-      summary: "线下确认完成（发 goods.sold，无资金托管）"
+      summary: "确认完成（兼容旧线下流程：等价于买家确认收货）"
       operationId: "AppGoodsOrderController_PATCH_api_v1_goods-orders_id_confirm"
       x-module: "M7"
       x-auth: "level2"
@@ -517,7 +1221,130 @@ paths:
               type: object
       responses:
         '200':
-          description: "线下确认完成（发 goods.sold，无资金托管）"
+          description: "确认完成（兼容旧线下流程：等价于买家确认收货）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/goods-orders/{no}":
+    get:
+      tags: ["M7 二手"]
+      summary: "二手订单详情"
+      operationId: "AppGoodsOrderController_GET_api_v1_goods-orders_no"
+      x-module: "M7"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: no
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "二手订单详情"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/goods-orders/{no}/cancellation":
+    post:
+      tags: ["M7 二手"]
+      summary: "买家取消订单（仅待支付可取消，商品放回在售）"
+      operationId: "AppGoodsOrderController_POST_api_v1_goods-orders_no_cancellation"
+      x-module: "M7"
+      x-auth: "level2"
+      x-idempotent: true
+      parameters:
+        - name: no
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 客户端生成，重试必须沿用同一个值
+          schema:
+            type: string
+            maxLength: 32
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "买家取消订单（仅待支付可取消，商品放回在售）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/goods-orders/{no}/receipt":
+    post:
+      tags: ["M7 二手"]
+      summary: "买家确认收货（商品置已完成，发 goods.sold）"
+      operationId: "AppGoodsOrderController_POST_api_v1_goods-orders_no_receipt"
+      x-module: "M7"
+      x-auth: "level2"
+      x-idempotent: true
+      parameters:
+        - name: no
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 客户端生成，重试必须沿用同一个值
+          schema:
+            type: string
+            maxLength: 32
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "买家确认收货（商品置已完成，发 goods.sold）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/goods-orders/{no}/shipping":
+    post:
+      tags: ["M7 二手"]
+      summary: "卖家发货/当面交付（仅已支付订单）"
+      operationId: "AppGoodsOrderController_POST_api_v1_goods-orders_no_shipping"
+      x-module: "M7"
+      x-auth: "level2"
+      x-idempotent: true
+      parameters:
+        - name: no
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 客户端生成，重试必须沿用同一个值
+          schema:
+            type: string
+            maxLength: 32
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "卖家发货/当面交付（仅已支付订单）"
           content:
             application/json:
               schema:
@@ -580,7 +1407,7 @@ paths:
   "/api/v1/goods/{id}/orders":
     post:
       tags: ["M7 二手"]
-      summary: "二手下单（需 L2，乐观锁防重复）"
+      summary: "二手下单（需 L2，乐观锁防重复，3 分钟内需完成支付）"
       operationId: "AppGoodsController_POST_api_v1_goods_id_orders"
       x-module: "M7"
       x-auth: "level2"
@@ -606,7 +1433,7 @@ paths:
               type: object
       responses:
         '200':
-          description: "二手下单（需 L2，乐观锁防重复）"
+          description: "二手下单（需 L2，乐观锁防重复，3 分钟内需完成支付）"
           content:
             application/json:
               schema:
@@ -632,10 +1459,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/matches":
+    get:
+      tags: ["M2 搭子匹配"]
+      summary: "我的搭子（双向匹配列表，含剩余滑动次数）"
+      operationId: "AppMatchController_GET_api_v1_matches"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "我的搭子（双向匹配列表，含剩余滑动次数）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/matches/location":
+    post:
+      tags: ["M2 搭子匹配"]
+      summary: "上报定位"
+      operationId: "AppMatchController_POST_api_v1_matches_location"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "上报定位"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/matches/nearby":
+    get:
+      tags: ["M2 搭子匹配"]
+      summary: "附近的人（指定坐标）"
+      operationId: "AppMatchController_GET_api_v1_matches_nearby"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "附近的人（指定坐标）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/matches/swipes":
+    post:
+      tags: ["M2 搭子匹配"]
+      summary: "滑动喜欢/跳过"
+      operationId: "AppMatchController_POST_api_v1_matches_swipes"
+      x-module: "M2"
+      x-auth: "level2"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "滑动喜欢/跳过"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
   "/api/v1/member-orders":
     post:
       tags: ["M4 交易"]
-      summary: "创建会员订单（返回收银台链接）"
+      summary: "创建会员订单（按 packageId，返回收银台链接）"
       operationId: "AppMemberController_POST_api_v1_member-orders"
       x-module: "M4"
       x-auth: "level1"
@@ -656,7 +1555,7 @@ paths:
               type: object
       responses:
         '200':
-          description: "创建会员订单（返回收银台链接）"
+          description: "创建会员订单（按 packageId，返回收银台链接）"
           content:
             application/json:
               schema:
@@ -672,6 +1571,56 @@ paths:
       responses:
         '200':
           description: "会员套餐与权益列表"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/membership":
+    get:
+      tags: ["M4 交易"]
+      summary: "会员中心：我的会员状态 + 套餐"
+      operationId: "AppMemberController_GET_api_v1_membership"
+      x-module: "M4"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "会员中心：我的会员状态 + 套餐"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/membership/orders":
+    get:
+      tags: ["M4 交易"]
+      summary: "我的会员订单（游标）"
+      operationId: "AppMemberController_GET_api_v1_membership_orders"
+      x-module: "M4"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "我的会员订单（游标）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      tags: ["M4 交易"]
+      summary: "会员中心下单（可选带支付密码立即生效）"
+      operationId: "AppMemberController_POST_api_v1_membership_orders"
+      x-module: "M4"
+      x-auth: "level1"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "会员中心下单（可选带支付密码立即生效）"
           content:
             application/json:
               schema:
@@ -738,6 +1687,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/nearby/users":
+    get:
+      tags: ["AppNearbyController"]
+      summary: "附近的人（以我上次上报的定位为中心）"
+      operationId: "AppNearbyController_GET_api_v1_nearby_users"
+      x-module: "M0"
+      x-auth: "level2"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "附近的人（以我上次上报的定位为中心）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
   "/api/v1/orders/{no}":
     get:
       tags: ["M4 交易"]
@@ -776,6 +1740,62 @@ paths:
       responses:
         '200':
           description: "支付回调（MockPayChannel HMAC 验签，event_id 去重）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/payments":
+    get:
+      tags: ["M4 交易"]
+      summary: "我的支付记录（游标分页）"
+      operationId: "AppPaymentController_GET_api_v1_payments"
+      x-module: "M4"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "我的支付记录（游标分页）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      tags: ["M4 交易"]
+      summary: "支付订单（校验支付密码，成功后立即生效并生成支付记录）"
+      operationId: "AppPaymentController_POST_api_v1_payments"
+      x-module: "M4"
+      x-auth: "level1"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "支付订单（校验支付密码，成功后立即生效并生成支付记录）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/payments/{orderNo}":
+    get:
+      tags: ["M4 交易"]
+      summary: "支付前查询：金额 / 标题 / 状态 / 剩余支付时间"
+      operationId: "AppPaymentController_GET_api_v1_payments_orderNo"
+      x-module: "M4"
+      x-auth: "level1"
+      x-idempotent: false
+      parameters:
+        - name: orderNo
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "支付前查询：金额 / 标题 / 状态 / 剩余支付时间"
           content:
             application/json:
               schema:
@@ -978,6 +1998,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/reports":
+    post:
+      tags: ["M6 风控"]
+      summary: "提交举报"
+      operationId: "AppReportController_POST_api_v1_reports"
+      x-module: "M6"
+      x-auth: "level2"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "提交举报"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
   "/api/v1/sessions":
     get:
       tags: ["M3 即时通讯"]
@@ -993,7 +2034,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+    post:
+      tags: ["M3 即时通讯"]
+      summary: "发起单聊（两人之间幂等复用）"
+      operationId: "AppImSessionController_POST_api_v1_sessions"
+      x-module: "M3"
+      x-auth: "level2"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "发起单聊（两人之间幂等复用）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/sessions/groups":
+    post:
+      tags: ["M3 即时通讯"]
+      summary: "创建群聊（建群者为群主）"
+      operationId: "AppImSessionController_POST_api_v1_sessions_groups"
+      x-module: "M3"
+      x-auth: "level2"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "创建群聊（建群者为群主）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
   "/api/v1/sessions/{id}":
+    delete:
+      tags: ["M3 即时通讯"]
+      summary: "解散群聊（仅群主）"
+      operationId: "AppImSessionController_DELETE_api_v1_sessions_id"
+      x-module: "M3"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "解散群聊（仅群主）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
     get:
       tags: ["M3 即时通讯"]
       summary: "会话详情 + 成员"
@@ -1010,6 +2112,112 @@ paths:
       responses:
         '200':
           description: "会话详情 + 成员"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    put:
+      tags: ["M3 即时通讯"]
+      summary: "修改群名（仅群主）"
+      operationId: "AppImSessionController_PUT_api_v1_sessions_id"
+      x-module: "M3"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "修改群名（仅群主）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/sessions/{id}/members":
+    post:
+      tags: ["M3 即时通讯"]
+      summary: "拉人进群（任意成员可拉）"
+      operationId: "AppImSessionController_POST_api_v1_sessions_id_members"
+      x-module: "M3"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "拉人进群（任意成员可拉）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/sessions/{id}/members/{userId}":
+    delete:
+      tags: ["M3 即时通讯"]
+      summary: "踢人出群（仅群主）"
+      operationId: "AppImSessionController_DELETE_api_v1_sessions_id_members_userId"
+      x-module: "M3"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "踢人出群（仅群主）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/sessions/{id}/quit":
+    post:
+      tags: ["M3 即时通讯"]
+      summary: "退出群聊（群主需先解散）"
+      operationId: "AppImSessionController_POST_api_v1_sessions_id_quit"
+      x-module: "M3"
+      x-auth: "level2"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "退出群聊（群主需先解散）"
           content:
             application/json:
               schema:
@@ -1235,6 +2443,143 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/users/credit":
+    get:
+      tags: ["AppUserController"]
+      summary: "我的信用分详情（分数/等级/变动明细/规则）"
+      operationId: "AppUserController_GET_api_v1_users_credit"
+      x-module: "M0"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "我的信用分详情（分数/等级/变动明细/规则）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/users/followers":
+    get:
+      tags: ["AppUserController"]
+      summary: "关注我的人"
+      operationId: "AppUserController_GET_api_v1_users_followers"
+      x-module: "M0"
+      x-auth: "level2"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "关注我的人"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/users/following":
+    get:
+      tags: ["AppUserController"]
+      summary: "我关注的人"
+      operationId: "AppUserController_GET_api_v1_users_following"
+      x-module: "M0"
+      x-auth: "level2"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "我关注的人"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/users/location":
+    post:
+      tags: ["AppUserController"]
+      summary: "上报定位（附近的人以此为中心）"
+      operationId: "AppUserController_POST_api_v1_users_location"
+      x-module: "M0"
+      x-auth: "level2"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "上报定位（附近的人以此为中心）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/users/profile":
+    get:
+      tags: ["AppUserController"]
+      summary: "本人资料"
+      operationId: "AppUserController_GET_api_v1_users_profile"
+      x-module: "M0"
+      x-auth: "level1"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "本人资料"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    put:
+      tags: ["AppUserController"]
+      summary: "更新本人资料（昵称/头像）"
+      operationId: "AppUserController_PUT_api_v1_users_profile"
+      x-module: "M0"
+      x-auth: "level1"
+      x-idempotent: false
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: "更新本人资料（昵称/头像）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/users/search":
+    get:
+      tags: ["AppUserController"]
+      summary: "搜索用户（昵称模糊 / 用户ID精确）"
+      operationId: "AppUserController_GET_api_v1_users_search"
+      x-module: "M0"
+      x-auth: "level2"
+      x-idempotent: false
+      responses:
+        '200':
+          description: "搜索用户（昵称模糊 / 用户ID精确）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  "/api/v1/users/{id}/card":
+    get:
+      tags: ["AppUserController"]
+      summary: "他人名片（含是否已拉黑 / 距离档位）"
+      operationId: "AppUserController_GET_api_v1_users_id_card"
+      x-module: "M0"
+      x-auth: "level1"
+      x-idempotent: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: "他人名片（含是否已拉黑 / 距离档位）"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
   "/api/v1/users/{id}/follows":
     delete:
       tags: ["M5 动态"]
@@ -1347,170 +2692,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/auth/profile":
-    get:
-      tags: ["M1 用户认证"]
-      summary: "本人资料与等级"
-      operationId: "AppAuthController_GET_app-api_mate_auth_profile"
-      x-module: "M1"
-      x-auth: "level1"
-      x-idempotent: false
-      responses:
-        '200':
-          description: "本人资料与等级"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/auth/registrations":
+  "/api/v1/wallet/recharges":
     post:
-      tags: ["M1 用户认证"]
-      summary: "手机号注册(L1)"
-      operationId: "AppAuthController_POST_app-api_mate_auth_registrations"
-      x-module: "M1"
-      x-auth: "public"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "手机号注册(L1)"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/auth/sessions":
-    post:
-      tags: ["M1 用户认证"]
-      summary: "登录签发令牌"
-      operationId: "AppAuthController_POST_app-api_mate_auth_sessions"
-      x-module: "M1"
-      x-auth: "public"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "登录签发令牌"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/auth/sms-codes":
-    post:
-      tags: ["M1 用户认证"]
-      summary: "发送验证码"
-      operationId: "AppAuthController_POST_app-api_mate_auth_sms-codes"
-      x-module: "M1"
-      x-auth: "public"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "发送验证码"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/auth/verifications":
-    post:
-      tags: ["M1 用户认证"]
-      summary: "提交实名(L2)/学校(L3)认证"
-      operationId: "AppAuthController_POST_app-api_mate_auth_verifications"
-      x-module: "M1"
-      x-auth: "level1"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "提交实名(L2)/学校(L3)认证"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/demand/create":
-    post:
-      tags: ["M2 搭子匹配"]
-      summary: "发布需求单"
-      operationId: "AppDemandController_POST_app-api_mate_demand_create"
-      x-module: "M2"
+      tags: ["M4 交易"]
+      summary: "钱包充值（校验支付密码，立即到账并写资金流水与支付记录）"
+      operationId: "AppWalletController_POST_api_v1_wallet_recharges"
+      x-module: "M4"
       x-auth: "level2"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "发布需求单"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/demand/get":
-    get:
-      tags: ["M2 搭子匹配"]
-      summary: "需求详情"
-      operationId: "AppDemandController_GET_app-api_mate_demand_get"
-      x-module: "M2"
-      x-auth: "bearer"
-      x-idempotent: false
-      responses:
-        '200':
-          description: "需求详情"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/demand/page":
-    get:
-      tags: ["M2 搭子匹配"]
-      summary: "需求广场"
-      operationId: "AppDemandController_GET_app-api_mate_demand_page"
-      x-module: "M2"
-      x-auth: "bearer"
-      x-idempotent: false
-      responses:
-        '200':
-          description: "需求广场"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/demand/{id}/formation":
-    post:
-      tags: ["M2 搭子匹配"]
-      summary: "手动成团"
-      operationId: "AppDemandController_POST_app-api_mate_demand_id_formation"
-      x-module: "M2"
-      x-auth: "level2"
-      x-idempotent: false
+      x-idempotent: true
       parameters:
-        - name: id
-          in: path
+        - name: Idempotency-Key
+          in: header
           required: true
+          description: 客户端生成，重试必须沿用同一个值
           schema:
             type: string
+            maxLength: 32
       requestBody:
         required: false
         content:
@@ -1519,164 +2716,7 @@ paths:
               type: object
       responses:
         '200':
-          description: "手动成团"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/demand/{id}/signups":
-    get:
-      tags: ["M2 搭子匹配"]
-      summary: "报名列表"
-      operationId: "AppDemandController_GET_app-api_mate_demand_id_signups"
-      x-module: "M2"
-      x-auth: "level2"
-      x-idempotent: false
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: "报名列表"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-    post:
-      tags: ["M2 搭子匹配"]
-      summary: "报名"
-      operationId: "AppDemandController_POST_app-api_mate_demand_id_signups"
-      x-module: "M2"
-      x-auth: "level2"
-      x-idempotent: false
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "报名"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/demand/{id}/signups/{signupId}":
-    patch:
-      tags: ["M2 搭子匹配"]
-      summary: "审核报名(触发成团)"
-      operationId: "AppDemandController_PATCH_app-api_mate_demand_id_signups_signupId"
-      x-module: "M2"
-      x-auth: "level2"
-      x-idempotent: false
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: signupId
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "审核报名(触发成团)"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/match/location":
-    post:
-      tags: ["M2 搭子匹配"]
-      summary: "上报定位"
-      operationId: "AppMatchController_POST_app-api_mate_match_location"
-      x-module: "M2"
-      x-auth: "level2"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "上报定位"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/match/nearby":
-    get:
-      tags: ["M2 搭子匹配"]
-      summary: "附近的人"
-      operationId: "AppMatchController_GET_app-api_mate_match_nearby"
-      x-module: "M2"
-      x-auth: "level2"
-      x-idempotent: false
-      responses:
-        '200':
-          description: "附近的人"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/match/swipes":
-    post:
-      tags: ["M2 搭子匹配"]
-      summary: "滑动喜欢/跳过"
-      operationId: "AppMatchController_POST_app-api_mate_match_swipes"
-      x-module: "M2"
-      x-auth: "level2"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "滑动喜欢/跳过"
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponse'
-  "/app-api/mate/report/create":
-    post:
-      tags: ["M6 风控"]
-      summary: "提交举报"
-      operationId: "AppReportController_POST_app-api_mate_report_create"
-      x-module: "M6"
-      x-auth: "level2"
-      x-idempotent: false
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-      responses:
-        '200':
-          description: "提交举报"
+          description: "钱包充值（校验支付密码，立即到账并写资金流水与支付记录）"
           content:
             application/json:
               schema:

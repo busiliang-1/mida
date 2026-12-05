@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.goods.GoodsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
@@ -41,6 +42,7 @@ public class AppGoodsOrderController {
     @Resource
     private GoodsService goodsService;
 
+    @Schema(name = "GoodsOrderConfirmRespVO")
     public record ConfirmRespVO(Integer status) {
     }
 

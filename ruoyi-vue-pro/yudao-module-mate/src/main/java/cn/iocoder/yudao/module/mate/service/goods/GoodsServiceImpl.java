@@ -212,9 +212,8 @@ public class GoodsServiceImpl implements GoodsService {
         if (!Objects.equals(goods.getStatus(), GoodsStatusEnum.ON_SALE.getStatus())) {
             throw exception(RESOURCE_STATUS_INVALID);
         }
-        if (goodsOrderMapper.countActiveByBuyer(buyerId) > 0) {
-            throw exception(RESOURCE_STATUS_INVALID);
-        }
+        // B-10 决策：不再限制"买家只能有一个进行中订单"，防刷单由下面的商品乐观锁承担
+        // （同一件商品只能被一个人锁走），买家可以同时买多件不同商品。
         // 乐观锁抢货：0 行即已被别人买走
         if (goodsItemMapper.lock(goodsId, goods.getVersion()) == 0) {
             throw exception(RESOURCE_STATUS_INVALID);

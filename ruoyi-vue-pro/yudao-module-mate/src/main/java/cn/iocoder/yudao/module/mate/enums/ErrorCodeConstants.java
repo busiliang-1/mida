@@ -64,4 +64,6 @@ public interface ErrorCodeConstants {
     ErrorCode IM_NOT_GROUP = new ErrorCode(2003001, "该会话不是群聊，不支持此操作");
     ErrorCode IM_GROUP_NAME_INVALID = new ErrorCode(2003002, "群名称需为 2-20 个字");
     ErrorCode REPORT_NOT_EXISTS = new ErrorCode(1006001, "举报工单不存在");
+    ErrorCode REPORT_TARGET_NOT_EXISTS = new ErrorCode(1006002, "举报目标不存在");
+    ErrorCode FILE_INVALID = new ErrorCode(1006003, "文件不合法：仅支持 jpg/png/gif/webp，且单张不超过 5MB");
 }

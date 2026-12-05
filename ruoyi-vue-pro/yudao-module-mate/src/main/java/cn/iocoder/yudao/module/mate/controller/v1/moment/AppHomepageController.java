@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.mate.service.moment.HomepageService;
 import cn.iocoder.yudao.module.mate.service.moment.MomentPostService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -43,10 +44,12 @@ public class AppHomepageController {
     public record ConfigVO(String coverKey, String signature, Map<String, Object> modulesJson) {
     }
 
+    @Schema(name = "HomepagePostVO")
     public record PostVO(Long postId, String content, List<String> images, Integer auditStatus,
                          Integer publishStatus, Long likeCount, Long commentCount, LocalDateTime createTime) {
     }
 
+    @Schema(name = "HomepageGoodsVO")
     public record GoodsVO(Long goodsId, String title, String category, BigDecimal price,
                           List<String> images, Integer status) {
     }

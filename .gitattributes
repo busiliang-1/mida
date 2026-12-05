@@ -1,0 +1,7 @@
+# 换行符策略
+#
+# run-migrations.sh 是被 docker 挂载进 mysql:8.4 容器、由 /bin/sh 执行的，
+# Windows 上 core.autocrlf=true 会把它转成 CRLF，容器里直接报
+# "sh: /migrate/run-migrations.sh: not found" 或 "\r: not found"（极难排查）。
+# 这类脚本必须在仓库里固定为 LF。
+*.sh text eol=lf

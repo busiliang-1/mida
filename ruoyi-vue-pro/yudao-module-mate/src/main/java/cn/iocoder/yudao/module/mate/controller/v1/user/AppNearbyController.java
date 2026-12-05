@@ -2,9 +2,11 @@ package cn.iocoder.yudao.module.mate.controller.v1.user;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
+import cn.iocoder.yudao.module.mate.framework.web.DistanceText;
 import cn.iocoder.yudao.module.mate.service.match.MatchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,7 +35,7 @@ public class AppNearbyController {
     public record NearbyVO(List<Item> list, String nextCursor, boolean hasMore) {
     }
 
-    public record Item(Long userId, String nickname, String avatarUrl, Integer authLevel, Integer schoolId,
+    public record Item(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, Integer authLevel, Integer schoolId,
                        Integer gender, Double distanceKm, String distance) {
     }
 
@@ -49,19 +51,9 @@ public class AppNearbyController {
         Double radiusKm = radius == null ? null : (radius > 100 ? radius / 1000.0 : radius);
         List<Item> rows = matchService.nearbySelf(getLoginUserId(), cityCode, radiusKm, gender).stream()
                 .map(n -> new Item(n.userId(), n.nickname(), n.avatarUrl(), n.authLevel(), n.schoolId(),
-                        n.gender(), n.distanceKm(), formatDistance(n.distanceKm())))
+                        n.gender(), n.distanceKm(), DistanceText.of(n.distanceKm())))
                 .toList();
         // 附近列表是 Redis 排序结果，不支持稳定游标：一次最多 50 条，返回即全量
         return success(new NearbyVO(rows, null, false));
-    }
-
-    private String formatDistance(Double km) {
-        if (km == null) {
-            return "";
-        }
-        if (km < 1) {
-            return Math.round(km * 1000) + "m";
-        }
-        return String.format("%.1fkm", km);
     }
 }

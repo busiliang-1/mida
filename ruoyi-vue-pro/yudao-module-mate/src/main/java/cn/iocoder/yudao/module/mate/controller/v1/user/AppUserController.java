@@ -10,8 +10,10 @@ import cn.iocoder.yudao.module.mate.service.match.MatchService;
 import cn.iocoder.yudao.module.mate.service.user.CreditService;
 import cn.iocoder.yudao.module.mate.service.user.UserRelationService;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
+import cn.iocoder.yudao.module.mate.framework.web.DistanceText;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -58,11 +60,12 @@ public class AppUserController {
     @Resource
     private CreditService creditService;
 
-    public record ProfileVO(Long userId, String nickname, String avatarUrl, Integer authLevel,
+    public record ProfileVO(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, Integer authLevel,
                             Integer schoolId, Integer creditScore, Integer gender,
                             String phone, String phoneFull) {
     }
 
+    @Schema(name = "UserUpdateProfileReqVO")
     public record UpdateProfileReqVO(@Size(max = 32) String nickname, @Size(max = 255) String avatarUrl) {
     }
 
@@ -70,16 +73,19 @@ public class AppUserController {
                                    @NotBlank String code) {
     }
 
+    @Schema(name = "UserLocationReqVO")
     public record LocationReqVO(@NotNull Double longitude, @NotNull Double latitude, @NotNull String cityCode) {
     }
 
-    public record CardVO(Long userId, String nickname, String avatarUrl, Integer authLevel, Integer schoolId,
+    public record CardVO(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, Integer authLevel, Integer schoolId,
                          Integer creditScore, Integer gender, Boolean blocked,
                          // 关系状态：我关注他 / 他关注我 / 互关=搭子
-                         Boolean following, Boolean followedBy, Boolean mutual) {
+                         Boolean following, Boolean followedBy, Boolean mutual,
+                         // 距离：与"附近的人"同源，未上报定位时为 null（前端显示"附近"，不要用 mock 顶替）
+                         Double distanceKm, String distance, String distanceTier) {
     }
 
-    public record UserBriefVO(Long userId, String nickname, String avatarUrl, Integer authLevel, Integer gender,
+    public record UserBriefVO(@Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, Integer authLevel, Integer gender,
                               Boolean following, Boolean followedBy, Boolean mutual, Boolean blocked) {
     }
 
@@ -120,7 +126,7 @@ public class AppUserController {
     }
 
     @GetMapping("/{id}/card")
-    @Operation(summary = "他人名片（含是否已拉黑）")
+    @Operation(summary = "他人名片（含是否已拉黑 / 距离档位）")
     @RequireAuthLevel(1)
     public CommonResult<CardVO> card(@PathVariable("id") Long id) {
         Long me = getLoginUserId();
@@ -129,10 +135,13 @@ public class AppUserController {
             throw exception(AUTH_USER_NOT_EXISTS);
         }
         UserRelationService.UserBrief brief = userRelationService.detail(me, id);
+        // 距离必须和"附近的人"同一数据源，否则同一用户两处距离不一致（缺陷 P1-3）
+        Double distanceKm = matchService.distanceKmBetween(me, id);
         return success(new CardVO(user.getUserId(), user.getNickname(), user.getAvatarUrl(),
                 user.getAuthLevel(), user.getSchoolId(), user.getCreditScore(), user.getGender(),
                 blacklistService.isBlockedBetween(me, id),
-                brief.following(), brief.followedBy(), brief.mutual()));
+                brief.following(), brief.followedBy(), brief.mutual(),
+                distanceKm, DistanceText.of(distanceKm), DistanceText.tier(distanceKm)));
     }
 
     @GetMapping("/credit")

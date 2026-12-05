@@ -9,6 +9,7 @@ import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.mate.service.goods.GoodsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -49,6 +50,7 @@ public class AppGoodsController {
     @Resource
     private AuthService authService;
 
+    @Schema(name = "GoodsPublishReqVO")
     public record PublishReqVO(@NotBlank @Size(max = 60) String title,
                                @NotBlank @Size(max = 16) String category,
                                @NotNull @DecimalMin("0.01") BigDecimal price,
@@ -60,9 +62,11 @@ public class AppGoodsController {
                                List<String> images) {
     }
 
+    @Schema(name = "GoodsPublishRespVO")
     public record PublishRespVO(Long goodsId, Integer status) {
     }
 
+    @Schema(name = "GoodsDetailVO")
     public record GoodsVO(Long goodsId, Long sellerId, String sellerNickname, String title, String category, BigDecimal price,
                           BigDecimal originalPrice, String condition, String cityCode, String description,
                           List<String> images, Integer status, Integer viewCount, LocalDateTime createTime) {
@@ -71,6 +75,7 @@ public class AppGoodsController {
     public record SellerVO(Long userId, String nickname, Integer authLevel, Integer schoolId, Integer creditScore) {
     }
 
+    @Schema(name = "GoodsDetailRespVO")
     public record DetailRespVO(GoodsVO goods, SellerVO seller) {
     }
 

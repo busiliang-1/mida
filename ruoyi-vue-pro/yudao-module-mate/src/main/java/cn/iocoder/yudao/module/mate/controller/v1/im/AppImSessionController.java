@@ -9,6 +9,7 @@ import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.im.ImSessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -62,9 +63,11 @@ public class AppImSessionController {
     public record SessionDetailVO(SessionVO session, List<MemberVO> members) {
     }
 
+    @Schema(name = "ImSessionCreateReqVO")
     public record CreateReqVO(@NotNull Long targetId, Long demandId, Long matchId) {
     }
 
+    @Schema(name = "ImSessionCreateRespVO")
     public record CreateRespVO(Long sessionId, Integer type) {
     }
 

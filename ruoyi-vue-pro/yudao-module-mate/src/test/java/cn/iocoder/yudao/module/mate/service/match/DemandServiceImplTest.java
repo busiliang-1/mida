@@ -1,0 +1,104 @@
+package cn.iocoder.yudao.module.mate.service.match;
+
+import cn.iocoder.yudao.framework.common.exception.ServiceException;
+import cn.iocoder.yudao.module.mate.dal.dataobject.match.MateDemandDO;
+import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.im.NotifyRecordMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.match.MateDemandMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.match.MateSignupMapper;
+import cn.iocoder.yudao.module.mate.enums.DemandStatusEnum;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.redisson.api.RedissonClient;
+import org.springframework.context.ApplicationEventPublisher;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * B-14：草稿提交审核的归属校验 + 状态跃迁白名单（判定表驱动）。
+ * 只有「发起者 + 草稿态」这一格允许通过，其余一律拦。
+ */
+@ExtendWith(MockitoExtension.class)
+class DemandServiceImplTest {
+
+    private static final Long OWNER = 1007L;
+    private static final Long OTHER = 1008L;
+    private static final Long DEMAND_ID = 4001L;
+
+    @Mock
+    private MateDemandMapper demandMapper;
+    @Mock
+    private MateSignupMapper signupMapper;
+    @Mock
+    private SysUserMapper sysUserMapper;
+    @Mock
+    private NotifyRecordMapper notifyRecordMapper;
+    @Mock
+    private RedissonClient redissonClient;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    @InjectMocks
+    private DemandServiceImpl demandService;
+
+    private MateDemandDO demand(Integer status) {
+        return MateDemandDO.builder().demandId(DEMAND_ID).publisherId(OWNER).status(status).build();
+    }
+
+    @Test
+    void draftOwnerSubmitsToAuditing() {
+        when(demandMapper.selectById(DEMAND_ID)).thenReturn(demand(DemandStatusEnum.DRAFT.getStatus()));
+
+        demandService.submitForAudit(OWNER, DEMAND_ID);
+
+        ArgumentCaptor<MateDemandDO> captor = ArgumentCaptor.forClass(MateDemandDO.class);
+        verify(demandMapper).updateById(captor.capture());
+        assertEquals(DEMAND_ID, captor.getValue().getDemandId());
+        assertEquals(DemandStatusEnum.AUDITING.getStatus(), captor.getValue().getStatus());
+    }
+
+    @Test
+    void nonOwnerRejectedWith1004() {
+        when(demandMapper.selectById(DEMAND_ID)).thenReturn(demand(DemandStatusEnum.DRAFT.getStatus()));
+
+        ServiceException ex = assertThrows(ServiceException.class,
+                () -> demandService.submitForAudit(OTHER, DEMAND_ID));
+
+        assertEquals(1004, ex.getCode());
+        verify(demandMapper, never()).updateById(any(MateDemandDO.class));
+    }
+
+    @Test
+    void nonDraftStatusRejectedWith2002002() {
+        // 审核中/招募中/已成团/进行中/已结束/已关闭 都不存在「提交审核」这条跃迁
+        for (Integer status : new Integer[]{1, 2, 3, 4, 5, 6}) {
+            when(demandMapper.selectById(DEMAND_ID)).thenReturn(demand(status));
+
+            ServiceException ex = assertThrows(ServiceException.class,
+                    () -> demandService.submitForAudit(OWNER, DEMAND_ID));
+
+            assertEquals(2002002, ex.getCode(), "status=" + status + " 不应允许提交审核");
+        }
+        verify(demandMapper, never()).updateById(any(MateDemandDO.class));
+    }
+
+    @Test
+    void demandNotExistsRejectedWith1002001() {
+        when(demandMapper.selectById(DEMAND_ID)).thenReturn(null);
+
+        ServiceException ex = assertThrows(ServiceException.class,
+                () -> demandService.submitForAudit(OWNER, DEMAND_ID));
+
+        assertEquals(1002001, ex.getCode());
+        verify(demandMapper, never()).updateById(any(MateDemandDO.class));
+    }
+}

@@ -5,6 +5,7 @@ import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
 import cn.iocoder.yudao.module.mate.service.trade.SplitOrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -36,6 +37,7 @@ public class AppSplitController {
     @Resource
     private SplitOrderService splitOrderService;
 
+    @Schema(name = "SplitDetailRespVO")
     public record DetailRespVO(Long splitId, String splitNo, Long demandId, Long initiatorId,
                                BigDecimal totalAmount, Integer memberCount, BigDecimal perAmount, Integer status,
                                List<Long> memberIds, List<Long> confirmedUserIds) {
@@ -51,6 +53,7 @@ public class AppSplitController {
     public record ConfirmReqVO(@NotNull Boolean confirm, String payPassword) {
     }
 
+    @Schema(name = "SplitConfirmRespVO")
     public record ConfirmRespVO(Integer splitStatus) {
     }
 

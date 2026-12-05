@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.mate.service.moment.MomentInteractionService;
 import cn.iocoder.yudao.module.mate.service.moment.MomentPostService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -44,11 +45,13 @@ public class AppMomentPostController {
     @Resource
     private MomentInteractionService momentInteractionService;
 
+    @Schema(name = "PostPublishReqVO")
     public record PublishReqVO(@NotBlank @Size(max = 2000) String content,
                                List<@NotBlank @Size(max = 255) String> images,
                                Integer topicId) {
     }
 
+    @Schema(name = "PostPublishRespVO")
     public record PublishRespVO(Long postId, Integer auditStatus) {
     }
 
@@ -58,16 +61,18 @@ public class AppMomentPostController {
     public record CommentRespVO(Long commentId, Integer auditStatus) {
     }
 
-    public record PostVO(Long postId, Long userId, String nickname, String avatarUrl, String content,
+    @Schema(name = "MomentPostVO")
+    public record PostVO(Long postId, @Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String avatarUrl, String content,
                          Integer topicId, List<String> images, Integer auditStatus, Integer publishStatus,
                          Integer visibleScope, Long likeCount, Long commentCount, Long collectCount,
                          Boolean liked, Boolean collected, LocalDateTime createTime) {
     }
 
-    public record CommentVO(Long commentId, Long userId, String nickname, String content, Long parentId,
+    public record CommentVO(Long commentId, @Schema(description = "用户 ID：生产为雪花号（15-19 位），测试/种子数据为 4 位短 ID；纯数字，前端不要写死长度") Long userId, String nickname, String content, Long parentId,
                             Integer auditStatus, LocalDateTime createTime) {
     }
 
+    @Schema(name = "PostDetailRespVO")
     public record DetailRespVO(PostVO post, List<CommentVO> comments, String commentCursor,
                                Boolean commentHasMore) {
     }

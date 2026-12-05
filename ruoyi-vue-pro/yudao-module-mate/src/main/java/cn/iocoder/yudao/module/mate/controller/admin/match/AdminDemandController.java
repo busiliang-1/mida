@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.service.match.DemandService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -35,6 +36,7 @@ public class AdminDemandController {
     @Resource
     private SysUserMapper sysUserMapper;
 
+    @Schema(name = "AdminDemandReviewReqVO")
     public record ReviewReqVO(@NotNull Long demandId, @NotNull Integer action, String remark) {}
 
     @GetMapping("/page")

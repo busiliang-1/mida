@@ -7,6 +7,7 @@ import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.trade.TransferService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -45,6 +46,7 @@ public class AppTransferController {
     @Resource
     private TransferService transferService;
 
+    @Schema(name = "TransferCreateReqVO")
     public record CreateReqVO(@NotNull Long payeeId, String sessionId,
                               @NotNull @DecimalMin("0.01") BigDecimal amount,
                               @NotNull Integer scene,
@@ -52,6 +54,7 @@ public class AppTransferController {
                               @Size(max = 100) String remark) {
     }
 
+    @Schema(name = "TransferCreateRespVO")
     public record CreateRespVO(String transferNo, Integer status, LocalDateTime delayUntil) {
     }
 
@@ -60,6 +63,7 @@ public class AppTransferController {
                              String remark, LocalDateTime createTime) {
     }
 
+    @Schema(name = "TransferDetailRespVO")
     public record DetailRespVO(TransferVO transfer, boolean outgoing) {
     }
 

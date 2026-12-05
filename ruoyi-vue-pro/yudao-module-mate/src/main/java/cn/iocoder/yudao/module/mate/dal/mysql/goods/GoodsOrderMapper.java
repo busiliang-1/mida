@@ -18,13 +18,6 @@ public interface GoodsOrderMapper extends BaseMapperX<GoodsOrderDO> {
                 .eq(GoodsOrderDO::getOrderNo, orderNo));
     }
 
-    /** 同一买家只能有一个进行中的订单（待支付 + 已支付待交付都算占用） */
-    default Long countActiveByBuyer(Long buyerId) {
-        return selectCount(new LambdaQueryWrapperX<GoodsOrderDO>()
-                .eq(GoodsOrderDO::getBuyerId, buyerId)
-                .in(GoodsOrderDO::getStatus, List.of(0, 1, 5)));
-    }
-
     /** 该买家对该商品是否有过订单（二手卡片归属校验：买家可发卡） */
     default Long countByGoodsAndBuyer(Long goodsId, Long buyerId) {
         return selectCount(new LambdaQueryWrapperX<GoodsOrderDO>()
