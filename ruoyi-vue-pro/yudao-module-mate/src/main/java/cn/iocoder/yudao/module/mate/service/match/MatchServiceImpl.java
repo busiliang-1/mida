@@ -141,8 +141,15 @@ public class MatchServiceImpl implements MatchService {
             // 两人不在同一个城市 GEO key 里，跨 key 算不出真实距离：返回未知，不编一个
             return null;
         }
+        // GEO 底层是 zset：任一方没上报过定位时 GEODIST 返回 null，
+        // 而 Redisson 的距离转换器遇到 null 会抛 NPE（实测名片接口直接 500），所以先查成员是否存在
+        String key = geoKey(myCity);
+        if (stringRedisTemplate.opsForZSet().score(key, me.toString()) == null
+                || stringRedisTemplate.opsForZSet().score(key, target.toString()) == null) {
+            return null;
+        }
         Distance distance = stringRedisTemplate.opsForGeo()
-                .distance(geoKey(myCity), me.toString(), target.toString(), Metrics.KILOMETERS);
+                .distance(key, me.toString(), target.toString(), Metrics.KILOMETERS);
         return distance == null ? null : distance.getValue();
     }
 
