@@ -1,3 +1,4 @@
+// 本地开发代理：/admin-api 与 /api 都指向后端 48080
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'

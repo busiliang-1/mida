@@ -85,9 +85,8 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { DataBoard, UserFilled, ChatDotRound, Warning, Setting, ArrowDown, Tickets, Goods } from '@element-plus/icons-vue'
-import { clearAuth, getProfile } from '@/utils/auth'
-import { goUserLogin } from '@/utils/entry'
-import { pageAuthRecords, pageDemands, pageReports } from '@/api/admin'
+import { clearAuth, getPermissions, setPermissions, getProfile } from '@/utils/auth'
+import { getPermissionInfo, pageAuthRecords, pageDemands, pageReports } from '@/api/admin'
 import { getAuditQueue } from '@/api/internal'
 
 const route = useRoute()
@@ -96,6 +95,8 @@ const router = useRouter()
 const profile = reactive({ ...(getProfile() || {}) })
 const badges = reactive({ auth: '', content: '', demand: '', report: '' })
 const backendOnline = ref(true)
+// 权限放成响应式：后台给角色补了菜单后，刷新页面就能显示新模块，不用重新登录
+const perms = ref(getPermissions())
 let badgeTimer = null
 
 function syncProfile() {
@@ -137,6 +138,7 @@ onMounted(() => {
   window.addEventListener('mida-admin-backend-ok', onBackendOk)
   window.addEventListener('mida-admin-backend-down', onBackendDown)
   loadBadges()
+  syncPermissions()
   badgeTimer = setInterval(loadBadges, 60000)
 })
 onUnmounted(() => {
@@ -154,19 +156,47 @@ function onBackendDown() {
   backendOnline.value = false
 }
 
-const auditNav = computed(() => [
-  { path: '/dashboard', label: '工作台', icon: DataBoard },
-  { path: '/auth-review', label: '认证审核', icon: UserFilled, badge: badges.auth },
-  { path: '/content-review', label: '内容审核', icon: ChatDotRound, badge: badges.content },
-  { path: '/demand-review', label: '需求审核', icon: Tickets, badge: badges.demand },
-  { path: '/reports', label: '举报工单', icon: Warning, badge: badges.report }
-])
+const auditNav = computed(() =>
+  [
+    { path: '/dashboard', label: '工作台', icon: DataBoard },
+    { path: '/auth-review', label: '认证审核', icon: UserFilled, badge: badges.auth, perm: 'mate:auth-record:query' },
+    { path: '/content-review', label: '内容审核', icon: ChatDotRound, badge: badges.content },
+    { path: '/demand-review', label: '需求审核', icon: Tickets, badge: badges.demand, perm: 'mate:demand:query' },
+    { path: '/reports', label: '举报工单', icon: Warning, badge: badges.report, perm: 'mate:risk:query' }
+  ].filter(canSee)
+)
 
-const manageNav = [
-  { path: '/users', label: '用户处置', icon: UserFilled },
-  { path: '/goods', label: '二手管理', icon: Goods },
-  { path: '/settings', label: '运营配置', icon: Setting }
-]
+const manageNav = computed(() =>
+  [
+    { path: '/users', label: '用户处置', icon: UserFilled, perm: 'mate:user:query' },
+    { path: '/goods', label: '二手管理', icon: Goods, perm: 'mate:goods:query' },
+    { path: '/settings', label: '运营配置', icon: Setting, perm: 'infra:config:query' }
+  ].filter(canSee)
+)
+
+/**
+ * 侧边栏只显示当前账号真能进的模块。
+ * 权限列表为空（老会话/接口没返回）时不拦，保持原样。
+ */
+function canSee(item) {
+  if (!item.perm) return true
+  const list = perms.value
+  if (!list.length) return true
+  return list.includes('*:*:*') || list.includes(item.perm)
+}
+
+async function syncPermissions() {
+  try {
+    const info = await getPermissionInfo()
+    const list = info?.permissions || []
+    if (list.length) {
+      setPermissions(list)
+      perms.value = list
+    }
+  } catch (e) {
+    // 拿不到就沿用登录时存的那份
+  }
+}
 
 const initial = computed(() => (profile.nickname || '管').slice(0, 1))
 
@@ -182,7 +212,7 @@ async function onCommand(command) {
   if (command === 'logout') {
     await ElMessageBox.confirm('确定退出管理后台吗？', '退出登录', { type: 'warning' })
     clearAuth()
-    goUserLogin('/dashboard')
+    router.replace('/login')
   }
 }
 </script>

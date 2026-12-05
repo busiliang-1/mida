@@ -7,7 +7,6 @@ import '@/styles/index.css'
 import App from './App.vue'
 import router from './router'
 import { clearAuth } from '@/utils/auth'
-import { goUserLogin } from '@/utils/entry'
 
 const app = createApp(App)
 
@@ -20,7 +19,8 @@ app.use(router)
 
 window.addEventListener('mida-admin-unauthorized', () => {
   clearAuth()
-  goUserLogin(router.currentRoute.value.fullPath)
+  const current = router.currentRoute.value
+  router.replace({ path: '/login', query: current.path === '/login' ? {} : { redirect: current.fullPath } })
 })
 
 app.mount('#app')

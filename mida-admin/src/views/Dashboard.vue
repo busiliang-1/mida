@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="board-bar">
-      <div class="muted">数据来自 mate 管理端接口，列表为游标分页，数字带「+」表示还有更多</div>
+      <div class="muted">当前待办数量，数字带「+」表示还有更多</div>
       <div class="board-bar-right">
         <span class="muted">{{ updatedAt ? `更新于 ${updatedAt}` : '还没有取到数据' }}</span>
         <el-button size="small" :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
@@ -22,31 +22,31 @@
     </el-alert>
 
     <div v-loading="loading" class="stat-grid">
-      <div class="stat-card">
+      <div v-if="!denied.auth" class="stat-card">
         <div class="stat-icon"><el-icon><UserFilled /></el-icon></div>
         <div class="stat-value">{{ stats.authPending }}</div>
         <div class="stat-label">待人工认证</div>
         <router-link class="stat-link" to="/auth-review">去审核 →</router-link>
       </div>
-      <div class="stat-card">
+      <div v-if="!denied.audit" class="stat-card">
         <div class="stat-icon"><el-icon><ChatDotRound /></el-icon></div>
         <div class="stat-value">{{ stats.contentPending }}</div>
         <div class="stat-label">待审内容</div>
         <router-link class="stat-link" to="/content-review">去处置 →</router-link>
       </div>
-      <div class="stat-card">
+      <div v-if="!denied.demand" class="stat-card">
         <div class="stat-icon"><el-icon><Tickets /></el-icon></div>
         <div class="stat-value">{{ stats.demandPending }}</div>
         <div class="stat-label">待审需求</div>
         <router-link class="stat-link" to="/demand-review">去审核 →</router-link>
       </div>
-      <div class="stat-card">
+      <div v-if="!denied.report" class="stat-card">
         <div class="stat-icon"><el-icon><Warning /></el-icon></div>
         <div class="stat-value">{{ stats.reportPending }}</div>
         <div class="stat-label">待受理举报</div>
         <router-link class="stat-link" to="/reports">去处理 →</router-link>
       </div>
-      <div class="stat-card">
+      <div v-if="!denied.auth" class="stat-card">
         <div class="stat-icon"><el-icon><CircleCheck /></el-icon></div>
         <div class="stat-value">{{ stats.authPassed }}</div>
         <div class="stat-label">已通过认证</div>
@@ -54,8 +54,12 @@
       </div>
     </div>
 
-    <div class="grid-two">
-      <section class="panel">
+    <div v-if="!allVisible" class="muted scope-line">
+      当前角色可查看：{{ scopeText }}
+    </div>
+
+    <div v-if="!denied.auth || !denied.report" class="grid-two">
+      <section v-if="!denied.auth" class="panel">
         <div class="panel-head">
           <div>
             <div class="panel-title">最近认证提交</div>
@@ -64,7 +68,7 @@
           <router-link class="link-btn" to="/auth-review">全部记录</router-link>
         </div>
 
-        <el-empty v-if="!loading && !recentAuth.length" :description="failed.auth ? '认证接口没返回数据' : '还没有认证记录'" :image-size="70" />
+        <el-empty v-if="!loading && !recentAuth.length"  :image-size="70" />
         <div v-else>
           <div v-for="item in recentAuth" :key="item.recordId" class="list-item">
             <div class="list-main">
@@ -83,7 +87,7 @@
         </div>
       </section>
 
-      <section class="panel">
+      <section v-if="!denied.report" class="panel">
         <div class="panel-head">
           <div>
             <div class="panel-title">待受理举报</div>
@@ -92,7 +96,7 @@
           <router-link class="link-btn" to="/reports">全部工单</router-link>
         </div>
 
-        <el-empty v-if="!loading && !recentReports.length" :description="failed.report ? '举报接口没返回数据' : '当前没有待受理举报'" :image-size="70" />
+        <el-empty v-if="!loading && !recentReports.length" :description="'当前没有待受理举报'" :image-size="70" />
         <div v-else>
           <div v-for="item in recentReports" :key="item.reportId" class="list-item">
             <div class="list-main">
@@ -107,7 +111,7 @@
       </section>
     </div>
 
-    <section class="panel" style="margin-top: 16px">
+    <section v-if="!denied.audit" class="panel" style="margin-top: 16px">
       <div class="panel-head">
         <div>
           <div class="panel-title">内容审核待办</div>
@@ -116,7 +120,7 @@
         <router-link class="link-btn" to="/content-review">进入队列</router-link>
       </div>
 
-      <el-empty v-if="!loading && !recentAudit.length" :description="failed.audit ? '内容队列需要内部接口密钥（X-Internal-Token）' : '当前没有待审内容'" :image-size="70" />
+      <el-empty v-if="!loading && !recentAudit.length" :description="'当前没有待审内容'" :image-size="70" />
       <div v-else>
         <div v-for="item in recentAudit" :key="`${item.bizType}-${item.bizId}`" class="list-item">
           <div class="list-main">
@@ -134,7 +138,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
   ChatDotRound,
   CircleCheck,
@@ -151,10 +155,26 @@ const loading = ref(false)
 const updatedAt = ref('')
 const errors = ref([])
 const failed = reactive({ auth: false, report: false, audit: false, demand: false })
+const denied = reactive({ auth: false, report: false, audit: false, demand: false })
 const recentAuth = ref([])
 const recentReports = ref([])
 const recentAudit = ref([])
 const stats = reactive({ authPending: '0', contentPending: '0', demandPending: '0', reportPending: '0', authPassed: '0' })
+
+/** 按实际可读模块告诉运营“你能看哪些”，比一堆报错干净 */
+const scopeText = computed(() => {
+  const items = [
+    ['auth', '认证审核'],
+    ['audit', '内容审核'],
+    ['demand', '需求审核'],
+    ['report', '举报工单']
+  ]
+  const allowed = items.filter(([key]) => !denied[key]).map(([, label]) => label)
+  return allowed.length ? allowed.join(' · ') : '暂无模块权限，请联系超级管理员'
+})
+
+/** 四个模块全都能看时（超级管理员），没必要再提示“你能看哪些” */
+const allVisible = computed(() => !denied.auth && !denied.report && !denied.audit && !denied.demand)
 
 /** 游标接口拿不到总数：满页且有下一页就显示 “N+” */
 function countText(count, hasMore) {
@@ -201,8 +221,13 @@ function reasonText(type, reason) {
   return REASON_MAP[type]?.[reason - 1] || `理由 #${reason}`
 }
 
-function pushError(label, e) {
-  const message = e?.status === 403 ? '当前账号没有这个模块的权限' : e?.message || '加载失败'
+function pushError(label, e, key) {
+  // 403 不是“加载失败”，是当前角色没有这个模块：直接隐藏对应模块，不报错
+  if (e?.status === 403 || e?.code === 403) {
+    if (key) denied[key] = true
+    return
+  }
+  const message = e?.message || '加载失败'
   errors.value.push({ label, message })
 }
 
@@ -210,6 +235,7 @@ async function load() {
   loading.value = true
   errors.value = []
   failed.auth = failed.report = failed.audit = failed.demand = false
+  denied.auth = denied.report = denied.audit = denied.demand = false
 
   const size = 50
   const tasks = [
@@ -227,14 +253,14 @@ async function load() {
     stats.authPending = countText(data.list?.length || 0, data.hasMore)
   } else {
     failed.auth = true
-    pushError('认证队列', results[0].reason)
+    pushError('认证队列', results[0].reason, 'auth')
   }
 
   if (results[1].status === 'fulfilled') {
     const data = results[1].value || {}
     stats.authPassed = countText(data.list?.length || 0, data.hasMore)
   } else {
-    pushError('认证统计', results[1].reason)
+    pushError('认证统计', results[1].reason, 'auth')
   }
 
   if (results[2].status === 'fulfilled') {
@@ -243,7 +269,7 @@ async function load() {
     stats.reportPending = countText(data.list?.length || 0, data.hasMore)
   } else {
     failed.report = true
-    pushError('举报队列', results[2].reason)
+    pushError('举报队列', results[2].reason, 'report')
   }
 
   if (results[3].status === 'fulfilled') {
@@ -253,18 +279,18 @@ async function load() {
     stats.contentPending = countText(list.length, data.hasMore)
   } else {
     failed.audit = true
-    pushError('内容队列', results[3].reason)
+    pushError('内容队列', results[3].reason, 'audit')
   }
 
   if (results[4].status === 'fulfilled') {
     stats.demandPending = String(results[4].value?.total || 0)
   } else {
     failed.demand = true
-    pushError('需求队列', results[4].reason)
+    pushError('需求队列', results[4].reason, 'demand')
   }
 
   // 待人工为空时退回「全部记录」，避免首页空着
-  if (!failed.auth && recentAuth.value.length === 0) {
+  if (!failed.auth && !denied.auth && recentAuth.value.length === 0) {
     try {
       const all = await pageAuthRecords({ size: 5 })
       recentAuth.value = all?.list || []
@@ -277,7 +303,27 @@ async function load() {
   loading.value = false
 }
 
-onMounted(load)
+/** 演示时不必手动点刷新：60 秒自动拉一次，和侧边栏角标一个节奏 */
+const AUTO_REFRESH_MS = 60000
+let autoTimer = null
+
+function autoLoad() {
+  // 上一轮还没回来就跳过，避免慢接口堆请求
+  if (loading.value) return
+  load()
+}
+
+onMounted(() => {
+  load()
+  autoTimer = setInterval(autoLoad, AUTO_REFRESH_MS)
+})
+
+onUnmounted(() => {
+  if (autoTimer) {
+    clearInterval(autoTimer)
+    autoTimer = null
+  }
+})
 </script>
 
 <style scoped>
@@ -297,8 +343,20 @@ onMounted(load)
   font-size: 12px;
 }
 
+.scope-line {
+  font-size: 12px;
+  margin: -2px 0 14px;
+  color: #9ca3af;
+}
+
+.grid-two:has(> section:only-child) {
+  grid-template-columns: 1fr;
+}
+
 .error-line {
   font-size: 12px;
   line-height: 1.7;
 }
 </style>
+
+

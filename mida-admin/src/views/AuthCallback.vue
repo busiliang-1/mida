@@ -8,8 +8,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getPermissionInfo } from '@/api/admin'
-import { setProfile, setToken } from '@/utils/auth'
-import { goUserLogin } from '@/utils/entry'
+import { setPermissions, setProfile, setToken } from '@/utils/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,19 +19,21 @@ onMounted(async () => {
   const raw = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
   if (!token) {
     message.value = '登录信息已失效，正在返回登录页…'
-    goUserLogin('/dashboard')
+    router.replace('/login')
     return
   }
 
   setToken(token)
   try {
     const info = await getPermissionInfo()
+    setPermissions(info?.permissions || [])
     setProfile({
       userId: info?.user?.id,
       nickname: info?.user?.nickname || '管理员',
       username: info?.user?.username || ''
     })
   } catch {
+    setPermissions([])
     setProfile({ nickname: '管理员' })
   }
 
