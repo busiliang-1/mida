@@ -30,6 +30,7 @@
 
       <CursorList ref="listRef" :fetcher="fetchPage" row-key="sessionId" empty-text="还没有会话，先从需求或匹配里开聊">
         <template #item="{ item }">
+          <van-swipe-cell class="session-swipe">
           <div
             class="card session-item"
             :class="{ 'is-pinned': isPinned(item) }"
@@ -53,15 +54,6 @@
                 </span>
                 <span class="session-item__meta">
                   <span class="muted">{{ timeText(item) }}</span>
-                  <button
-                    class="session-item__del"
-                    type="button"
-                    title="删除会话"
-                    aria-label="删除会话"
-                    @click.stop="removeSession(item)"
-                  >
-                    <van-icon name="delete-o" />
-                  </button>
                 </span>
               </div>
               <div class="session-item__bottom">
@@ -70,6 +62,12 @@
               </div>
             </div>
           </div>
+          <template #right>
+            <button class="session-swipe__del" type="button" @click.stop="removeSession(item)">
+              删除
+            </button>
+          </template>
+          </van-swipe-cell>
         </template>
       </CursorList>
     </div>
@@ -258,7 +256,7 @@ function lastText(item) {
   if (!hasMessage) {
     return '还没聊过，发个消息打个招呼'
   }
-  const text = content || '[卡片] 点开查看'
+  const text = content === '[收款]' ? '已收款' : content || '[卡片] 点开查看'
   // 本地清空过聊天记录，且最后一条早于清空时间，就显示空态而不是旧内容
   const clearedAt = clearedAtOf(item.sessionId)
   const lastTime = String(item.lastActiveTime || item.lastMessage?.createdAt || item.updatedAt || '')
@@ -333,6 +331,23 @@ function timeText(item) {
   gap: 12px;
   padding: 12px 14px;
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+/* 左滑出删除，替代常驻垃圾桶，避免误触 */
+.session-swipe {
+  display: block;
+  border-radius: var(--mida-radius);
+  overflow: hidden;
+}
+
+.session-swipe__del {
+  height: 100%;
+  min-width: 78px;
+  border: 0;
+  background: #f04438;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
 }
 
 /* 置顶会话给一条左侧色条，比小图标更容易一眼扫到 */

@@ -1,6 +1,8 @@
 <template>
+  <!-- 收款确认不占一张卡：双方都在会话中间看一行小字就够了 -->
+  <div v-if="receiptNotice" class="bubble-system">{{ receiptText }}</div>
   <!-- 撤回提示是系统提示，居中显示，但要写清是谁撤回的 -->
-  <div v-if="recalled" class="bubble-system">{{ recallText }}</div>
+  <div v-else-if="recalled" class="bubble-system">{{ recallText }}</div>
   <div v-else class="bubble-row" :class="{ 'bubble-row--mine': mine }">
     <UserAvatar
       class="bubble-avatar"
@@ -56,6 +58,16 @@ defineEmits(['retry', 'open-link'])
 
 const mine = computed(() => String(props.message.senderId) === String(props.selfId))
 const recalled = computed(() => Number(props.message.status) === 3)
+// 收款确认卡（cardType=4）不再画成气泡卡，改成一行居中提示
+const receiptNotice = computed(
+  () => Number(props.message.contentType) === 3 && Number(props.message.cardType) === 4
+)
+const receiptText = computed(() => {
+  const who = mine.value
+    ? '你'
+    : props.message.senderNickname || props.peerName || '对方'
+  return `${who}已收款`
+})
 // 撤回提示要说明是谁撤回的：自己撤回写"你"，对方撤回用对方昵称
 const recallText = computed(() => {
   const who = mine.value

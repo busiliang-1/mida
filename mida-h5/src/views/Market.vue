@@ -8,7 +8,6 @@
 
     <header class="market__hero">
       <div class="market__hero-text">
-        <p class="market__eyebrow"><van-icon name="shop-o" /> 二手集市</p>
         <h1>把闲置交给下一个需要的人</h1>
         <p class="market__sub">
           同校面交更放心；拍下后资金由平台托管，确认收货才结算给卖家。

@@ -8,7 +8,6 @@
 
     <header class="social__hero">
       <div class="social__hero-text">
-        <p class="social__eyebrow"><van-icon name="friends-o" /> 交友中心</p>
         <h1>认识一个刚好合拍的人</h1>
         <p class="social__sub">
           按城市、性别、距离筛选同城同学；滑卡互相喜欢就能直接开聊。名片与聊天需要 L2 实名认证。
@@ -132,7 +131,8 @@
                   </div>
                   <span class="person-card__level">L{{ item.authLevel || 1 }}</span>
                 </header>
-                <p class="person-card__sign">{{ item.signature || '这个人还没有写签名' }}</p>
+                <!-- 附近接口没有签名位，没内容就不占一行，别刷一屏"还没写签名" -->
+                <p v-if="item.signature" class="person-card__sign">{{ item.signature }}</p>
                 <footer class="person-card__foot">
                   <button type="button" class="person-card__ghost" @click="openCard(item)">看名片</button>
                   <button
@@ -169,7 +169,7 @@
                 <p class="match__meta">
                   {{ genderText(current.gender) }} · {{ current.distance || '附近' }}
                 </p>
-                <p class="match__sign">{{ current.signature || '这个人还没有写签名' }}</p>
+                <p v-if="current.signature" class="match__sign">{{ current.signature }}</p>
                 <p class="muted match__quota">今日剩余匹配次数：{{ remainQuota ?? '—' }}</p>
               </div>
               <div class="match__actions">
@@ -246,6 +246,7 @@ import { addFriendRequest, loadFriendRequests } from '@/utils/friendRequests'
 import { matchedAtText, normalizeMatch } from '@/utils/friendList'
 import { resolveChatPath, chatErrorMessage } from '@/utils/openChat'
 import { cityNameOf } from '@/constants/regions'
+import { wgs84ToGcj02 } from '@/utils/geo'
 
 const router = useRouter()
 const route = useRoute()
@@ -271,7 +272,7 @@ const tab = ref('nearby')
 const filterOpen = ref(false)
 const cityCode = ref('513401')
 const cityPicker = ref(false)
-const radius = ref(3000)
+const radius = ref(10000)
 const gender = ref(0)
 const locating = ref(false)
 const located = ref(false)
@@ -506,7 +507,21 @@ function onTransfer(item) {
   })
 }
 
-function onLocate() {  if (!/^\d{6}$/.test(cityCode.value)) {
+// 后端没有做频率限制，这里补一个 30 秒冷却，跟界面上"每 30 秒最多上报一次"的说法对齐
+const LOCATE_COOLDOWN = 30 * 1000
+let lastLocatedAt = 0
+
+/** 浏览器的定位错误是英文的码，翻成人话，别让用户看到 User denied Geolocation */
+function locateFailText(error) {
+  if (!error) return '定位失败，请重试'
+  if (error.code === 1) return '浏览器没给定位权限，点地址栏的定位图标允许后重试'
+  if (error.code === 2) return '暂时拿不到位置，连上网络或换个开阔地方再试'
+  if (error.code === 3) return '定位超时，请重试'
+  return '定位失败，请重试'
+}
+
+function onLocate() {
+  if (!/^\d{6}$/.test(cityCode.value)) {
     showToast('请先选择具体城市再上报定位')
     return
   }
@@ -514,16 +529,24 @@ function onLocate() {  if (!/^\d{6}$/.test(cityCode.value)) {
     showToast('当前浏览器不支持定位')
     return
   }
+  const wait = LOCATE_COOLDOWN - (Date.now() - lastLocatedAt)
+  if (lastLocatedAt && wait > 0) {
+    showToast(`刚上报过，${Math.ceil(wait / 1000)} 秒后再试`)
+    return
+  }
   locating.value = true
   navigator.geolocation.getCurrentPosition(
     async (position) => {
       try {
+        // 浏览器给的是 WGS-84，后端存的是 GCJ-02，不转就差三四百米
+        const { lng, lat } = wgs84ToGcj02(position.coords.longitude, position.coords.latitude)
         await reportLocation({
-          longitude: position.coords.longitude,
-          latitude: position.coords.latitude,
+          longitude: lng,
+          latitude: lat,
           cityCode: cityCode.value
         })
         located.value = true
+        lastLocatedAt = Date.now()
         showToast('定位已上报')
         refreshCurrent()
       } catch (e) {
@@ -534,7 +557,7 @@ function onLocate() {  if (!/^\d{6}$/.test(cityCode.value)) {
     },
     (error) => {
       locating.value = false
-      showToast(`定位失败：${error.message}`)
+      showToast(locateFailText(error))
     },
     { timeout: 10000, enableHighAccuracy: true }
   )

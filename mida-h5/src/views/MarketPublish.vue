@@ -70,9 +70,23 @@
               show-word-limit
               placeholder="入手时间、瑕疵、配件、面交地点，写清楚更好卖"
             />
-            <van-field v-model="form.imageUrl" label="图片地址" placeholder="可选，填 http(s) 图片链接" />
+            <div class="publish-upload">
+              <span class="publish-upload__label">商品图片</span>
+              <van-uploader
+                v-model="fileList"
+                :max-count="1"
+                :after-read="onUpload"
+                :before-delete="onRemove"
+                accept="image/*"
+              >
+                <div class="publish-upload__box">
+                  <van-icon name="photograph" />
+                  <span>上传图片</span>
+                </div>
+              </van-uploader>
+            </div>
             <p class="muted publish-tip">
-              暂时没有接图片上传，先支持图片链接；不填会用分类占位图。
+              图片直接上传到后端（jpg / png / gif / webp，≤5MB）；不传会用分类占位图。
             </p>
           </div>
         </div>
@@ -126,6 +140,7 @@ import { useRouter } from 'vue-router'
 import { showSuccessToast, showToast } from 'vant'
 import CityPicker from '@/components/CityPicker.vue'
 import { createSecondhandItem } from '@/api/secondhand'
+import { uploadImage } from '@/api/file'
 import { SECONDHAND_CATEGORIES, SECONDHAND_CONDITIONS, categoryTheme } from '@/constants/secondhand'
 import { cityNameOf } from '@/constants/regions'
 
@@ -150,6 +165,37 @@ const cityLabel = computed({
   set: () => {}
 })
 const theme = computed(() => categoryTheme(form.category))
+
+const fileList = ref([])
+const MAX_SIZE = 5 * 1024 * 1024
+
+async function onUpload(item) {
+  const one = Array.isArray(item) ? item[0] : item
+  if (!one?.file) return
+  if (one.file.size > MAX_SIZE) {
+    one.status = 'failed'
+    one.message = '超过 5MB'
+    showToast('图片不能超过 5MB')
+    return
+  }
+  one.status = 'uploading'
+  one.message = '上传中'
+  try {
+    const result = await uploadImage(one.file)
+    one.status = 'done'
+    one.message = ''
+    form.imageUrl = result?.url || ''
+  } catch (e) {
+    one.status = 'failed'
+    one.message = '上传失败'
+    showToast(e.message || '图片上传失败')
+  }
+}
+
+function onRemove() {
+  form.imageUrl = ''
+  return true
+}
 
 function onSelectCity({ code }) {
   form.cityCode = code
@@ -224,6 +270,38 @@ async function onSubmit() {
 .publish-tip {
   margin: 6px 0 0;
   line-height: 1.6;
+}
+
+.publish-upload {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+
+.publish-upload__label {
+  flex: none;
+  font-size: 14px;
+  color: var(--mida-text);
+}
+
+.publish-upload__box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  border: 1px dashed #e4e6ea;
+  background: #fafbfc;
+  color: var(--mida-text-weak);
+  font-size: 12px;
+}
+
+.publish-upload__box .van-icon {
+  font-size: 20px;
 }
 
 .publish-preview {

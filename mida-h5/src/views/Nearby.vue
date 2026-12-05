@@ -74,7 +74,7 @@
     <TabBar />
 
     <CityPicker v-model:show="cityPicker" :value="cityCode" @select="onSelectCity" />
-    <UserCardPopup v-model:show="cardShow" :user-id="cardUserId" @swipe="onCardSwipe" />
+    <UserCardPopup v-model:show="cardShow" :user-id="cardUserId" :distance="cardDistance" @swipe="onCardSwipe" />
   </div>
 </template>
 
@@ -94,7 +94,7 @@ import { cityNameOf } from '@/constants/regions'
 const router = useRouter()
 const cityCode = ref('513401')
 const cityPicker = ref(false)
-const radius = ref(3000)
+const radius = ref(10000)
 const gender = ref(0)
 const locating = ref(false)
 const located = ref(false)
@@ -102,6 +102,7 @@ const liking = ref('')
 const listRef = ref(null)
 const cardShow = ref(false)
 const cardUserId = ref('')
+const cardDistance = ref('')
 
 const GENDER = { 1: '男', 2: '女', 0: '未设置' }
 const cityLabel = computed(() => cityNameOf(cityCode.value))
@@ -130,6 +131,7 @@ function onSelectCity({ code }) {
 
 function openCard(item) {
   cardUserId.value = String(item.userId)
+  cardDistance.value = String(item.distance || '')
   cardShow.value = true
 }
 

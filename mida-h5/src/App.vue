@@ -37,6 +37,10 @@ function closeSocket() {
 }
 
 function messagePreview(body) {
+  // 收款回执只是一句状态，不要拿"[卡片] 点开查看"糊弄
+  if (Number(body?.cardType) === 4) {
+    return '已收款'
+  }
   if (Number(body?.contentType) === 2 || body?.cardType) {
     return '[卡片] 点开查看'
   }

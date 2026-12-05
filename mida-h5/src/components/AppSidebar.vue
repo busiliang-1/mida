@@ -23,6 +23,7 @@
           <span v-if="item.path === '/sessions' && messageStore.unread" class="side__badge">
             {{ messageStore.unread > 99 ? '99+' : messageStore.unread }}
           </span>
+          <span class="side__spacer"></span>
           <span v-if="item.tag" class="side__tag">{{ item.tag }}</span>
         </router-link>
       </template>
@@ -49,7 +50,10 @@
         <UserAvatar :name="nickname" :size="34" />
         <div class="side__user-main">
           <strong>{{ nickname }}</strong>
-          <span>{{ levelText }}</span>
+          <span class="side__user-level">
+            <em class="side__level-chip">L{{ userStore.authLevel }}</em>
+            <i class="side__level-text">{{ levelShort }}</i>
+          </span>
         </div>
         <van-icon name="setting-o" class="side__user-set" />
       </div>
@@ -108,6 +112,8 @@ const GROUPS = [
 
 const nickname = computed(() => userStore.nickname)
 const levelText = computed(() => enumLabel(AUTH_LEVEL, userStore.authLevel, 'L1 未认证'))
+// 侧栏底部只显示状态词，等级单独用 L2 这样的小标签，避免“L1 未认证”粘成一句
+const levelShort = computed(() => String(levelText.value || '').replace(/^L\d\s*/, '') || '未认证')
 
 function isActive(item) {
   // 交友中心与它的三个子 tab 共用 /social 路由，用 query.tab 区分高亮
@@ -148,7 +154,7 @@ function go(path) {
   padding: 20px 14px 14px;
   background: linear-gradient(180deg, #ffffff 0%, #fbfbfd 100%);
   border-right: 1px solid rgba(31, 35, 41, 0.06);
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 @media (min-width: 1024px) {
@@ -199,6 +205,10 @@ function go(path) {
 .side__nav {
   flex: 1;
   min-height: 0;
+  /* 列表自己滚动，底部“发布内容/用户信息”不再压在菜单上 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 8px;
 }
 
 .side__group {
@@ -268,15 +278,20 @@ function go(path) {
 }
 
 .side__label {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.side__spacer {
+  flex: 1;
+}
+
 .side__badge {
   flex: none;
+  margin-left: 4px;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
@@ -301,6 +316,7 @@ function go(path) {
 
 .side__foot {
   position: relative;
+  flex: none;
   padding-top: 12px;
   border-top: 1px solid rgba(31, 35, 41, 0.06);
 }
@@ -396,9 +412,31 @@ function go(path) {
   white-space: nowrap;
 }
 
-.side__user-main span {
+.side__user-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
   font-size: 11px;
+  font-style: normal;
   color: var(--mida-text-weak);
+}
+
+.side__level-chip {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #fff3ea;
+  color: var(--mida-primary-deep);
+  font-size: 10px;
+  font-style: normal;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.side__level-text {
+  font-style: normal;
+  white-space: nowrap;
 }
 
 .side__user-set {

@@ -41,6 +41,8 @@ const routes = [
   { path: '/profile', name: 'profile', component: () => import('@/views/Profile.vue'), meta: { level: 1 } },
   { path: '/profile/edit', name: 'profileEdit', component: () => import('@/views/ProfileEdit.vue'), meta: { level: 1 } },
   { path: '/security', name: 'security', component: () => import('@/views/Security.vue'), meta: { level: 1 } },
+  { path: '/follows', name: 'followList', component: () => import('@/views/FollowList.vue'), meta: { level: 2 } },
+  { path: '/payments', name: 'payRecords', component: () => import('@/views/PayRecords.vue'), meta: { level: 2 } },
   { path: '/credit', name: 'credit', component: () => import('@/views/CreditReport.vue'), meta: { level: 1 } },
   { path: '/:pathMatch(.*)*', redirect: '/plaza' }
 ]

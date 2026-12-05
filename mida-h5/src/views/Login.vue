@@ -4,23 +4,17 @@
       <div class="login__mark">觅</div>
       <div class="login__logo">觅搭</div>
       <p class="login__tagline">找搭子，从一场具体的活动开始</p>
-      <div class="login__chips">
-        <span>同城搭子</span>
-        <span>实名认证</span>
-        <span>聊天转账</span>
-      </div>
     </div>
 
     <!-- 第一步：先选身份，选完才出现对应的登录 / 注册表单 -->
     <div v-if="!role" class="login__panel card login__roles">
-      <div class="login__roles-title">选择你的身份</div>
-      <div class="login__roles-desc">两个身份入口共用这一页，登录后各自进入对应的界面。</div>
+      <div class="login__roles-title">选择登录身份</div>
 
       <button type="button" class="role-card" @click="pickRole('user')">
         <span class="role-card__icon">觅</span>
         <span class="role-card__body">
           <span class="role-card__name">用户端</span>
-          <span class="role-card__desc">手机号验证码 / 账号密码登录，也可以直接注册</span>
+          <span class="role-card__desc">手机号 / 密码登录</span>
         </span>
         <span class="role-card__arrow">→</span>
       </button>
@@ -29,7 +23,7 @@
         <span class="role-card__icon role-card__icon--admin">搭</span>
         <span class="role-card__body">
           <span class="role-card__name">管理端</span>
-          <span class="role-card__desc">运营审核后台，用后台账号登录，登录后跳到 5180</span>
+          <span class="role-card__desc">运营后台账号登录</span>
         </span>
         <span class="role-card__arrow">→</span>
       </button>
@@ -106,7 +100,7 @@
           maxlength="20"
           placeholder="注册后在安全中心设置"
         />
-        <p class="muted login__tip">没设置过密码？先用手机号验证码登录，再到「我的 - 安全中心」设置登录密码。</p>
+        <p class="login__hint">没设过密码？先用验证码登录，之后在「我的 - 安全中心」设置</p>
         <button type="button" class="login__link" @click="openReset">忘记登录密码？用短信验证码重置</button>
       </template>
 
@@ -145,14 +139,6 @@
           {{ submitText }}
         </van-button>
       </div>
-      <p class="muted login__tip">
-        <template v-if="mockMode">
-          当前为本地 Mock 模式：不连后端也能走完流程，验证码随便填 6 位，手机号填 11 位即可。
-        </template>
-        <template v-else>
-          本地不真发短信：点一次「获取验证码」，5 分钟内验证码统一填 123456。
-        </template>
-      </p>
     </div>
 
     <!-- 第二步：管理端表单 -->
@@ -182,15 +168,12 @@
           进入管理后台
         </van-button>
       </div>
-      <p class="muted login__tip">
-        管理端不单独做登录页：这里登录成功后会带着令牌跳到 5180 后台工作台；没有后台账号请走用户端。
-      </p>
     </div>
 
     <!-- 忘记密码：手机号 + 短信验证码重置，不需要先登录 -->
     <van-popup v-model:show="resetVisible" position="bottom" round :style="{ padding: '20px 16px 26px' }">
       <div class="login__reset-title">重置登录密码</div>
-      <p class="muted login__tip">用注册时的手机号收验证码，重设后可以直接用新密码登录。</p>
+      <p class="login__hint">用注册时的手机号收码，重置后可直接用新密码登录</p>
       <van-field
         v-model="resetPwd.phone"
         label="手机号"
@@ -544,11 +527,12 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 24px 20px 40px;
+  /* 宽屏下把内容压在 660 宽居中，背景仍然铺满整屏 */
+  padding: 24px max(20px, calc((100% - 660px) / 2)) 40px;
 }
 
 .login__brand {
-  padding: 0 0 26px;
+  padding: 0 0 22px;
   text-align: center;
 }
 
@@ -580,40 +564,22 @@ onUnmounted(() => {
   color: var(--mida-text-weak);
 }
 
-.login__chips {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.login__chips span {
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
-  color: #a66a4c;
-  font-size: 11px;
-}
-
 .login__panel {
   padding-top: 4px;
+  width: 100%;
+  min-width: 0;
 }
 
 /* 身份选择 */
 .login__roles {
-  padding: 20px 16px 18px;
+  padding: 22px 18px 14px;
 }
 
 .login__roles-title {
+  margin-bottom: 14px;
   font-size: 16px;
   font-weight: 700;
   color: var(--mida-text);
-}
-
-.login__roles-desc {
-  margin: 4px 0 16px;
-  font-size: 12px;
-  color: var(--mida-text-weak);
 }
 
 .role-card {
@@ -621,8 +587,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 14px;
-  margin-bottom: 10px;
+  padding: 15px 15px;
+  margin-bottom: 12px;
   border: 1px solid rgba(255, 90, 31, 0.16);
   border-radius: 16px;
   background: #fff7f2;
@@ -636,6 +602,10 @@ onUnmounted(() => {
 
 .role-card:hover {
   box-shadow: 0 8px 20px rgba(255, 90, 31, 0.12);
+}
+
+.login__roles .role-card:last-child {
+  margin-bottom: 0;
 }
 
 .role-card--admin {
@@ -743,10 +713,13 @@ onUnmounted(() => {
   padding: 16px 4px 4px;
 }
 
-.login__tip {
-  padding: 8px 4px 0;
-  line-height: 1.6;
+.login__hint {
+  margin: 8px 4px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mida-text-weak);
 }
+
 
 .login__link {
   border: 0;
@@ -761,5 +734,125 @@ onUnmounted(() => {
   font-size: 16px;
   font-weight: 700;
   color: var(--mida-text);
+}
+
+/* 桌面/平板上卡片更饱满一点，手机上维持原有密度 */
+@media (min-width: 760px) {
+  .login__brand {
+    padding-bottom: 30px;
+  }
+
+  .login__mark {
+    width: 74px;
+    height: 74px;
+    border-radius: 22px;
+    font-size: 30px;
+    margin-bottom: 16px;
+  }
+
+  .login__logo {
+    font-size: 40px;
+  }
+
+  .login__tagline {
+    margin-top: 9px;
+    font-size: 15px;
+  }
+
+  .login__panel {
+    padding: 24px 26px;
+    border-radius: 20px;
+  }
+
+  .login__roles {
+    padding: 26px 26px 22px;
+  }
+
+  .login__roles-title {
+    margin-bottom: 18px;
+    font-size: 18px;
+  }
+
+  .role-card {
+    padding: 22px 22px;
+    margin-bottom: 16px;
+    border-radius: 20px;
+    gap: 16px;
+  }
+
+  .role-card__icon {
+    width: 58px;
+    height: 58px;
+    border-radius: 18px;
+    font-size: 22px;
+  }
+
+  .role-card__name {
+    font-size: 17px;
+  }
+
+  .role-card__desc {
+    font-size: 13px;
+  }
+
+  .role-card__arrow {
+    font-size: 17px;
+  }
+
+  .login__role-bar {
+    padding: 2px 4px 8px;
+  }
+
+  .login__role-tag {
+    font-size: 13px;
+    padding: 5px 12px;
+  }
+
+  .login__role-switch {
+    font-size: 13px;
+  }
+
+  .login__panel :deep(.van-cell) {
+    padding: 17px 2px;
+  }
+
+  .login__panel :deep(.van-field__label) {
+    font-size: 16px;
+  }
+
+  .login__panel :deep(.van-field__control) {
+    font-size: 16px;
+  }
+
+  .login__panel :deep(.van-tab) {
+    font-size: 15px;
+  }
+
+  .login__methods {
+    margin: 16px 4px 8px;
+  }
+
+  .login__method {
+    font-size: 14px;
+    padding: 8px 18px;
+  }
+
+  .login__submit {
+    padding: 20px 4px 6px;
+  }
+
+  .login__submit :deep(.van-button) {
+    height: 52px;
+    font-size: 16px;
+  }
+
+  .login__hint,
+  .login__link {
+    font-size: 13px;
+  }
+
+  .login__reset-title {
+    font-size: 18px;
+  }
 }
 </style>

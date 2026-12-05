@@ -34,7 +34,11 @@ watch(
 )
 
 const showImage = computed(() => Boolean(props.src) && !failed.value)
-const initial = computed(() => (props.name || '觅').trim().slice(0, 1) || '觅')
+const initial = computed(() => {
+  const raw = (props.name || '觅').trim().slice(0, 1) || '觅'
+  // 拉丁字母统一大写：小写 x 看着像关闭按钮
+  return /[a-z]/.test(raw) ? raw.toUpperCase() : raw
+})
 
 const palette = [
   ['#fff0e8', '#f4511e'],

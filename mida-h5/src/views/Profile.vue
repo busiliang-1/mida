@@ -38,7 +38,7 @@
           </div>
           <div class="profile-hero__stat" @click="router.push('/credit')">
             <strong>{{ creditText }}</strong>
-            <span class="profile-hero__stat-label">信用分 <span class="profile-hero__stat-more">详情</span></span>
+            <span class="profile-hero__stat-label">信用分 · 详情</span>
           </div>
           <div class="profile-hero__stat" @click="router.push('/membership')">
             <strong>{{ memberDaysText }}</strong>
@@ -92,6 +92,8 @@
         <van-cell title="二手交易" value="逛市场" icon="shop-o" is-link to="/market" />
         <van-cell title="我的二手订单" value="买到的 / 卖出的" icon="orders-o" is-link to="/market/orders?tab=buy" />
         <van-cell title="我的搭子" value="已互相关注" icon="friends-o" is-link to="/friends" />
+      <van-cell title="我的关注" value="我关注的人" icon="like-o" is-link to="/follows?tab=following" />
+      <van-cell title="我的粉丝" value="关注我的人" icon="friends-o" is-link to="/follows?tab=followers" />
       </van-cell-group>
     </div>
 
@@ -110,6 +112,7 @@
         <van-cell title="费用分摊" value="成团后 AA" icon="balance-pay" is-link to="/split" />
         <van-cell title="增值服务" value="置顶 / 曝光" icon="upgrade" is-link to="/value-added" />
         <van-cell title="转账记录" icon="balance-list-o" is-link to="/transfers" />
+      <van-cell title="支付记录" value="会员 / 二手 / 充值" icon="orders-o" is-link to="/payments" />
       </van-cell-group>
     </div>
 
@@ -471,8 +474,12 @@ onMounted(() => {
 .profile-hero__stat span {
   display: block;
   margin-top: 2px;
-  font-size: 10px;
+  font-size: 11px;
   color: #a66a4c;
+}
+
+.profile-hero__stat-label {
+  white-space: nowrap;
 }
 
 .profile-hero__stat-more {
@@ -543,7 +550,10 @@ onMounted(() => {
   border: none;
   background: transparent;
   color: #86909c;
-  padding: 0 2px;
+  padding: 4px 6px;
+  min-width: 28px;
+  min-height: 28px;
+  justify-content: center;
   display: inline-flex;
   align-items: center;
 }

@@ -1,10 +1,10 @@
-const REAL_BASE = import.meta.env.VITE_REAL_API_BASE || '/app-api/mate'
 const V1_BASE = import.meta.env.VITE_V1_BASE || '/api/v1'
 const CITY_DEFAULT = {
   cityCode: '513401',
   longitude: 102.2644,
   latitude: 27.8943,
-  radius: 3000
+  // 种子用户之间相距 8.6~9.7km，默认 3km 会一个人都看不到；后端默认值已同步为 10km
+  radius: 10000
 }
 
 export const HYBRID_MODE =
@@ -204,6 +204,9 @@ export function adaptHybridRequest(config) {
   } else if (/^\/demands\/[^/]+\/(signups|formation|participation|progress)(\/[^/]+)?$/.test(path)) {
     return useV1(config, path, path, 'plain')
   } else if (path === '/users/location' && method === 'POST') {
+    return useV1(config, path, path, 'plain')
+  } else if (path === '/files/upload' && method === 'POST') {
+    // 图片上传：FormData 原样透传，不做 JSON 解析和响应归一化
     return useV1(config, path, path, 'plain')
   } else if (path === '/nearby/users' && method === 'GET') {
     // v1 的附近的人以“我上次上报的定位”为中心，只吃 cityCode/radius

@@ -18,7 +18,7 @@
       <template v-else-if="card">
         <van-cell-group inset class="user-card__cells">
           <van-cell title="学校" :value="card.schoolName || '未公开'" />
-          <van-cell title="距离" :value="card.distance || '附近'" />
+          <van-cell title="距离" :value="card.distance || distance || '附近'" />
         </van-cell-group>
         <p class="muted user-card__tip">名片只展示脱敏信息，距离为模糊化结果。</p>
       </template>
@@ -45,7 +45,9 @@ import { getUserCard } from '@/api/auth'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
-  userId: { type: String, default: '' }
+  userId: { type: String, default: '' },
+  // 列表里已经算好的距离；名片接口当前不返回 distance，先用它保证两处显示一致
+  distance: { type: String, default: '' }
 })
 const emit = defineEmits(['update:show', 'swipe'])
 

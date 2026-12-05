@@ -14,12 +14,11 @@
             <van-tag :color="statusColor" plain>{{ statusText }}</van-tag>
           </div>
           <div class="detail__grid">
-            <div class="detail__row"><span class="muted">需求编号</span><span>{{ demand.demandId }}</span></div>
+            <div class="detail__row"><span class="muted">需求编号</span><span class="detail__id" :title="String(demand.demandId)">{{ demand.demandId }}</span></div>
             <div class="detail__row"><span class="muted">活动类型</span><span>{{ demand.activityType }}</span></div>
             <div class="detail__row"><span class="muted">开始时间</span><span>{{ formatTime(demand.startTime) }}</span></div>
             <div v-if="demand.endTime" class="detail__row"><span class="muted">结束时间</span><span>{{ formatTime(demand.endTime) }}</span></div>
             <div class="detail__row"><span class="muted">地点</span><span>{{ demand.locationName }}</span></div>
-            <div class="detail__row"><span class="muted">人数</span><span>{{ demand.joinedCount ?? 1 }} / {{ demand.needCount }}</span></div>
             <div class="detail__row"><span class="muted">性别限制</span><span>{{ genderText }}</span></div>
             <div class="detail__row"><span class="muted">报名门槛</span><span>{{ levelNeeded }}</span></div>
             <div class="detail__row"><span class="muted">费用方式</span><span>{{ feeText }}</span></div>
@@ -48,7 +47,7 @@
         <div class="muted detail__publisher-label">发起者</div>
         <div v-if="publisherLoading" class="muted">加载中…</div>
         <div v-else-if="publisher" class="detail__publisher-main" @click="openPublisher">
-          <div class="detail__publisher-avatar">{{ (publisher.nickname || '觅').slice(0, 1) }}</div>
+          <div class="detail__publisher-avatar">{{ (publisher.nickname || '觅').slice(0, 1).toUpperCase() }}</div>
           <div class="detail__publisher-info">
             <div class="detail__publisher-name">
               {{ publisher.nickname || demand.publisherId }}
@@ -281,7 +280,10 @@ const shareSubtitle = computed(() => {
   if (demand.value?.locationName) parts.push(demand.value.locationName)
   return parts.join(' · ')
 })
-const levelNeeded = computed(() => enumLabel(AUTH_LEVEL, Number(demand.value?.authLimit), 'L1'))
+const levelNeeded = computed(() => {
+  const level = Number(demand.value?.authLimit || 1)
+  return level <= 1 ? '不限等级' : `L${level} 及以上`
+})
 const remainSeats = computed(() => {
   const need = Number(demand.value?.needCount || 0)
   const joined = Number(demand.value?.joinedCount || 0)
@@ -516,6 +518,9 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.page.demand-detail {
+  padding-bottom: 96px;
+}
 .detail__head {
   display: flex;
   align-items: flex-start;
@@ -541,6 +546,15 @@ onMounted(async () => {
   gap: 12px;
   padding: 5px 0;
   font-size: 13px;
+}
+
+/* 19 位编号一行放不下，让它整体右对齐、能换行，别截成 "...208705" */
+.detail__id {
+  text-align: right;
+  word-break: break-all;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+  color: #1f2329;
 }
 
 .detail__desc {

@@ -57,11 +57,14 @@
               >
                 撤销
               </van-button>
+              <van-button size="mini" plain type="danger" @click="openReport(item)">举报</van-button>
             </div>
           </div>
         </template>
       </CursorList>
     </div>
+
+    <ReportPopup v-model:show="reportShow" :target-type="4" :target-id="reportTarget" />
   </div>
 </template>
 
@@ -70,6 +73,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showDialog, showSuccessToast, showToast } from 'vant'
 import CursorList from '@/components/CursorList.vue'
+import ReportPopup from '@/components/ReportPopup.vue'
 import { cancelTransfer, confirmReceipt, listTransfers, rejectTransfer } from '@/api/trade'
 import { TRANSFER_SCENE, TRANSFER_STATUS, TRANSFER_STATUS_COLOR, label as enumLabel } from '@/constants/enums'
 import { useUserStore } from '@/stores/user'
@@ -79,6 +83,17 @@ const userStore = useUserStore()
 const direction = ref(0)
 const listRef = ref(null)
 const acting = ref('')
+const reportShow = ref(false)
+const reportTarget = ref('')
+
+function openReport(item) {
+  reportTarget.value = String(item.transferNo || '')
+  if (!reportTarget.value) {
+    showToast('这笔转账缺少单号，无法举报')
+    return
+  }
+  reportShow.value = true
+}
 
 function fetchPage({ cursor, size }) {
   return listTransfers({

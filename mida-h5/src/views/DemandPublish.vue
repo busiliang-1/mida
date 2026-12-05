@@ -10,16 +10,18 @@
         <div class="publish__row">
           <div class="publish__label">活动类型</div>
           <div class="publish__chips">
-            <van-tag
+            <van-button
               v-for="type in types"
               :key="type"
+              size="small"
+              round
               :type="form.activityType === type ? 'primary' : 'default'"
-              size="medium"
+              :plain="form.activityType !== type"
               class="publish__chip"
               @click="form.activityType = type"
             >
               {{ type }}
-            </van-tag>
+            </van-button>
           </div>
         </div>
 
@@ -40,6 +42,14 @@
           show-word-limit
           placeholder="集合方式、费用、注意事项"
         />
+        <div class="publish__row publish__row--block">
+          <div class="publish__label">费用方式</div>
+          <van-radio-group v-model="form.feeMode" direction="horizontal">
+            <van-radio :name="0">免费</van-radio>
+            <van-radio :name="1">AA 均摊</van-radio>
+            <van-radio :name="2">我承担</van-radio>
+          </van-radio-group>
+        </div>
       </div>
     </div>
 
@@ -61,24 +71,17 @@
             <van-radio :name="2">仅女生</van-radio>
           </van-radio-group>
         </div>
-        <div class="publish__row publish__row--block">
-          <div class="publish__label">费用方式</div>
-          <van-radio-group v-model="form.feeMode" direction="horizontal">
-            <van-radio :name="0">免费</van-radio>
-            <van-radio :name="1">AA 均摊</van-radio>
-            <van-radio :name="2">我承担</van-radio>
-          </van-radio-group>
-        </div>
       </div>
     </div>
 
-    <div class="bottom-bar">
+    <p class="muted publish__tip">
+      {{ isEdit ? '修改后立即生效；已成团的需求不能再改，避免影响已报名的搭子。' : '发布后统一进入人工审核，审核期间仅自己可见；通过后展示在广场。' }}
+    </p>
+
+    <div class="bottom-bar publish__bar">
       <van-button type="primary" block round :loading="submitting" @click="onSubmit">
         {{ isEdit ? '保存修改' : '提交审核' }}
       </van-button>
-      <p class="muted publish__tip">
-        {{ isEdit ? '修改后立即生效；已成团的需求不能再改，避免影响已报名的搭子。' : '发布后统一进入人工审核，审核期间仅自己可见；通过后展示在广场。' }}
-      </p>
     </div>
 
     <CityPicker v-model:show="cityPicker" :value="form.cityCode" @select="onSelectCity" />
@@ -251,11 +254,21 @@ onMounted(() => {
 }
 
 .publish__chip {
-  padding: 4px 10px;
+  height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.publish__chip.is-active {
+  border-color: var(--mida-primary);
+  background: var(--mida-primary-soft);
+  color: var(--mida-primary-deep);
+  font-weight: 600;
 }
 
 .publish__tip {
-  margin: 8px 0 0;
+  margin: 12px 16px 10px;
   line-height: 1.6;
+  font-size: 12px;
 }
 </style>

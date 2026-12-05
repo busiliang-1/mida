@@ -41,7 +41,7 @@
     <div class="section wallet__links">
       <van-cell-group inset>
         <van-cell title="转账记录" value="查看进度、撤销延迟转账" icon="orders-o" is-link to="/transfers" />
-        <van-cell title="支付记录" value="会员 / 二手 / 充值" icon="balance-list-o" is-link to="/transfers?tab=pay" />
+        <van-cell title="支付记录" value="会员 / 二手 / 充值" icon="balance-list-o" is-link to="/payments" />
         <van-cell title="会员中心" value="套餐与权益" icon="gem-o" is-link to="/membership" />
         <van-cell title="认证与权益" value="等级、额度" icon="shield-o" is-link to="/auth" />
       </van-cell-group>

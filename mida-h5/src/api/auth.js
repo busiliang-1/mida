@@ -99,11 +99,24 @@ export function updateProfile(payload) {
   })
 }
 
+function assertUserId(userId, action) {
+  const value = userId === undefined || userId === null ? '' : String(userId).trim()
+  // 未登录或参数没传时不要拼出 /users//card 这种地址，直接在前端拦下
+  if (!value || value === 'undefined' || value === 'null') {
+    return Promise.reject(Object.assign(new Error(`缺少用户ID，已取消${action}`), { code: 400 }))
+  }
+  return null
+}
+
 export function getUserCard(userId) {
+  const rejected = assertUserId(userId, '名片请求')
+  if (rejected) return rejected
   return get(`/users/${userId}/card`)
 }
 
 export function getUserHomepage(userId) {
+  const rejected = assertUserId(userId, '主页请求')
+  if (rejected) return rejected
   return get(`/users/${userId}/homepage`)
 }
 

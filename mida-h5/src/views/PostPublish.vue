@@ -21,30 +21,23 @@
 
         <div class="post-publish__images">
           <div class="post-publish__label">
-            <span>图片链接</span>
-            <span class="muted">选填，一行一个，最多 3 张</span>
+            <span>图片</span>
+            <span class="muted">选填，最多 3 张，单张 ≤5MB</span>
           </div>
-          <van-field
-            v-model="imageText"
-            type="textarea"
-            rows="2"
-            autosize
-            placeholder="https://example.com/a.jpg"
-          />
-          <div v-if="imageUrls.length" class="post-publish__preview">
-            <van-image
-              v-for="(image, index) in imageUrls"
-              :key="image"
-              :src="image"
-              fit="cover"
-              class="post-publish__thumb"
-              @click="removeImage(index)"
-            >
-              <template #loading><span class="muted">加载中</span></template>
-              <template #error><span class="muted">无法预览</span></template>
-            </van-image>
-          </div>
-          <p class="muted post-publish__tip">点图片可以移除。后端目前没有图片上传接口，所以这里填图片地址。</p>
+          <van-uploader
+            v-model="fileList"
+            :max-count="3"
+            :after-read="onUpload"
+            :before-delete="onRemove"
+            accept="image/*"
+            multiple
+          >
+            <div class="post-publish__upload">
+              <van-icon name="photograph" />
+              <span>上传图片</span>
+            </div>
+          </van-uploader>
+          <p class="muted post-publish__tip">图片上传到后端（jpg / png / gif / webp），点右上角 × 可以删掉。</p>
         </div>
       </div>
     </div>
@@ -77,23 +70,48 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { createPost } from '@/api/social'
+import { uploadImage } from '@/api/file'
 
 const router = useRouter()
 const content = ref('')
-const imageText = ref('')
 const submitting = ref(false)
+const fileList = ref([])
+const imageUrls = ref([])
 
-const imageUrls = computed(() =>
-  imageText.value
-    .split(/\n|,/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .slice(0, 3)
-)
+const MAX_SIZE = 5 * 1024 * 1024
+
+async function onUpload(item) {
+  const files = Array.isArray(item) ? item : [item]
+  for (const one of files) {
+    if (one.file.size > MAX_SIZE) {
+      one.status = 'failed'
+      one.message = '超过 5MB'
+      showToast('单张图片不能超过 5MB')
+      continue
+    }
+    one.status = 'uploading'
+    one.message = '上传中'
+    try {
+      const result = await uploadImage(one.file)
+      one.status = 'done'
+      one.message = ''
+      if (result?.url) imageUrls.value.push(result.url)
+    } catch (e) {
+      one.status = 'failed'
+      one.message = '上传失败'
+      showToast(e.message || '图片上传失败')
+    }
+  }
+}
+
+function onRemove(file) {
+  if (file?.url) imageUrls.value = imageUrls.value.filter((url) => url !== file.url)
+  return true
+}
 
 async function submit() {
   const text = content.value.trim()
@@ -116,13 +134,6 @@ async function submit() {
   } finally {
     submitting.value = false
   }
-}
-
-function removeImage(index) {
-  const rows = imageText.value.split(/\n|,/)
-  const target = imageUrls.value[index]
-  const kept = rows.filter((item) => item.trim() !== target)
-  imageText.value = kept.join('\n')
 }
 </script>
 
@@ -186,18 +197,23 @@ function removeImage(index) {
   padding-right: 0;
 }
 
-.post-publish__preview {
+.post-publish__upload {
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.post-publish__thumb {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   width: 76px;
   height: 76px;
   border-radius: 10px;
-  overflow: hidden;
-  background: #f2f3f5;
+  border: 1px dashed #e4e6ea;
+  background: #fafbfc;
+  color: var(--mida-text-weak);
+  font-size: 12px;
+}
+
+.post-publish__upload .van-icon {
+  font-size: 20px;
 }
 
 .post-publish__tip {

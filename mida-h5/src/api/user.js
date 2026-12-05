@@ -12,3 +12,13 @@ export function getCreditDetail({ cursor, size = 20 } = {}) {
 export function searchUsers({ keyword, cursor, size = 20 } = {}) {
   return get('/users/search', { keyword, cursor, size })
 }
+
+/** 我关注的人，游标分页，返回 UserBriefPageVO */
+export function listFollowing({ cursor, size = 20 } = {}) {
+  return get('/users/following', { cursor, size })
+}
+
+/** 关注我的人，游标分页，返回 UserBriefPageVO */
+export function listFollowers({ cursor, size = 20 } = {}) {
+  return get('/users/followers', { cursor, size })
+}

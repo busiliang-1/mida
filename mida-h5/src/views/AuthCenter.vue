@@ -17,7 +17,7 @@
         <div class="profile__benefits">
           <div v-if="benefitItems.length === 0" class="muted">暂无生效权益</div>
           <van-tag v-for="item in benefitItems" :key="item.key" type="warning" plain class="profile__benefit">
-            {{ item.key }}：{{ item.value }}
+            {{ item.text }}
           </van-tag>
         </div>
       </div>
@@ -174,6 +174,7 @@ import { getIdentityStatus, listVerifications, submitVerification } from '@/api/
 import { useUserStore } from '@/stores/user'
 import { isValidIdCard, isValidRealName } from '@/utils/identity'
 import { AUTH_LEVEL, label as enumLabel } from '@/constants/enums'
+import { benefitTextOf } from '@/utils/benefits'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -190,10 +191,11 @@ const hasMore = ref(false)
 
 const profile = computed(() => userStore.profile)
 const levelText = computed(() => enumLabel(AUTH_LEVEL, userStore.authLevel))
-const benefitItems = computed(() => {
-  const benefits = profile.value?.benefits || {}
-  return Object.entries(benefits).map(([key, value]) => ({ key, value }))
-})
+const benefitItems = computed(() =>
+  Object.entries(profile.value?.benefits || {})
+    .map(([key, value]) => ({ key, text: benefitTextOf(key, value) }))
+    .filter((item) => item.text)
+)
 const schoolRecord = computed(
   () => records.value.find((item) => Number(item.authType) === 2 && Number(item.verifyResult) === 1) || null
 )

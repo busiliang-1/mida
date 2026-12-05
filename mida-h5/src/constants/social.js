@@ -91,11 +91,20 @@ export function coverThemeOf(key) {
   return COVER_THEMES.find((item) => item.key === key) || COVER_THEMES[0]
 }
 
+/**
+ * 主页模块顺序：后端 modulesJson 有两种写法，
+ * ① {modules:['posts','goods'], order:[...]}（后端默认）
+ * ② {posts:false, goods:true}（编辑端提交的布尔开关）
+ * 两种都要认，否则第二种会被当成默认顺序
+ */
 export function homepageOrderOf(config) {
-  const modules = config?.modulesJson?.modules
-  if (Array.isArray(modules) && modules.length) {
-    return modules[0] === 'goods' ? 'goods-first' : 'posts-first'
-  }
+  const json = config?.modulesJson
+  const obj = json && typeof json === 'object' ? json : {}
+  const order = Array.isArray(obj.order) && obj.order.length ? obj.order.map(String) : null
+  if (order) return order[0] === 'goods' ? 'goods-first' : 'posts-first'
+  const modules = Array.isArray(obj.modules) ? obj.modules.map(String) : []
+  if (modules.length) return modules[0] === 'goods' ? 'goods-first' : 'posts-first'
+  if (obj.posts === false && obj.goods !== false) return 'goods-first'
   return 'posts-first'
 }
 
