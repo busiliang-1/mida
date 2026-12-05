@@ -21,7 +21,8 @@ import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionU
  * 本地磁盘存储实现。
  *
  * <p>安全要点：落盘文件名只由 UUID + 白名单扩展名组成，原始文件名<b>不参与路径</b>，
- * 因此不存在目录穿越；读取时再做一次「文件名白名单 + 归一化后仍在根目录内」双校验。</p>
+ * 因此不存在目录穿越；内容侧再按 magic number 确认真实类型（扩展名可以改，内容不能）；
+ * 读取时再做一次「文件名白名单 + 归一化后仍在根目录内」双校验。</p>
  */
 @Service
 public class FileStorageServiceImpl implements FileStorageService {
@@ -58,6 +59,10 @@ public class FileStorageServiceImpl implements FileStorageService {
         if (!ALLOWED_EXT.contains(ext)) {
             throw exception(ErrorCodeConstants.FILE_INVALID);
         }
+        // 扩展名可以随便改，内容不能：文件是公开可读的，必须确认它真的是图片
+        if (!matchesMagic(ext, content)) {
+            throw exception(ErrorCodeConstants.FILE_INVALID);
+        }
         String filename = UUID.randomUUID().toString().replace("-", "") + "." + ext;
         try {
             Files.createDirectories(root);
@@ -86,9 +91,28 @@ public class FileStorageServiceImpl implements FileStorageService {
         }
     }
 
+    /**
+     * 按文件头（magic number）确认真实类型，防止把任意内容改个后缀就传上来。
+     * 只认白名单里的四种，避免误伤：前端上传的都是真图片。
+     */
+    private boolean matchesMagic(String ext, byte[] content) {
+        return switch (ext) {
+            case "jpg", "jpeg" -> content.length >= 3
+                    && (content[0] & 0xFF) == 0xFF && (content[1] & 0xFF) == 0xD8 && (content[2] & 0xFF) == 0xFF;
+            case "png" -> content.length >= 8
+                    && (content[0] & 0xFF) == 0x89 && content[1] == 0x50 && content[2] == 0x4E && content[3] == 0x47;
+            case "gif" -> content.length >= 6
+                    && content[0] == 'G' && content[1] == 'I' && content[2] == 'F' && content[3] == '8'
+                    && (content[4] == '7' || content[4] == '9') && content[5] == 'a';
+            case "webp" -> content.length >= 12
+                    && content[0] == 'R' && content[1] == 'I' && content[2] == 'F' && content[3] == 'F'
+                    && content[8] == 'W' && content[9] == 'E' && content[10] == 'B' && content[11] == 'P';
+            default -> false;
+        };
+    }
+
     /** 只取扩展名：原始文件名里的路径、参数一律丢弃 */
-    private String extensionOf(String name) {
-        if (name == null) {
+    private String extensionOf(String name) {        if (name == null) {
             return "";
         }
         String base = displayName(name);
