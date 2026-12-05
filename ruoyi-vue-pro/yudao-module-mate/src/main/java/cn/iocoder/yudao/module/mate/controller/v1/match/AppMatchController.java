@@ -112,6 +112,14 @@ public class AppMatchController {
                 matchService.remainSwipeQuota(userId)));
     }
 
+    @DeleteMapping("/{peerId}")
+    @Operation(summary = "删除搭子（双向解绑，幂等）")
+    @RequireAuthLevel(2)
+    public CommonResult<Boolean> removeMatch(@PathVariable("peerId") Long peerId) {
+        matchService.removeMatch(SecurityFrameworkUtils.getLoginUserId(), peerId);
+        return success(true);
+    }
+
     @GetMapping("/requests")
     @Operation(summary = "别人加我为搭子的申请列表")
     @RequireAuthLevel(2)

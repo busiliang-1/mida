@@ -372,6 +372,22 @@ public class MatchServiceImpl implements MatchService {
     }
 
     @Override
+    public boolean removeMatch(Long userId, Long peerId) {
+        if (userId == null || peerId == null || userId.equals(peerId)) {
+            throw exception(PARAM_INVALID);
+        }
+        long low = Math.min(userId, peerId);
+        long high = Math.max(userId, peerId);
+        MateMatchDO match = matchMapper.selectByLowHigh(low, high);
+        if (match == null) {
+            // 已经不是搭子：幂等成功，前端重复点不该弹错
+            return false;
+        }
+        matchMapper.deleteById(match.getMatchId());
+        return true;
+    }
+
+    @Override
     public void ensureFollowMatch(Long userId, Long targetId) {
         if (userId == null || targetId == null || userId.equals(targetId)) {
             return;

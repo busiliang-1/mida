@@ -305,6 +305,7 @@ yudao:
     permit-all_urls:
       - /admin-api/mp/open/** # 微信公众号开放平台，微信回调接口，不需要登录
       - /ws/** # M3 STOMP 握手：令牌由 ImHandshakeInterceptor 自行校验（WS 无法带自定义 Header 时用 ?token=）
+      - /api/v1/files/static/** # 已上传图片的读接口：<img> 带不了 Authorization，只能匿名读（文件名不可猜）
   api-encrypt:
     enable: false # 是否开启 API 加密。默认关闭，避免低版本 JDK 8（8u120 以下）启动时 bcprov 的 JCE 认证报错
     algorithm: AES # 加密算法，支持 AES、RSA 等

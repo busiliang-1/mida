@@ -65,6 +65,18 @@ public interface MatchService {
     /** 同意搭子申请：补一条我的喜欢 → 双向匹配 → 开会话 */
     MateMatchDO acceptFriendRequest(Long userId, Long requesterId);
 
+    /**
+     * 删除搭子（解绑双向关系）。
+     *
+     * <p>关系只有一条 user_low/user_high 记录，删掉即双方同时解除；
+     * 已经不是搭子时按幂等成功处理，重复点击不报错。
+     * 会话不动：单聊会话是双方共享的，历史上也没有"单方删除会话"的服务端能力，
+     * 前端删除会话本来就是本地隐藏。
+     *
+     * @return true 表示确实删掉了一条关系
+     */
+    boolean removeMatch(Long userId, Long peerId);
+
     /** 拒绝搭子申请：把我的动作记成跳过，之后不再出现 */
     void rejectFriendRequest(Long userId, Long requesterId);
 
