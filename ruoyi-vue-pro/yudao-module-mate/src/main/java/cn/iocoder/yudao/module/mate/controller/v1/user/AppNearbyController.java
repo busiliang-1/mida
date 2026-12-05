@@ -2,6 +2,7 @@ package cn.iocoder.yudao.module.mate.controller.v1.user;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
 import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
+import cn.iocoder.yudao.module.mate.framework.web.DistanceText;
 import cn.iocoder.yudao.module.mate.service.match.MatchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -49,19 +50,9 @@ public class AppNearbyController {
         Double radiusKm = radius == null ? null : (radius > 100 ? radius / 1000.0 : radius);
         List<Item> rows = matchService.nearbySelf(getLoginUserId(), cityCode, radiusKm, gender).stream()
                 .map(n -> new Item(n.userId(), n.nickname(), n.avatarUrl(), n.authLevel(), n.schoolId(),
-                        n.gender(), n.distanceKm(), formatDistance(n.distanceKm())))
+                        n.gender(), n.distanceKm(), DistanceText.of(n.distanceKm())))
                 .toList();
         // 附近列表是 Redis 排序结果，不支持稳定游标：一次最多 50 条，返回即全量
         return success(new NearbyVO(rows, null, false));
-    }
-
-    private String formatDistance(Double km) {
-        if (km == null) {
-            return "";
-        }
-        if (km < 1) {
-            return Math.round(km * 1000) + "m";
-        }
-        return String.format("%.1fkm", km);
     }
 }

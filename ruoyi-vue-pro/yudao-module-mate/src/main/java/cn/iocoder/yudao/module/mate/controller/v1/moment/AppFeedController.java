@@ -5,6 +5,8 @@ import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
 import cn.iocoder.yudao.module.mate.framework.web.CursorResult;
 import cn.iocoder.yudao.module.mate.service.moment.MomentPostService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import org.springframework.validation.annotation.Validated;
@@ -38,7 +40,12 @@ public class AppFeedController {
     }
 
     @GetMapping
-    @Operation(summary = "双列信息流（recommend/follow/school，游标分页）")
+    @Operation(summary = "双列信息流（recommend/follow/school，游标分页）",
+            description = "type 只支持 recommend / follow / school 三个取值，缺省 recommend；"
+                    + "其他取值返回 1001 且消息里带合法值列表")
+    @Parameter(name = "type", description = "信息流类型：recommend 推荐 / follow 关注 / school 同校",
+            schema = @Schema(type = "string", allowableValues = {"recommend", "follow", "school"},
+                    defaultValue = "recommend"))
     @RequireAuthLevel(1)
     public CommonResult<CursorResult<FeedItemVO>> feed(@RequestParam(required = false) String type,
                                                        @RequestParam(required = false) String cursor,
