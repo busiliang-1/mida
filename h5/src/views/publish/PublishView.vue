@@ -107,7 +107,7 @@ async function onSubmit() {
   }
   submitting.value = true
   try {
-    // 图片先传底座文件服务拿 object_key，再发帖
+    // 图片先传 /api/v1/files/upload 拿公开 url，再发帖
     const images: string[] = []
     for (let i = 0; i < fileList.value.length; i++) {
       const it = fileList.value[i]
