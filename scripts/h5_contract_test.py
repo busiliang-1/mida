@@ -7,8 +7,8 @@
 
 可复现命令（仓库根目录）：
   API_BASE=http://127.0.0.1:48080 python3 scripts/h5_contract_test.py
-  若库里没有 admin/admin123，用前端甲的审核员账号：
-  REVIEWER_USERNAME=authreviewer REVIEWER_PASSWORD=<pwd> API_BASE=http://127.0.0.1:48080 python3 scripts/h5_contract_test.py
+  后台账号默认 admin/admin123（2026-12-05 复跑确认可用）；如需改账号：
+  REVIEWER_USERNAME=<user> REVIEWER_PASSWORD=<pwd> API_BASE=http://127.0.0.1:48080 python3 scripts/h5_contract_test.py
 
 环境（前端甲 2026-12-05 首轮 + 复验对账修正）：
   - 后端 http://localhost:48080，所有请求 tenant-id: 1（脚本统一注入）
@@ -142,7 +142,7 @@ print("\n=== 后台 JWT（审核接口鉴权） ===")
 admin_token = admin_login()
 check("后台登录拿 JWT（审核用）", bool(admin_token), "账号=%s" % REVIEWER_USERNAME)
 if not admin_token:
-    print("后台登录失败：请用 REVIEWER_USERNAME/REVIEWER_PASSWORD 指定审核员账号（如 authreviewer）")
+    print("后台登录失败：请用 REVIEWER_USERNAME/REVIEWER_PASSWORD 指定后台超管账号（默认 admin/admin123）")
     sys.exit(1)
 
 print("\n=== 登录（sms-codes + sessions，失败自动注册） ===")
