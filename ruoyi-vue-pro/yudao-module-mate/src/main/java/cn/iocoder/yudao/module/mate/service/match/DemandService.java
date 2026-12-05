@@ -31,6 +31,9 @@ public interface DemandService {
     /** 发起者编辑需求：仅审核中/招募中可改，已成团后不允许改（避免改了别人已报名看到的条件） */
     void updateDemand(Long userId, Long demandId, MateDemandDO patch);
 
+    /** 发起者把草稿提交审核：仅草稿态可提交，其他状态按非法跃迁拦（2002002） */
+    void submitForAudit(Long userId, Long demandId);
+
     /** 发起者删除需求：软删 + 关闭，报名记录一并标记关闭 */
     void deleteDemand(Long userId, Long demandId);
 

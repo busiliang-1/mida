@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.mate.framework.auth.RequireAuthLevel;
 import cn.iocoder.yudao.module.mate.service.match.MatchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -31,6 +32,7 @@ public class AppMatchController {
     @Resource
     private MatchService matchService;
 
+    @Schema(name = "MatchLocationReqVO")
     public record LocationReqVO(@NotNull Double longitude, @NotNull Double latitude, @NotNull String cityCode) {}
     public record SwipeReqVO(@NotNull Long targetId, @NotNull Integer action) {}
     public record SwipeRespVO(Boolean matched, Long matchId) {}

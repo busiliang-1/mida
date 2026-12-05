@@ -13,6 +13,7 @@ import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.mate.framework.web.DistanceText;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -61,9 +62,11 @@ public class AppUserController {
                             Integer schoolId, Integer creditScore, Integer gender) {
     }
 
+    @Schema(name = "UserUpdateProfileReqVO")
     public record UpdateProfileReqVO(@Size(max = 32) String nickname, @Size(max = 255) String avatarUrl) {
     }
 
+    @Schema(name = "UserLocationReqVO")
     public record LocationReqVO(@NotNull Double longitude, @NotNull Double latitude, @NotNull String cityCode) {
     }
 

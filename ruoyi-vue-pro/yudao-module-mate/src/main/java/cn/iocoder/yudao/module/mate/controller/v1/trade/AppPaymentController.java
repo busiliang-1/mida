@@ -8,6 +8,7 @@ import cn.iocoder.yudao.module.mate.service.trade.MemberOrderService;
 import cn.iocoder.yudao.module.mate.service.trade.PaymentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.annotation.security.PermitAll;
 import jakarta.validation.Valid;
@@ -43,11 +44,13 @@ public class AppPaymentController {
     @Resource
     private PaymentService paymentService;
 
+    @Schema(name = "PaymentCallbackReqVO")
     public record CallbackReqVO(@NotBlank String event_id, @NotBlank String order_no,
                                 @NotBlank String trade_no, @NotNull BigDecimal amount,
                                 @NotBlank String status, @NotNull LocalDateTime occurred_at) {
     }
 
+    @Schema(name = "PaymentCallbackRespVO")
     public record CallbackRespVO(int code) {
     }
 

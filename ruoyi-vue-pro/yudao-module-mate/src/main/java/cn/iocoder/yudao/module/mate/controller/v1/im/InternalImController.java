@@ -5,6 +5,7 @@ import cn.iocoder.yudao.module.mate.framework.web.InternalTokenGuard;
 import cn.iocoder.yudao.module.mate.service.im.ImCardService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.annotation.security.PermitAll;
 import jakarta.validation.Valid;
@@ -34,9 +35,11 @@ public class InternalImController {
     @Resource
     private InternalTokenGuard internalTokenGuard;
 
+    @Schema(name = "ImCallbackReqVO")
     public record CallbackReqVO(@NotBlank String bizNo, @NotNull Integer cardType, @NotNull Long senderId) {
     }
 
+    @Schema(name = "ImCallbackRespVO")
     public record CallbackRespVO(boolean allow) {
     }
 

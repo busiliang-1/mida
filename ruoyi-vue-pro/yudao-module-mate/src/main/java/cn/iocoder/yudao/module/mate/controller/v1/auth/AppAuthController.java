@@ -10,6 +10,7 @@ import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.system.dal.dataobject.oauth2.OAuth2AccessTokenDO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Resource;
 import jakarta.annotation.security.PermitAll;
 import jakarta.validation.Valid;
@@ -45,6 +46,7 @@ public class AppAuthController {
     public record TokenRespVO(Long userId, String accessToken, String refreshToken, java.time.LocalDateTime expiresTime) {}
     public record ProfileRespVO(Long userId, String nickname, Integer authLevel, Integer schoolId,
                                 Integer creditScore, Integer gender, String avatarUrl) {}
+    @Schema(name = "AuthUpdateProfileReqVO")
     public record UpdateProfileReqVO(@NotBlank @Size(max = 32) String nickname,
                                      @Size(max = 255) String avatarUrl,
                                      @Size(max = 100) String signature) {}

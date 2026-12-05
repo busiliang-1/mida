@@ -1,12 +1,16 @@
 package cn.iocoder.yudao.module.mate.framework.web;
 
 import cn.iocoder.yudao.framework.common.pojo.CommonResult;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PARAM_INVALID;
 
 /**
  * 乙侧接口的参数异常兜底。
@@ -28,5 +32,29 @@ public class MateWebExceptionHandler {
     public CommonResult<Object> handleMissingHeader(MissingRequestHeaderException ex) {
         log.warn("[handleMissingHeader][缺少必填请求头({})]", ex.getHeaderName());
         return CommonResult.error(400, "缺少必填请求头：" + ex.getHeaderName());
+    }
+
+    /**
+     * 请求体 @Valid 校验失败统一翻成契约里的 1001。
+     *
+     * <p>底座 GlobalExceptionHandler 对 {@link MethodArgumentNotValidException} 返回 400，
+     * 但 contract/error-codes.md 规定参数校验失败是 1001，前端错误码表也只认 1001（没有 400 条目），
+     * 结果 400 落到前端兜底分支、提示语不可控。B-12（举报 reason 越界）就是靠这条对齐验收标准。</p>
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public CommonResult<Object> handleInvalidArgument(MethodArgumentNotValidException ex) {
+        String detail = ex.getBindingResult().getFieldErrors().stream()
+                .map(fieldError -> fieldError.getField() + " " + fieldError.getDefaultMessage())
+                .findFirst()
+                .orElse("参数不合法");
+        log.warn("[handleInvalidArgument][{}]", detail);
+        return CommonResult.error(PARAM_INVALID.getCode(), "参数校验失败：" + detail);
+    }
+
+    /** 路径变量 / 查询参数上的约束（@Min/@Max/@NotNull 等）校验失败，同样翻成 1001 */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public CommonResult<Object> handleConstraintViolation(ConstraintViolationException ex) {
+        log.warn("[handleConstraintViolation][{}]", ex.getMessage());
+        return CommonResult.error(PARAM_INVALID.getCode(), "参数校验失败");
     }
 }

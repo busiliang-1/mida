@@ -17,11 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
 import static cn.iocoder.yudao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.PARAM_INVALID;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.REPORT_NOT_EXISTS;
+import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.REPORT_TARGET_NOT_EXISTS;
 import static cn.iocoder.yudao.module.mate.enums.ErrorCodeConstants.RESOURCE_STATUS_INVALID;
+import cn.iocoder.yudao.module.mate.dal.mysql.auth.SysUserMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.goods.GoodsItemMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.im.ImSessionMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.match.MateDemandMapper;
 import cn.iocoder.yudao.module.mate.dal.mysql.moment.MomentPostMapper;
+import cn.iocoder.yudao.module.mate.dal.mysql.trade.WalletTransferMapper;
 import cn.iocoder.yudao.module.mate.service.user.CreditService;
 
 @Service
@@ -30,6 +35,8 @@ public class ReportServiceImpl implements ReportService {
     /** 举报对象类型：1用户 2动态 3会话 4转账 5二手 6搭子需求 */
     private static final int TARGET_USER = 1;
     private static final int TARGET_POST = 2;
+    private static final int TARGET_SESSION = 3;
+    private static final int TARGET_TRANSFER = 4;
     private static final int TARGET_GOODS = 5;
     private static final int TARGET_DEMAND = 6;
 
@@ -50,10 +57,17 @@ public class ReportServiceImpl implements ReportService {
     @Resource
     private MomentPostMapper momentPostMapper;
     @Resource
+    private SysUserMapper sysUserMapper;
+    @Resource
+    private ImSessionMapper imSessionMapper;
+    @Resource
+    private WalletTransferMapper walletTransferMapper;
+    @Resource
     private CreditService creditService;
 
     @Override
     public Long createReport(Long reporterId, Integer targetType, Long targetId, Integer reason, String evidenceRef) {
+        assertTargetExists(targetType, targetId);
         RiskReportDO report = RiskReportDO.builder()
                 .reporterId(reporterId).targetType(targetType).targetId(targetId)
                 .reason(reason).evidenceRef(evidenceRef).status(0)
@@ -61,6 +75,29 @@ public class ReportServiceImpl implements ReportService {
                 .build();
         reportMapper.insert(report);
         return report.getReportId();
+    }
+
+    /**
+     * 举报目标必须真实存在：否则可以对着不存在的 id 无限刷举报工单（B-13）。
+     * 目标已软删同样视为不存在——逻辑删除由 BaseMapperX 的 selectById 过滤。
+     */
+    private void assertTargetExists(Integer targetType, Long targetId) {
+        if (targetType == null || targetId == null) {
+            throw exception(PARAM_INVALID);
+        }
+        boolean exists = switch (targetType) {
+            case TARGET_USER -> sysUserMapper.selectById(targetId) != null;
+            case TARGET_POST -> momentPostMapper.selectById(targetId) != null;
+            case TARGET_SESSION -> imSessionMapper.selectById(targetId) != null;
+            case TARGET_TRANSFER -> walletTransferMapper.selectById(targetId) != null;
+            case TARGET_GOODS -> goodsItemMapper.selectById(targetId) != null;
+            case TARGET_DEMAND -> mateDemandMapper.selectById(targetId) != null;
+            // 1-6 之外的目标类型没有定义，属于参数问题而不是"目标不存在"
+            default -> throw exception(PARAM_INVALID);
+        };
+        if (!exists) {
+            throw exception(REPORT_TARGET_NOT_EXISTS);
+        }
     }
 
     @Override

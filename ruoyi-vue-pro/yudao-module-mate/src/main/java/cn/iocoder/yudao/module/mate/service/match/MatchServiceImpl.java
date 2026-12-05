@@ -75,7 +75,8 @@ public class MatchServiceImpl implements MatchService {
     @Override
     public List<NearbyUser> nearby(Long userId, String cityCode, Double longitude, Double latitude, Double radiusKm) {
         SysUserDO me = sysUserMapper.selectById(userId);
-        double radius = radiusKm == null ? 3.0 : radiusKm;
+        // 默认 10km：种子用户彼此相距 8-10km，3km 会一个都搜不到；上限 50km 防止全表扫描
+        double radius = radiusKm == null ? 10.0 : Math.min(radiusKm, 50.0);
         GeoResults<GeoLocation<String>> results = stringRedisTemplate.opsForGeo().search(
                 geoKey(cityCode),
                 GeoReference.fromCoordinate(longitude, latitude),

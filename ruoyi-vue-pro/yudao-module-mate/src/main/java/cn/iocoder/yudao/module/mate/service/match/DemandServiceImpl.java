@@ -251,6 +251,24 @@ public class DemandServiceImpl implements DemandService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public void submitForAudit(Long userId, Long demandId) {
+        MateDemandDO demand = getDemand(demandId);
+        if (!demand.getPublisherId().equals(userId)) {
+            throw exception(RESOURCE_OWNER_MISMATCH);
+        }
+        // 只放行白名单里的跃迁（当前只有 草稿 -> 审核中），避免绕过状态机直接改状态
+        if (demand.getStatus() == null
+                || !DemandStatusEnum.canTransition(demand.getStatus(), DemandStatusEnum.AUDITING.getStatus())) {
+            throw exception(DEMAND_STATUS_INVALID);
+        }
+        MateDemandDO up = new MateDemandDO();
+        up.setDemandId(demandId);
+        up.setStatus(DemandStatusEnum.AUDITING.getStatus());
+        demandMapper.updateById(up);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteDemand(Long userId, Long demandId) {
         MateDemandDO demand = getDemand(demandId);
         if (!demand.getPublisherId().equals(userId)) {
