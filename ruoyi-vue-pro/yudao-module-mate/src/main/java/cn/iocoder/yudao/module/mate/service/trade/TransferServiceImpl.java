@@ -13,6 +13,7 @@ import cn.iocoder.yudao.module.mate.framework.trade.TransferLimits;
 import cn.iocoder.yudao.module.mate.framework.web.CursorPage;
 import cn.iocoder.yudao.module.mate.service.auth.AuthService;
 import cn.iocoder.yudao.module.mate.service.im.ImMessageService;
+import cn.iocoder.yudao.module.mate.service.im.ImSessionService;
 import cn.iocoder.yudao.module.mate.service.risk.RiskService;
 import cn.iocoder.yudao.module.mate.service.risk.SensitiveWordService;
 import jakarta.annotation.Resource;
@@ -71,6 +72,8 @@ public class TransferServiceImpl implements TransferService {
     private SensitiveWordService sensitiveWordService;
     @Resource
     private ImMessageService imMessageService;
+    @Resource
+    private ImSessionService imSessionService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -102,11 +105,22 @@ public class TransferServiceImpl implements TransferService {
 
         boolean delayed = isDelayed(risk);
         BigDecimal amount = cmd.amount().setScale(2, RoundingMode.HALF_UP);
+        // 钱包里直接转账没有会话，转账卡就发不出去（对方只在余额里看到钱，收不到任何提醒）。
+        // 这里补一步：没带 sessionId 时找或建两人的单聊，后面发卡、收款、退回三条消息才有地方落。
+        Long sessionId = cmd.sessionId();
+        if (sessionId == null) {
+            try {
+                sessionId = imSessionService.getOrCreateSingleSession(payerId, cmd.payeeId());
+            } catch (Exception ex) {
+                // 建会话失败不能拦住转账本身，退化成原来的"只有账单没有消息"
+                log.warn("钱包转账补建单聊失败 payerId={} payeeId={}", payerId, cmd.payeeId(), ex);
+            }
+        }
         WalletTransferDO transfer = WalletTransferDO.builder()
                 .transferNo(transferNo)
                 .payerId(payerId)
                 .payeeId(cmd.payeeId())
-                .sessionId(cmd.sessionId())
+                .sessionId(sessionId)
                 .amount(amount)
                 .scene(cmd.scene())
                 // 一律先挂在待到账：必须等收款方点「确认收款」才入账，付款方看到的是「对方未收款」
