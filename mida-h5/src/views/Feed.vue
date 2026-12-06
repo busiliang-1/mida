@@ -29,7 +29,7 @@
         ref="listRef"
         :fetcher="fetchPage"
         row-key="postId"
-        :columns="2"
+        :columns="1"
         empty-text="这里还没有动态，发一条打个招呼"
       >
         <template #empty>
@@ -213,6 +213,14 @@ function goPublish() {
   .feed__list {
     padding-left: 32px;
     padding-right: 32px;
+  }
+
+  /* 单列满宽一行文字会拉得过长，这里收到 880px 居中，读起来更像信息流 */
+  .feed__head,
+  .feed__list {
+    max-width: 880px;
+    margin-left: auto;
+    margin-right: auto;
   }
 
   .feed__fab {

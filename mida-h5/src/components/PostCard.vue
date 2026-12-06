@@ -162,6 +162,15 @@ function preview(index) {
   background: #f2f3f5;
 }
 
+/* 宽屏单图不再按 1:1 撑满，横版 16:10 且最高 420px，单列铺满时也不会一张图占满屏 */
+@media (min-width: 900px) {
+  .post-card__images--1 .post-card__image {
+    aspect-ratio: 16 / 10;
+    max-height: 420px;
+    overflow: hidden;
+  }
+}
+
 .post-card__foot {
   display: flex;
   align-items: center;

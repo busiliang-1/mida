@@ -95,6 +95,16 @@ async function refreshAccessToken() {
 }
 
 http.interceptors.request.use((config) => {
+  // 上传文件时 data 是 FormData，必须让浏览器自己生成带 boundary 的
+  // multipart/form-data 头；实例默认的 application/json 不删掉，后端会报
+  // "Current request is not a multipart request"
+  const isFormData = typeof FormData !== 'undefined' && config.data instanceof FormData
+  if (isFormData) {
+    if (typeof config.headers?.delete === 'function') {
+      config.headers.delete('Content-Type')
+    }
+    delete config.headers['Content-Type']
+  }
   if (HYBRID_MODE) {
     // 后端已经实现的模块走真实接口，其余模块继续走前端 Mock，保证演示不中断。
     if (!adaptHybridRequest(config)) config.adapter = mockAdapter
@@ -159,7 +169,9 @@ http.interceptors.response.use(
     }
 
     const networkMessage = status
-      ? `请求失败（${status}）`
+      ? status >= 500
+        ? '服务暂不可用，请稍后重试'
+        : `请求失败（${status}）`
       : error.code === 'ECONNABORTED'
         ? '请求超时，请检查网络'
         : '网络异常，请检查网络连接'

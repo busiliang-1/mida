@@ -230,11 +230,9 @@ const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 
-// 从 5180 跳过来带 admin=1 直落管理端；从「切换账号/退出登录」过来带 role=user 直落用户端表单；
-// 其余情况先让用户选身份
-const role = ref(
-  route.query.admin === '1' ? 'admin' : route.query.role === 'user' ? 'user' : ''
-)
+// 不管从用户端还是管理端进来，都先停在「选择登录身份」，选完再看对应表单。
+// 5180 带过来的 admin=1 只用来标记回跳地址，不再跳过选择这一步。
+const role = ref('')
 const mode = ref('login')
 const loginMethod = ref('phone')
 const mockMode = String(import.meta.env.VITE_MOCK).toLowerCase() === 'true'
